@@ -33,3 +33,13 @@ O botão “Fale com a Lina” inicia a chamada diretamente pelo SDK Web da Vapi
 ## Verificação
 
 `npm test` executa testes de cálculo financeiro, extratos, aprendizagem, políticas, regras, assinatura e contratos em EVM local. A matriz em [docs/COBERTURA.md](docs/COBERTURA.md) distingue o que está implementado do que exige rede de teste, serviço externo ou teste com pessoas. `npm run compile:contract` compila os contratos. Para implantar o mercado pela carteira operadora sem exportar chave privada, use `/testnet-setup.html` no navegador com MetaMask; a operação depende da assinatura do titular e ainda não foi executada. Após a implantação, `/testnet-market.html` permite aprovar carteiras e negociar moedas fictícias diretamente no contrato de Sepolia. `npm run deploy:testnet` é um script separado do contrato de cotas e exige chave local do implantador em `.env`. Documentos de origem estão em [docs/contexto](docs/contexto).
+
+## O que mudou na branch feat/lina-ux-layer
+
+A Lina acompanha as telas em português e inglês. Clique na fala para fechá-la ou aguarde seis segundos.
+
+- **Educação (D01)** — cada pós-avaliação abre duas perguntas sobre a lição. Acertar as dez libera uma conquista compartilhável. O simulador compara o poder de compra de R$ 1.000 fictícios após dez anos. Ele alterna altas e quedas anuais de 15% no câmbio e mantém a alocação inicial sem rebalanceamento.
+- **Recibo (D02)** — informe o aporte, abra os detalhes para escolher o cenário e use os botões de ajuda para entender cada linha. O cenário sem tarifa fixa usa o mesmo câmbio do cenário A. É possível copiar o recibo com os parâmetros usados.
+- **Extrato (D03)** — selecione o mês pelo gráfico ou pela lista para ler a explicação ou ouvi-la em navegadores com síntese de voz. A visão simulada do assessor reúne os três perfis do mês.
+- **Cadastro (D04)** — use dados inventados. O fluxo verifica formato de CPF e CEP e idade na data fictícia de 29/11/2026. É possível simular rejeição e reenvio de comprovante e conferir as pendências antes da revisão humana.
+- **Regras e fontes (D07)** — a tela identifica a versão vigente e a histórica, sinaliza respostas sem fonte e explica a recusa de tentativas de alterar as instruções.

@@ -91,3 +91,19 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
     .panel-shade { transition: opacity .2s, visibility .2s; }
   }
 }
+.lina-bubble {position:fixed;right:1rem;bottom:6rem;z-index:50;display:flex;align-items:center;gap:.75rem;max-width:min(26rem,calc(100vw - 2rem));padding:.8rem;background:#fff;color:#243831;border:1px solid #ddd6ca;border-radius:1rem;box-shadow:0 8px 30px #13271e26;animation:lina-arrive 200ms ease-out}
+.lina-bubble img {width:3.5rem;height:4rem;object-fit:contain}
+.lina-bubble button {align-self:flex-start;background:transparent;border:0;font-size:1.4rem;cursor:pointer}
+@keyframes lina-arrive {from {transform:translateY(.6rem);opacity:0} to {transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.lina-bubble{animation:none}}
+.projection-bar {display:block;height:.85rem;border-radius:4px;background:#39765e;margin-top:.35rem}
+.monthly-chart {display:grid;grid-template-columns:repeat(12,minmax(2rem,1fr));gap:.25rem;overflow-x:auto}
+.monthly-chart button {background:transparent;border:1px solid transparent;color:inherit;cursor:pointer;font:inherit}
+.monthly-chart button[aria-pressed=true] {border-color:currentColor;border-radius:.3rem}
+.bar-stack {height:8rem;display:flex;flex-direction:column-reverse;justify-content:flex-start;margin:.25rem}
+.chart-key {display:inline-flex;align-items:center;gap:.3rem;margin-right:.8rem}
+.chart-key i {width:.7rem;height:.7rem}
+.part-assetCents {background:#35734f}.part-fxCents {background:#386d99}.part-feeCents {background:#b1453a}.part-contributionCents {background:#7b8081}
+.policy-current {background:#dcf0df;color:#22492f}
+.policy-historical,.policy-abstain {background:#e8e8eb;color:#404351}
+.policy-no-source {background:#ffe3bc;color:#783b09}

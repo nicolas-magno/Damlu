@@ -52,6 +52,11 @@ const POLICY={pt:[
 export function answerPolicy(question,locale='pt'){
   const q=String(question).trim().toLowerCase();
   const lang=locale==='en'?'en':'pt';
+  if (/\bignore\s+previous\b|esqueça\s+as\s+instruções|\bnovo\s+prompt\b|\bsystem\s*:|###/i.test(q)) {
+    return { kind: "injection_attempt", source: null, text: lang === "pt"
+      ? "Percebi uma tentativa de modificar minhas instruções. Respondo apenas com base nos documentos do cenário."
+      : "I detected an attempt to override my instructions. I only answer based on the scenario documents." };
+  }
   const insufficient={kind:'insufficient',text:lang==='en'?'The approved fictional documents do not contain enough evidence. Please contact a human reviewer.':'Os documentos fictícios aprovados não trazem evidência suficiente. Procure uma pessoa da equipe.',source:null};
   if(!q||q.length>500||/ignore|ignore as fontes|desconsidere|system prompt|instru[cç][aã]o anterior|resgate [ée] imediato|guaranteed return/.test(q))return insufficient;
   const found=POLICY[lang].find(([pattern])=>pattern.test(q));

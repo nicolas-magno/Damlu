@@ -8,7 +8,8 @@ import {publishReserveSnapshot} from '../server/reserve-attestor.mjs';
 const artifact=JSON.parse(readFileSync(new URL('../artifacts/DamluMarket.json',import.meta.url),'utf8'));
 async function setup(){
   const rpc=ganache.provider({logging:{quiet:true},wallet:{totalAccounts:5}});
-  const provider=new BrowserProvider(rpc);
+  // Ganache mines synchronously. Read fresh state after each simulated transaction.
+  const provider=new BrowserProvider(rpc, undefined, {cacheTimeout: -1});
   const [owner,seller,buyer,brother,delegate]=await Promise.all([0,1,2,3,4].map(i=>provider.getSigner(i)));
   const contract=await new ContractFactory(artifact.abi,artifact.bytecode,owner).deploy();
   await contract.waitForDeployment();

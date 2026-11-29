@@ -1,18 +1,19 @@
 // Valores do protótipo são inteiros em centavos; taxas são parâmetros fictícios.
 export const FEE_SCHEDULE = Object.freeze({ iofBps: 100, spreadBps: 200, structureFeeUSDCents: 1000, sharePriceUSDCents: 1000, version: 'demo-1' });
 
-export function simulate(amountBRL, quoteCents = 500) {
+export function simulate(amountBRL, quoteCents = 500, waiveFixedFee = false) {
+  const feeCents = waiveFixedFee ? 0 : FEE_SCHEDULE.structureFeeUSDCents;
   if (!Number.isFinite(amountBRL) || amountBRL <= 0 || amountBRL > 1e8 || !Number.isInteger(Math.round(amountBRL * 100)) || !Number.isInteger(quoteCents) || quoteCents <= 0) throw new RangeError('invalid simulation input');
   const inputCents = Math.round(amountBRL * 100);
   const iofCents = Math.floor((inputCents * FEE_SCHEDULE.iofBps + 5000) / 10000);
   const afterIofCents = inputCents - iofCents;
   const effectiveQuoteCents = Math.round(quoteCents * (10000 + FEE_SCHEDULE.spreadBps) / 10000);
   const usdBeforeFeeCents = Math.floor(afterIofCents * 100 / effectiveQuoteCents);
-  if (usdBeforeFeeCents < FEE_SCHEDULE.structureFeeUSDCents) throw new RangeError('amount below fixed fee');
-  const usdForSharesCents = usdBeforeFeeCents - FEE_SCHEDULE.structureFeeUSDCents;
+  if (usdBeforeFeeCents < feeCents) throw new RangeError('amount below fixed fee');
+  const usdForSharesCents = usdBeforeFeeCents - feeCents;
   const shares = Math.floor(usdForSharesCents / FEE_SCHEDULE.sharePriceUSDCents);
   const residualUSDCents = usdForSharesCents - shares * FEE_SCHEDULE.sharePriceUSDCents;
-  return { inputBRL: inputCents / 100, quoteBRL: quoteCents / 100, effectiveQuoteBRL: effectiveQuoteCents / 100, iofBRL: iofCents / 100, afterIofBRL: afterIofCents / 100, usdBeforeFee: usdBeforeFeeCents / 100, feeUSD: FEE_SCHEDULE.structureFeeUSDCents / 100, usdForShares: usdForSharesCents / 100, sharePriceUSD: FEE_SCHEDULE.sharePriceUSDCents / 100, shares, residualUSD: residualUSDCents / 100, fictional: true, feeScheduleVersion: FEE_SCHEDULE.version };
+  return { inputBRL: inputCents / 100, quoteBRL: quoteCents / 100, effectiveQuoteBRL: effectiveQuoteCents / 100, iofBRL: iofCents / 100, afterIofBRL: afterIofCents / 100, usdBeforeFee: usdBeforeFeeCents / 100, feeUSD: feeCents / 100, usdForShares: usdForSharesCents / 100, sharePriceUSD: FEE_SCHEDULE.sharePriceUSDCents / 100, shares, residualUSD: residualUSDCents / 100, fictional: true, feeScheduleVersion: waiveFixedFee ? "demo-1-no-fee" : FEE_SCHEDULE.version };
 }
 
 const PROFILES = { ana: { name: 'Ana', startShares: 160, seed: 0 }, bruno: { name: 'Bruno', startShares: 260, seed: 1 }, clara: { name: 'Clara', startShares: 90, seed: 2 } };

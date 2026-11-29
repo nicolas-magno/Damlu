@@ -1,11 +1,11 @@
 import Vapi from "../vapi-sdk.js";
-import { evaluateConcept } from "../learning.js";
+import { evaluateConcept, quizBank, quizProgress, projectDiversification } from "../learning.js";
 import { createVoiceLearning, ingestVoiceTranscript } from "../voice-learning.js";
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage, voiceFailureCode } from "../voice-errors.js";
 import { sendGroqMessage, buildLinaAppPrompt, detectProfileFromConversation } from "../groq-chat.js";
 
-export function createEducationPage({ app, $, T, image, heading, esc, toast, shell }) {
+export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast, shell }) {
   const state = {
     profile: "adult",
     eduStage: "pre",
@@ -22,7 +22,7 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
     conceptProgress: {},
     attempts: {},
     quizAnswers: {},
-    quizOpen: false,
+    quizScore: 0, quizTotal: 10, quizCompleted: false, mastered: 0,
     lesson: 0,
     pre: {},
     post: {},
@@ -226,7 +226,7 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
   function render() {
     const tabs = `<div class="tabs education-tabs" role="tablist" aria-label="${T("Modos de aprendizado", "Learning modes")}"><button class="tab ${state.mode !== "profile" ? "active" : ""}" data-action="mode-lessons" role="tab" aria-selected="${state.mode !== "profile"}">${T("Lições interativas", "Interactive lessons")}</button><button class="tab ${state.mode === "profile" ? "active" : ""}" data-action="mode-profile" role="tab" aria-selected="${state.mode === "profile"}">${T("Perfil de investidor", "Investor profile")}</button></div>`;
     const header = heading(T("EDUCAÇÃO", "LEARNING"), T("Aprender é o primeiro passo.", "Understanding comes first."), T("Aprenda cinco conceitos e converse com a Lina pelo botão no canto da tela.", "Learn five concepts and talk with Lina using the button in the corner."), "explicando");
-    return `${header}${tabs}${state.mode === "profile" ? renderProfile() : renderLessons() + (concepts.every(c => c in state.post) ? renderCompletion() : "")}`;
+    return `${header}<p class="pill">${state.mastered}/5 ${T("conceitos dominados", "concepts mastered")} · ${state.quizScore}/${state.quizTotal} ${T("acertos", "correct answers")}</p>${state.quizCompleted ? `<div class="surface lina-panel"><img src="${image("comemorando")}" alt="Lina"><div><h2>${T("Você sabe explicar uma cota tokenizada!", "You can explain a tokenized share!")}</h2><button class="btn" data-action="share-achievement">${T("Compartilhar conquista", "Share achievement")}</button></div></div>` : ""}${tabs}${state.mode === "profile" ? renderProfile() : renderLessons() + (concepts.every(c => c in state.post) ? renderCompletion() : "") + diversification()}`;
   }
 
   function renderWidget() {
@@ -238,13 +238,36 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
     const profile = effectiveProfile();
     const message = profile === "teen" ? T("Você já consegue explicar estes conceitos com suas palavras.", "You can now explain these concepts in your own words.") : profile === "parent" ? T("Você já tem perguntas melhores para avaliar direitos, custos e riscos.", "You now have better questions for checking rights, costs and risks.") : T("Você concluiu os cinco conceitos essenciais.", "You completed the five core concepts.");
     const rows = lessons.map(l => `<tr><td>${l[app.lang].title}</td><td>${state.pre[l.id] ?? state.attempts[l.id]?.first ?? "—"}%</td><td>${state.post[l.id] ?? state.attempts[l.id]?.latest ?? "—"}%</td></tr>`).join("");
-    const quiz = state.quizOpen ? `<div class="education-quiz">${lessons.map((l, i) => `<fieldset><legend>${i + 1}. ${l[app.lang].question}</legend><label><input type="radio" name="quiz-${l.id}" value="a" ${state.quizAnswers[l.id] === "a" ? "checked" : ""}> ${l[app.lang].help}</label><label><input type="radio" name="quiz-${l.id}" value="b" ${state.quizAnswers[l.id] === "b" ? "checked" : ""}> ${T("O investimento sempre gera retorno.", "The investment always earns a return.")}</label><label><input type="radio" name="quiz-${l.id}" value="c" ${state.quizAnswers[l.id] === "c" ? "checked" : ""}> ${T("O registro elimina todos os riscos.", "A record removes all risk.")}</label></fieldset>`).join("")}<button class="btn" data-action="check-quiz">${T("Corrigir quiz", "Check quiz")}</button>${state.quizResult !== undefined ? `<p role="status">${T("Acertos", "Correct")}: ${state.quizResult}/5</p>` : ""}</div>` : "";
-    return `<div class="result" role="status"><h2>${T("Trilha concluída", "Trail complete")}</h2><p>${message}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>${T("Conceito", "Concept")}</th><th>${T("Antes", "Before")}</th><th>${T("Depois", "After")}</th></tr></thead><tbody>${rows}</tbody></table></div><div class="button-row"><button class="btn" data-action="open-quiz">${T("Testar conhecimento", "Test knowledge")}</button><button class="btn outline" data-action="focus-chat">${T("Continuar conversando com a Lina", "Keep talking with Lina")}</button></div>${quiz}</div>`;
+    return `<div class="result" role="status"><h2>${T("Trilha concluída", "Trail complete")}</h2><p>${message}</p><div class="table-wrap"><table class="data-table"><thead><tr><th>${T("Conceito", "Concept")}</th><th>${T("Antes", "Before")}</th><th>${T("Depois", "After")}</th></tr></thead><tbody>${rows}</tbody></table></div><div class="button-row"><button class="btn outline" data-action="focus-chat">${T("Continuar conversando com a Lina", "Keep talking with Lina")}</button></div></div>`;
   }
 
   function renderProfile() {
     const names = profileNames();
     return `<section class="surface"><h2>${T("Perfil de investidor", "Investor profile")}</h2><div class="field"><label for="profile">${T("Escolha o exemplo que mais combina com você", "Choose the example that fits you")}</label><select id="profile">${Object.entries(names).map(([id, label]) => `<option value="${id}" ${state.profile === id ? "selected" : ""}>${label}</option>`).join("")}</select></div><p>${T("Perfil percebido na conversa", "Profile noticed in the conversation")}: <b>${state.detectedProfile ? names[state.detectedProfile] : T("Ainda não identificado", "Not identified yet")}</b></p><h3>${T("Diversificar muda o risco", "Diversification changes risk")}</h3><p>${T("Dividir entre moedas reduz concentração, mas não impede perdas.", "Splitting between currencies reduces concentration but does not prevent losses.")}</p><div class="flow-steps"><div class="flow-step"><b>100% BRL</b><small>${T("Concentração em real", "BRL concentration")}</small></div><div class="flow-step"><b>100% USD</b><small>${T("Concentração em dólar", "USD concentration")}</small></div><div class="flow-step"><b>50/50</b><small>${T("Risco distribuído, não eliminado", "Risk spread, not removed")}</small></div></div></section>`;
+  }
+
+  function diversification() {
+    const { real, dollar, mixed } = projectDiversification();
+    const ceiling = Math.max(real, dollar, mixed);
+    const rows = [[T("Tudo em Real", "All BRL"), real], [T("Tudo em Dólar", "All USD"), dollar], [T("Diversificado (50/50)", "Diversified (50/50)"), mixed]];
+    return `<section class="surface"><h2>${T("Simulador de Diversificação", "Diversification simulator")}</h2>
+      <strong>${T("SIMULAÇÃO FICTÍCIA — não é previsão de rendimento", "FICTIONAL SIMULATION — not a return forecast")}</strong>
+      <p>${T("Partimos de R$ 1.000. As barras mostram o poder de compra em reais após 10 anos, sem novos aportes nem rebalanceamento.", "We start with BRL 1,000. Bars show purchasing power in BRL after 10 years, without further deposits or rebalancing.")}</p>
+      <table class="data-table"><caption>${T("Origem: parâmetros fixos do cenário fictício", "Source: fixed fictional scenario assumptions")}</caption><tbody>
+      <tr><th>BRL</th><td>${T("Saldo nominal constante; inflação de 6% ao ano", "Constant nominal balance; annual inflation of 6%")}</td></tr>
+      <tr><th>USD</th><td>${T("Valorização de 3% ao ano em dólar", "3% annual appreciation in USD")}</td></tr>
+      <tr><th>${T("Câmbio", "FX")}</th><td>${T("+15% e −15% em anos alternados, começando com alta", "+15% and −15% in alternating years, starting with a rise")}</td></tr></tbody></table>
+      ${rows.map(([label, value]) => `<p>${label} · <b>${fmt(value)}</b><span class="projection-bar" style="width:${100 * value / ceiling}%"></span></p>`).join("")}
+      <button class="btn outline" data-action="compare-strategies">${T("Comparar com a Lina", "Compare with Lina")}</button></section>`;
+  }
+
+  function renderQuiz(id) {
+    return `<section class="education-quiz"><h3>Quiz</h3>${quizBank[id].map((q, i) => {
+      const selected = state.quizAnswers[id]?.[i];
+      return `<fieldset><legend>${q[app.lang]}</legend>${q.options[app.lang].map((option, j) =>
+        `<label><input type="radio" name="lesson-quiz-${i}" value="${j}" ${selected === j ? "checked" : ""}> ${option}</label>`).join("")}
+        <small role="status">${selected === undefined ? "" : selected === q.correct ? T("✓ Correto", "✓ Correct") : T("Tente novamente", "Try again")}</small></fieldset>`;
+    }).join("")}</section>`;
   }
 
   function renderLessons() {
@@ -253,7 +276,7 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
     const completed = completedLessons();
     const stage = state.eduStage;
     const profileNames = { adult: T("Adulto iniciante", "First-time adult"), teen: T("Adolescente", "Teen"), parent: T("Responsável familiar", "Parent or guardian") };
-    return `<div class="split"><div class="surface"><div class="scenario-head"><span class="pill">${T("Lição", "Lesson")} ${state.lesson + 1} / 5</span><span class="tiny">${T("Meta: até 15 minutos", "Goal: within 15 minutes")}</span></div><div class="progress" style="margin:13px 0 23px"><span style="width:${Math.max(7, completed / 5 * 100)}%"></span></div><div class="tabs">${lessons.map((l, i) => `<button class="tab ${i === state.lesson ? "active" : ""}" data-lesson="${i}">${i + 1}. ${l[app.lang].title}</button>`).join("")}</div><div class="lesson-top"><span class="lesson-num">${lesson.icon}</span><div><div class="eyebrow">${stage === "pre" ? T("ANTES DA LIÇÃO", "BEFORE THE LESSON") : stage === "post" ? T("DEPOIS DA LIÇÃO", "AFTER THE LESSON") : T("EXPLICAÇÃO", "EXPLANATION")}</div><h2 style="font-size:1.8rem;margin:4px 0">${data.title}</h2></div></div>${stage === "learn" || stage === "complete" ? `<p style="margin-top:22px">${data.intro}</p><div class="quote">“${data.analogy}”</div><p style="margin-top:17px"><b>${T("Exemplo:", "Example:")}</b> ${data.example}</p><div class="callout">${T("Perfil escolhido:", "Chosen profile:")} <b>${profileNames[state.profile]}</b>. ${state.profile === "teen" ? T("Imagine dividir um projeto da escola em partes: o registro mostra quem tem cada parte, mas não promete que o projeto vai dar lucro.", "Imagine splitting a school project into shares: the record shows ownership, but does not promise profit.") : state.profile === "parent" ? T("Antes de decidir pela família, confira direitos, custos e riscos nos documentos.", "Before making a family decision, review rights, costs and risks in the documents.") : T("Você pode avançar no seu ritmo e voltar a qualquer conceito.", "Move at your own pace and revisit any concept.")}</div>` : ""}${stage === "pre" || stage === "post" ? `<div class="field"><label for="lesson-answer">${data.question}</label><textarea id="lesson-answer" placeholder="${T("Responda com suas palavras...", "Answer in your own words...")}"></textarea></div><div class="button-row"><button class="btn" data-action="check-lesson">${T("Verificar resposta", "Check answer")} ↗</button><button class="btn outline" data-action="dictate-answer">${T("Falar resposta", "Dictate answer")} ◉</button></div>` : ""}${stage === "learn" ? `<div class="button-row"><button class="btn" data-action="to-post">${T("Agora quero explicar", "Let me explain it now")} ↗</button><button class="btn outline" data-action="open-lina-voice">${T("Ouvir e conversar com a Lina", "Listen and talk with Lina")}</button></div>` : ""}${state.feedback ? `<div class="result ${state.feedback.startsWith("✓") ? "" : "warn"}" role="status">${esc(state.feedback)}</div>` : ""}${stage === "complete" ? `<div class="button-row"><button class="btn" data-action="next-lesson">${state.lesson === 4 ? T("Ver meu resultado", "See my results") : T("Próxima lição", "Next lesson")} ↗</button></div>` : ""}</div><div><div class="surface"><div class="eyebrow">${T("AJUSTE SUA EXPERIÊNCIA", "MAKE IT YOURS")}</div><div class="field"><label for="profile">${T("Para quem a Lina está explicando?", "Who is Lina speaking to?")}</label><select id="profile"><option value="adult" ${state.profile === "adult" ? "selected" : ""}>${profileNames.adult}</option><option value="teen" ${state.profile === "teen" ? "selected" : ""}>${profileNames.teen}</option><option value="parent" ${state.profile === "parent" ? "selected" : ""}>${profileNames.parent}</option></select></div><div class="lina-panel"><img src="${image("pensando")}" alt="Lina"><div><b>${T("Seu mapa de compreensão", "Your learning map")}</b><p class="tiny">${T("Pré e pós avaliação por conceito. Revise o que ainda não ficou claro.", "Before/after checks by concept. Review what is not clear yet.")}</p></div></div><div class="badge-list" style="margin-top:15px">${lessons.map((l) => `<span class="concept-badge ${state.post[l.id] >= 68 || state.voiceLearning.metrics[l.id]?.status === "understood" ? "good" : l.id in state.post || l.id in state.voiceLearning.metrics ? "review" : ""}">${l[app.lang].title} ${state.post[l.id] >= 68 || state.voiceLearning.metrics[l.id]?.status === "understood" ? "✓" : l.id in state.post || l.id in state.voiceLearning.metrics ? "↺" : "·"}</span>`).join("")}</div>${state.voiceTranscript ? `<div class="result"><b>${T("Última fala transcrita", "Latest transcribed speech")}</b><p>${esc(state.voiceTranscript)}</p><button class="btn light" data-action="use-transcript">${T("Usar como resposta da lição", "Use as lesson answer")}</button></div>` : ""}${learningMetrics()}<div class="tiny" style="margin-top:12px">${T("Avaliação automática demonstrativa por critérios de conceito e risco; confirme o resultado com pessoas.", "Demo automated assessment using concept and risk criteria; validate results with people.")}</div></div><div class="surface" style="margin-top:16px"><h3>${T("Diversificar muda o risco", "Diversification changes risk")}</h3><p>${T("Guardar tudo em uma moeda ou ativo concentra o resultado. Dividir pode reduzir a exposição a uma única queda, mas também pode perder valor.", "Holding everything in one currency or asset concentrates the outcome. Splitting can reduce exposure to a single drop, yet losses remain possible.")}</p><div class="flow-steps"><div class="flow-step"><b>100% BRL</b><small>${T("Risco concentrado no real", "Concentrated BRL risk")}</small></div><div class="flow-step"><b>100% USD</b><small>${T("Risco concentrado no dólar", "Concentrated USD risk")}</small></div><div class="flow-step"><b>50/50</b><small>${T("Risco distribuído, não eliminado", "Risk spread, not removed")}</small></div></div></div></div></div>`;
+    return `<div class="split"><div class="surface"><div class="scenario-head"><span class="pill">${T("Lição", "Lesson")} ${state.lesson + 1} / 5</span><span class="tiny">${T("Meta: até 15 minutos", "Goal: within 15 minutes")}</span></div><div class="progress" style="margin:13px 0 23px"><span style="width:${Math.max(7, completed / 5 * 100)}%"></span></div><div class="tabs">${lessons.map((l, i) => `<button class="tab ${i === state.lesson ? "active" : ""}" data-lesson="${i}">${i + 1}. ${l[app.lang].title}</button>`).join("")}</div><div class="lesson-top"><span class="lesson-num">${lesson.icon}</span><div><div class="eyebrow">${stage === "pre" ? T("ANTES DA LIÇÃO", "BEFORE THE LESSON") : stage === "post" ? T("DEPOIS DA LIÇÃO", "AFTER THE LESSON") : T("EXPLICAÇÃO", "EXPLANATION")}</div><h2 style="font-size:1.8rem;margin:4px 0">${data.title}</h2></div></div>${stage === "learn" || stage === "complete" ? `<p style="margin-top:22px">${data.intro}</p><div class="quote">“${data.analogy}”</div><p style="margin-top:17px"><b>${T("Exemplo:", "Example:")}</b> ${data.example}</p><div class="callout">${T("Perfil escolhido:", "Chosen profile:")} <b>${profileNames[state.profile]}</b>. ${state.profile === "teen" ? T("Imagine dividir um projeto da escola em partes: o registro mostra quem tem cada parte, mas não promete que o projeto vai dar lucro.", "Imagine splitting a school project into shares: the record shows ownership, but does not promise profit.") : state.profile === "parent" ? T("Antes de decidir pela família, confira direitos, custos e riscos nos documentos.", "Before making a family decision, review rights, costs and risks in the documents.") : T("Você pode avançar no seu ritmo e voltar a qualquer conceito.", "Move at your own pace and revisit any concept.")}</div>` : ""}${stage === "pre" || stage === "post" ? `<div class="field"><label for="lesson-answer">${data.question}</label><textarea id="lesson-answer" placeholder="${T("Responda com suas palavras...", "Answer in your own words...")}"></textarea></div><div class="button-row"><button class="btn" data-action="check-lesson">${T("Verificar resposta", "Check answer")} ↗</button><button class="btn outline" data-action="dictate-answer">${T("Falar resposta", "Dictate answer")} ◉</button></div>` : ""}${stage === "learn" ? `<div class="button-row"><button class="btn" data-action="to-post">${T("Agora quero explicar", "Let me explain it now")} ↗</button><button class="btn outline" data-action="open-lina-voice">${T("Ouvir e conversar com a Lina", "Listen and talk with Lina")}</button></div>` : ""}${state.feedback ? `<div class="result ${state.feedback.startsWith("✓") ? "" : "warn"}" role="status">${esc(state.feedback)}</div>` : ""}${lesson.id in state.post ? renderQuiz(lesson.id) : ""}${stage === "complete" ? `<div class="button-row"><button class="btn" data-action="next-lesson">${state.lesson === 4 ? T("Ver meu resultado", "See my results") : T("Próxima lição", "Next lesson")} ↗</button></div>` : ""}</div><div><div class="surface"><div class="eyebrow">${T("AJUSTE SUA EXPERIÊNCIA", "MAKE IT YOURS")}</div><div class="field"><label for="profile">${T("Para quem a Lina está explicando?", "Who is Lina speaking to?")}</label><select id="profile"><option value="adult" ${state.profile === "adult" ? "selected" : ""}>${profileNames.adult}</option><option value="teen" ${state.profile === "teen" ? "selected" : ""}>${profileNames.teen}</option><option value="parent" ${state.profile === "parent" ? "selected" : ""}>${profileNames.parent}</option></select></div><div class="lina-panel"><img src="${image("pensando")}" alt="Lina"><div><b>${T("Seu mapa de compreensão", "Your learning map")}</b><p class="tiny">${T("Pré e pós avaliação por conceito. Revise o que ainda não ficou claro.", "Before/after checks by concept. Review what is not clear yet.")}</p></div></div><div class="badge-list" style="margin-top:15px">${lessons.map((l) => `<span class="concept-badge ${state.post[l.id] >= 68 || state.voiceLearning.metrics[l.id]?.status === "understood" ? "good" : l.id in state.post || l.id in state.voiceLearning.metrics ? "review" : ""}">${l[app.lang].title} ${state.post[l.id] >= 68 || state.voiceLearning.metrics[l.id]?.status === "understood" ? "✓" : l.id in state.post || l.id in state.voiceLearning.metrics ? "↺" : "·"}</span>`).join("")}</div>${state.voiceTranscript ? `<div class="result"><b>${T("Última fala transcrita", "Latest transcribed speech")}</b><p>${esc(state.voiceTranscript)}</p><button class="btn light" data-action="use-transcript">${T("Usar como resposta da lição", "Use as lesson answer")}</button></div>` : ""}${learningMetrics()}<div class="tiny" style="margin-top:12px">${T("Avaliação automática demonstrativa por critérios de conceito e risco; confirme o resultado com pessoas.", "Demo automated assessment using concept and risk criteria; validate results with people.")}</div></div><div class="surface" style="margin-top:16px"><h3>${T("Diversificar muda o risco", "Diversification changes risk")}</h3><p>${T("Guardar tudo em uma moeda ou ativo concentra o resultado. Dividir pode reduzir a exposição a uma única queda, mas também pode perder valor.", "Holding everything in one currency or asset concentrates the outcome. Splitting can reduce exposure to a single drop, yet losses remain possible.")}</p><div class="flow-steps"><div class="flow-step"><b>100% BRL</b><small>${T("Risco concentrado no real", "Concentrated BRL risk")}</small></div><div class="flow-step"><b>100% USD</b><small>${T("Risco concentrado no dólar", "Concentrated USD risk")}</small></div><div class="flow-step"><b>50/50</b><small>${T("Risco distribuído, não eliminado", "Risk spread, not removed")}</small></div></div></div></div></div>`;
   }
 
   function onClick(el) {
@@ -279,10 +302,14 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
       recognition.onerror = () => toast(T("Não consegui transcrever. Digite sua mensagem.", "Could not transcribe. Type your message."));
       recognition.start(); return;
     }
-    if (action === "open-quiz") { state.quizOpen = true; shell(); return; }
-    if (action === "check-quiz") {
-      state.quizResult = concepts.filter(c => state.quizAnswers[c] === "a").length;
-      shell(); return;
+    if (action === "compare-strategies") {
+      window.__lina.say("comparando", "Veja como a escolha de onde guardar muda o resultado — mas lembre: isso é uma simulação com parâmetros fictícios, não uma previsão.", "See how the currency choice changes the outcome. I used fictional assumptions for this simulation, not a forecast.");
+      return;
+    }
+    if (action === "share-achievement") {
+      navigator.clipboard?.writeText(T("SIMULAÇÃO Damlu · Dominei cinco conceitos e sei explicar uma cota tokenizada!", "Damlu SIMULATION · I mastered five concepts and can explain a tokenized share!"))
+        .then(() => toast(T("Conquista copiada.", "Achievement copied.")), () => toast(T("Cópia indisponível.", "Copy unavailable.")));
+      return;
     }
     if (action === "focus-chat") { state.widgetOpen = true; if (!state.chatStarted) initChat(); redraw(); setTimeout(() => $("#chat-input")?.focus(), 0); return; }
     if (el.dataset.lesson !== void 0) {
@@ -380,7 +407,25 @@ export function createEducationPage({ app, $, T, image, heading, esc, toast, she
   }
 
   function onChange(e) {
-    if (e.target.name?.startsWith("quiz-")) { state.quizAnswers[e.target.name.slice(5)] = e.target.value; return; }
+    if (e.target.name?.startsWith("lesson-quiz-")) {
+      const id = lessons[state.lesson].id;
+      const index = Number(e.target.name.split("-").at(-1));
+      const choice = Number(e.target.value);
+      (state.quizAnswers[id] ??= [])[index] = choice;
+      Object.assign(state, quizProgress(state.quizAnswers));
+      const correct = choice === quizBank[id][index].correct;
+      const hints = {
+        cota: ["Pense numa horta coletiva: ter uma parte não garante a colheita.", "Think of a shared garden: owning a plot cannot guarantee a harvest."],
+        token: ["Eu comparo o token a um crachá. Ele identifica você, mas o regulamento define o acesso.", "Think of a badge. It identifies you, while the rules define access."],
+        wallet: ["Pense numa assinatura em branco. Quem tem sua chave pode assinar por você.", "Think of a blank signature. Whoever has your key can sign for you."],
+        record: ["Eu comparo o registro a um recibo: ele mostra a entrega, mas não avalia a mercadoria.", "Think of a receipt: it records delivery without assessing the goods."],
+        risk: ["Imagine duas plantações diferentes atingidas pela mesma seca.", "Imagine two different crops hit by the same drought."]
+      };
+      shell();
+      document.querySelector(`input[name="lesson-quiz-${index}"]:checked`)?.focus();
+      window.__lina.say(correct ? "comemorando" : "pensando", ...(correct ? ["Exato! Você pegou o conceito!", "Exactly! You got the concept!"] : hints[id]));
+      return;
+    }
     if (e.target.id === "profile") {
       state.profile = e.target.value;
       state.detectedProfile = null;
