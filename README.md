@@ -43,3 +43,13 @@ A Lina acompanha as telas em português e inglês. Clique na fala para fechá-la
 - **Extrato (D03)** — selecione o mês pelo gráfico ou pela lista para ler a explicação ou ouvi-la em navegadores com síntese de voz. A visão simulada do assessor reúne os três perfis do mês.
 - **Cadastro (D04)** — use dados inventados. O fluxo verifica formato de CPF e CEP e idade na data fictícia de 29/11/2026. É possível simular rejeição e reenvio de comprovante e conferir as pendências antes da revisão humana.
 - **Regras e fontes (D07)** — a tela identifica a versão vigente e a histórica, sinaliza respostas sem fonte e explica a recusa de tentativas de alterar as instruções.
+
+## O que mudou na branch feat/lina-blockchain-bridge
+
+- **Minha cota (D05)** — A Lina traduz emissão, transferência, bloqueio e resgate. A linha do tempo destaca bloqueios e intervalos superiores a 60 dias e oferece a evidência JSON de cada evento sintético.
+- **Sucessão (D06)** — As famílias Silva e Santos permitem editar percentuais, conferir regras fictícias por jurisdição, revisar mudanças da sessão e simular a decisão de um beneficiário e a substituição de um guardião no modelo 2 de 3.
+- **Pix à cota (D08)** — O cronômetro começa na geração do código de acesso e termina no recibo. A autorização exibe a quantidade e o valor fictícios antes de assinar a emissão com P-256. A Lina orienta sobre reconciliação, webhook repetido e carência de 30 dias para resgate.
+- **Mercado (D09)** — Cada tentativa comercial fica no histórico. As recusas mostram o motivo e uma ação sugerida. A referência do preço em euros mostra o exemplo fictício de 2% de spread e 5% de penalidade, quando aplicável. A liquidação continua usando o cálculo da proposta em reais.
+- **Pergunte à Lina** — O assistente global recebe os dados do cenário atual nas telas de cotas, simulação e mercado. O botão **Ouvir** lê a última resposta em navegadores com síntese de voz.
+
+A jornada Pix requer o servidor local (npm run serve). As operações e os valores são fictícios.

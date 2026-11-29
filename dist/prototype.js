@@ -27,11 +27,15 @@ export function describeTokenEvents(events,locale='pt'){
 }
 
 export function validateSuccession(data) {
-  const percentages=Array.isArray(data.beneficiaries)?data.beneficiaries:[];
+  const beneficiaries = Array.isArray(data.beneficiaries) ? data.beneficiaries : [];
+  const percentages = beneficiaries.map(person => typeof person === 'number' ? person : person?.percentual);
+  const hasMinor = beneficiaries.some(person => person?.menor === true);
+  const jurisdictions = new Set([data.holderCountry, ...beneficiaries.map(person => person?.pais)].filter(Boolean));
+  const jurisdictionConflict = jurisdictions.size > 1;
   const percentagesValid=percentages.length>0&&percentages.every(n=>Number.isInteger(n)&&n>=0&&n<=100)&&percentages.reduce((a,b)=>a+b,0)===100;
   const guardiansValid=new Set(data.guardians||[]).size>=2;
-  const canExecute=percentagesValid&&guardiansValid&&data.humanApproved===true&&data.disputed!==true;
-  return {canExecute,percentagesValid,guardiansValid,humanApproved:data.humanApproved===true,disputed:data.disputed===true};
+  const canExecute=percentagesValid&&guardiansValid&&data.humanApproved===true&&data.disputed!==true&&!hasMinor&&!jurisdictionConflict;
+  return {canExecute,percentagesValid,guardiansValid,humanApproved:data.humanApproved===true,disputed:data.disputed===true,hasMinor,jurisdictionConflict};
 }
 
 const POLICY={pt:[
@@ -70,3 +74,38 @@ export function canTransfer(data){const reasons=[];if(data.sellerEligible!==true
 
 const DEMO_CHANNELS=new Set(['demo.damlu.local','demo-001']);
 export function verifyChannel(value){const identifier=String(value||'').trim().toLowerCase();return{status:DEMO_CHANNELS.has(identifier)?'known':'unknown',registry:'local-demo-v1'}}
+
+export function narrateTokenEvent(event, lang = 'pt') {
+  const en = lang === 'en';
+  const qty = event.quantity ?? event.shares;
+  const { date, type } = event;
+  const from = event.from ?? (en ? 'an unspecified wallet' : 'uma carteira não identificada');
+  const to = event.to ?? (en ? 'an unspecified wallet' : 'uma carteira não identificada');
+  const reason = (en ? event.reasonEn : null) ?? event.reason ??
+    (en ? 'not recorded' : 'não registrado');
+  switch (type) {
+    case 'mint':
+      return en ? "You received " + qty + " shares on " + date + ". The structure issued them directly to your wallet."
+        : "Você recebeu " + qty + " cotas em " + date + ". Elas foram emitidas pela estrutura diretamente para sua carteira.";
+    case 'transfer':
+    case 'transfer-in':
+    case 'transfer-out':
+      return en ? "On " + date + ", " + qty + " shares were transferred from " + from + " to " + to + "."
+        : "Em " + date + ", " + qty + " cotas foram transferidas de " + from + " para " + to + ".";
+    case 'blocked':
+      return en ? "A transfer was blocked on " + date + ". Reason: " + reason + ". Your balance did not change."
+        : "Uma tentativa de transferência foi bloqueada em " + date + ". Motivo: " + reason + ". Seu saldo não foi alterado.";
+    case 'burn':
+    case 'redeem':
+    case 'redemption':
+      return en ? "On " + date + ", " + qty + " shares were redeemed. The corresponding amount follows the terms of the rules."
+        : "Em " + date + ", " + qty + " cotas foram resgatadas. O valor correspondente segue o prazo do regulamento.";
+    default:
+      return en ? 'Unknown event.' : 'Evento não reconhecido.';
+  }
+}
+
+export function tokenEventNeedsVerification(event, previous) {
+  return event.type === 'blocked' ||
+    (Date.parse(event.date) - Date.parse(previous?.date)) / 86_400_000 > 60;
+}

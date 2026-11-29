@@ -13,3 +13,13 @@ test('market page exposes direct transfer, offer lifecycle, price and actionable
   m.wallets.seller.unlockAt=m.now+12*86400000;
   assert.match(marketMessage('LOCKUP',(pt)=>pt,m),/12 dias/);
 });
+
+test('the view shows an expired offer and how to release its reservation', () => {
+  const m = createMarketDemo(1_000_000);
+  openMarketOffer(m);
+  m.now = m.offer.expiresAt;
+  const html = renderMarket({m, notice: null, T: pt => pt, heading: () => '', fmt: String, esc: String});
+  assert.match(html, /30 EUR · Expirada/);
+  assert.match(html, /Cancele a oferta expirada para liberar o saldo reservado/);
+  assert.doesNotMatch(html, /Composição do preço mínimo de venda/);
+});

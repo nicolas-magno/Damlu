@@ -40,14 +40,14 @@ const handler=async(req,res)=>{
       const match=path.match(/^\/api\/orders\/([0-9a-f-]+)(?:\/(demo-confirm|reconcile))?$/);
       if(match){const session=await requireSession(req);const [,id,action]=match;
         if(req.method==='GET'&&!action)return send(res,200,{order:await service.getOrder(session,id)});
-        if(req.method==='POST'&&action==='demo-confirm'){const input=parseJson(await body(req));const order=await service.demoEvent(session,id,input.scenario||'confirmed');return send(res,200,{order})}
+        if(req.method==='POST'&&action==='demo-confirm'){const input=parseJson(await body(req));const order=await service.confirmDemoPayment(session,id,input.scenario||'confirmed',input.consent);return send(res,200,{order})}
         if(req.method==='POST'&&action==='reconcile')return send(res,200,{order:await service.reconcile(session,id)});
       }
       if(req.method==='POST'&&path==='/api/webhooks/pix'){
         const raw=await body(req);const result=await service.receiveWebhook(raw,req.headers['x-demo-timestamp'],req.headers['x-demo-signature']);return send(res,200,{orderId:result.order.id,status:result.order.status,duplicate:result.duplicate});
       }
       if(req.method==='POST'&&path==='/api/redemptions/prepare'){
-        const session=await requireSession(req);const input=parseJson(await body(req));const intent=await service.prepareRedemption(session,input.orderId,input.shares);return send(res,201,{intent});
+        const session=await requireSession(req);const input=parseJson(await body(req));const intent=await service.prepareRedemption(session,input.orderId,input.shares,{applyLockup:true});return send(res,201,{intent});
       }
       if(req.method==='POST'&&path==='/api/redemptions/confirm'){
         const session=await requireSession(req);const input=parseJson(await body(req));const redemption=await service.confirmRedemption(session,input.intentId,input.signature);return send(res,200,{redemption});
@@ -60,6 +60,6 @@ const handler=async(req,res)=>{
     let content;try{content=await readFile(file)}catch{return send(res,404,{code:'NOT_FOUND',message:'Arquivo não encontrado.'})}
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream','Cache-Control':file.endsWith('index.html')?'no-cache':'public, max-age=60'});
     res.end(req.method==='HEAD'?undefined:content);
-  }catch(error){const status=error.status||500;if(status>=500)console.error(error);send(res,status,{code:status===500?'INTERNAL_ERROR':'REQUEST_ERROR',message:status===500?'Falha interna.':error.message})}
+  }catch(error){const status=error.status||500;if(status>=500)console.error(error);send(res,status,{code:status===500?'INTERNAL_ERROR':'REQUEST_ERROR',message:status===500?'Falha interna.':error.message,...error.remainingDays ? {remainingDays:error.remainingDays} : {}})}
 };
 createServer(handler).listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${port}/`));

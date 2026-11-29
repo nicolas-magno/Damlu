@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateOnboarding, projectTokenEvents, describeTokenEvents, validateSuccession, nextPaymentState, canTransfer, verifyChannel, answerPolicy } from '../dist/prototype.js';
+import { validateOnboarding, projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification, validateSuccession, nextPaymentState, canTransfer, verifyChannel, answerPolicy } from '../dist/prototype.js';
 
 test('D04 requires fictional checklist fields and human review', () => {
   assert.equal(validateOnboarding({name:'Ana Demo',country:'Brasil',address:true,source:'salary'}).readyForHumanReview,true);
@@ -59,4 +59,41 @@ test('D10 matches exact local identifiers only', () => {
   assert.equal(verifyChannel('demo.damlu.local').status,'known');
   assert.equal(verifyChannel('demo.damlu.local.evil.test').status,'unknown');
   assert.equal(verifyChannel('https://demo.damlu.local').status,'unknown');
+});
+
+test('D05 narrates each token event type in Portuguese and English', () => {
+  const base = { date: '2026-01-12', quantity: 12, from: 'A', to: 'B', reason: 'Cadastro' };
+  for (const [type, pt, en] of [
+    ['mint', /recebeu 12 cotas.*2026-01-12/, /received 12 shares/],
+    ['transfer', /12 cotas.*de A para B/, /12 shares.*from A to B/],
+    ['blocked', /bloqueada.*Cadastro.*saldo/, /blocked.*Cadastro.*balance/],
+    ['burn', /12 cotas foram resgatadas/, /12 shares were redeemed/]
+  ]) {
+    assert.match(narrateTokenEvent({ ...base, type }, 'pt'), pt);
+    assert.match(narrateTokenEvent({ ...base, type }, 'en'), en);
+  }
+});
+
+test('D05 flags blocked events and gaps strictly longer than 60 days', () => {
+  const previous = { date: '2026-01-01' };
+  assert.equal(tokenEventNeedsVerification({ type: 'blocked' }), true);
+  assert.equal(tokenEventNeedsVerification({ date: '2026-03-02' }, previous), false);
+  assert.equal(tokenEventNeedsVerification({ date: '2026-03-03' }, previous), true);
+  assert.equal(tokenEventNeedsVerification({ date: '2026-03-03' }), false);
+});
+
+test('D06 blocks a minor, conflicting jurisdictions, and fewer than two guardians', () => {
+  const base = {
+    beneficiaries: [{ percentual: 60, pais: 'BR' }, { percentual: 40, pais: 'BR' }],
+    guardians: ['g1', 'g2'],
+    humanApproved: true
+  };
+  assert.equal(validateSuccession(base).canExecute, true);
+  const minor = validateSuccession({ ...base, beneficiaries: [base.beneficiaries[0], { percentual: 40, pais: 'BR', menor: true }] });
+  assert.equal(minor.hasMinor, true);
+  assert.equal(minor.canExecute, false);
+  const conflict = validateSuccession({ ...base, beneficiaries: [base.beneficiaries[0], { percentual: 40, pais: 'PT' }] });
+  assert.equal(conflict.jurisdictionConflict, true);
+  assert.equal(conflict.canExecute, false);
+  assert.equal(validateSuccession({ ...base, guardians: ['g1', 'g1'] }).guardiansValid, false);
 });

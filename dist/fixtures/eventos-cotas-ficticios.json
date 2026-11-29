@@ -4,14 +4,14 @@
   "wallets": {
     "alpha": [
       {"id":"evt-001","date":"2026-01-12","type":"mint","shares":197,"final":true},
-      {"id":"evt-002","date":"2026-02-03","type":"transfer-out","shares":25,"final":true},
-      {"id":"evt-003","date":"2026-03-14","type":"blocked","shares":5,"final":true},
+      {"id":"evt-002","date":"2026-02-03","type":"transfer-out","shares":25,"from":"Wallet A","to":"Wallet B","final":true},
+      {"id":"evt-003","date":"2026-03-14","type":"blocked","shares":5,"reason":"Carteira de destino não aprovada","reasonEn":"Recipient wallet was not approved","final":true},
       {"id":"evt-004","date":"2026-04-05","type":"burn","shares":10,"final":true},
-      {"id":"evt-005","date":"2026-05-01","type":"transfer-in","shares":3,"final":false}
+      {"id":"evt-005","date":"2026-05-01","type":"transfer-in","shares":3,"from":"Wallet B","to":"Wallet A","final":false}
     ],
     "beta": [
-      {"id":"evt-101","date":"2026-02-03","type":"transfer-in","shares":25,"final":true},
-      {"id":"evt-102","date":"2026-06-17","type":"transfer-out","shares":5,"final":true}
+      {"id":"evt-101","date":"2026-02-03","type":"transfer-in","shares":25,"from":"Wallet A","to":"Wallet B","final":true},
+      {"id":"evt-102","date":"2026-06-17","type":"transfer-out","shares":5,"from":"Wallet B","to":"Wallet C","final":true}
     ],
     "empty": []
   }

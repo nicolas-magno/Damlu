@@ -45,7 +45,10 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   const effectiveProfile = () => state.detectedProfile || state.profile;
   const redraw = () => shell();
   const scrollChat = () => setTimeout(() => { const el = $("#chat-history"); if (el) el.scrollTop = el.scrollHeight; }, 0);
-  const appContext = () => ({ page: app.page, visibleText: document.querySelector(".content")?.innerText || "" });
+  const appContext = () => ({
+    page: app.page,
+    visibleText: ["pix", "onboarding", "statement"].includes(app.page) ? "" : document.querySelector(".content")?.innerText || ""
+  });
   const nextPending = () => concepts.find(c => state.conceptProgress[c] !== "understood");
 
   function recordAssessment(concept, text, locale = app.lang) {
@@ -65,7 +68,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   async function initChat() {
     if (state.chatStarted) return;
     state.chatStarted = true;
-    state.chatHistory = [{ role: "assistant", content: T("Oi, eu sou a Lina. Posso ajudar com qualquer parte da Damlu. O que você quer saber?", "Hi, I'm Lina. I can help with any part of Damlu. What would you like to know?") }];
+    state.chatHistory = [{ role: "assistant", lang: app.lang, content: T("Oi, eu sou a Lina. Posso ajudar com qualquer parte da Damlu. O que você quer saber?", "Hi, I'm Lina. I can help with any part of Damlu. What would you like to know?") }];
     redraw(); scrollChat();
   }
 
@@ -87,10 +90,10 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       });
     }
     const context = appContext();
-    const prompt = buildLinaAppPrompt(lang, context.page, context.visibleText, state.chatHistory);
+    const prompt = buildLinaAppPrompt(lang, context.page, context.visibleText, state.chatHistory, window.__linaContext);
     try {
       const response = await sendGroqMessage(window.DAMLU_GROQ_API, [{ role: "system", content: prompt }, ...state.chatHistory.slice(-20).map(({ role, content }) => ({ role, content }))]);
-      state.chatHistory.push({ role: "assistant", content: response });
+      state.chatHistory.push({ role: "assistant", content: response, lang });
     } catch {
       state.chatError = T("Não consegui conectar à Lina. Sua resposta foi mantida; tente enviar outra mensagem.", "Could not connect to Lina. Your answer was kept; try another message.");
     } finally { state.chatLoading = false; redraw(); scrollChat(); if (state.widgetOpen) setTimeout(() => $("#chat-input")?.focus(), 0); }
@@ -231,7 +234,8 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
 
   function renderWidget() {
     const messages = state.chatHistory.map(m => `<div class="chat-bubble chat-bubble--${m.role === "assistant" ? "lina" : "user"}">${m.role === "assistant" ? `<img class="chat-bubble__avatar" src="${image("rosto")}" alt="">` : ""}<span>${esc(m.content)}</span></div>`).join("");
-    return `<aside id="lina-widget" class="lina-widget ${state.widgetOpen ? "lina-widget--open" : ""}" aria-label="${T("Ajuda da Lina", "Lina help")}">${state.widgetOpen ? `<div class="lina-widget-panel" role="dialog" aria-label="${T("Converse com a Lina", "Talk with Lina")}"><div class="lina-widget-header"><img src="${image("rosto")}" alt=""><div><strong>Lina</strong><small>${T("Ajuda em toda a Damlu", "Help throughout Damlu")}</small></div><button class="lina-widget-close" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button></div><div class="chat-history" id="chat-history" role="log" aria-live="polite">${messages}${state.chatLoading ? `<div class="chat-loading" aria-label="${T("Lina está escrevendo", "Lina is typing")}"><span></span><span></span><span></span></div>` : ""}</div>${state.chatError ? `<div class="lina-widget-error" role="alert">${esc(state.chatError)}</div>` : ""}${state.voiceError ? `<div class="lina-widget-error" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}<div class="chat-input-row"><label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label><textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea><button class="chat-btn chat-btn--mic" data-action="dictate-chat" title="${T("Ditar", "Dictate")}" aria-label="${T("Ditar mensagem", "Dictate message")}">🎤</button><button class="chat-btn chat-btn--send" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button></div><div class="lina-widget-footer"><button class="btn outline" data-action="start-vapi" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${state.voiceStatus === "connecting" ? T("Conectando…", "Connecting…") : T("Conversar por voz", "Voice conversation")}</button></div></div>` : ""}<button class="lina-widget-trigger" data-action="open-lina" aria-expanded="${state.widgetOpen}" aria-label="${T("Abrir conversa com a Lina", "Open conversation with Lina")}"><img src="${image("rosto")}" alt=""><span>${T("Pergunte à Lina", "Ask Lina")}</span></button></aside>`;
+    return `<aside id="lina-widget" class="lina-widget ${state.widgetOpen ? "lina-widget--open" : ""}" aria-label="${T("Ajuda da Lina", "Lina help")}">${state.widgetOpen ? `<div class="lina-widget-panel" role="dialog" aria-label="${T("Converse com a Lina", "Talk with Lina")}"><div class="lina-widget-header"><img src="${image("rosto")}" alt=""><div><strong>Lina</strong><small>${T("Ajuda em toda a Damlu", "Help throughout Damlu")}</small></div><button class="lina-widget-close" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button></div><div class="chat-history" id="chat-history" role="log" aria-live="polite">${messages}${state.chatLoading ? `<div class="chat-loading" aria-label="${T("Lina está escrevendo", "Lina is typing")}"><span></span><span></span><span></span></div>` : ""}</div>${state.chatError ? `<div class="lina-widget-error" role="alert">${esc(state.chatError)}</div>` : ""}${state.voiceError ? `<div class="lina-widget-error" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}<div class="chat-input-row"><label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label><textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea><button class="chat-btn chat-btn--mic" data-action="dictate-chat" title="${T("Ditar", "Dictate")}" aria-label="${T("Ditar mensagem", "Dictate message")}">🎤</button><button class="chat-btn chat-btn--send" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button></div><div class="lina-widget-footer">${state.chatHistory.some(message => message.role === "assistant") && "speechSynthesis" in window
+      ? `<button class="btn outline" data-action="speak-chat">🔊 ${T("Ouvir", "Listen")}</button>` : ""}<button class="btn outline" data-action="start-vapi" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${state.voiceStatus === "connecting" ? T("Conectando…", "Connecting…") : T("Conversar por voz", "Voice conversation")}</button></div></div>` : ""}<button class="lina-widget-trigger" data-action="open-lina" aria-expanded="${state.widgetOpen}" aria-label="${T("Abrir conversa com a Lina", "Open conversation with Lina")}"><img src="${image("rosto")}" alt=""><span>${T("Pergunte à Lina", "Ask Lina")}</span></button></aside>`;
   }
 
   function renderCompletion() {
@@ -289,7 +293,21 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       else setTimeout(() => $("#chat-input")?.focus(), 0);
       return;
     }
-    if (action === "close-lina") { state.widgetOpen = false; redraw(); return; }
+    if (action === "close-lina") {
+      window.speechSynthesis?.cancel();
+      state.widgetOpen = false;
+      redraw();
+      return;
+    }
+    if (action === "speak-chat") {
+      const message = state.chatHistory.findLast(entry => entry.role === "assistant");
+      if (!message || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(message.content);
+      utterance.lang = (message.lang ?? app.lang) === "en" ? "en-US" : "pt-BR";
+      window.speechSynthesis.speak(utterance);
+      return;
+    }
     if (action?.startsWith("mode-")) { state.mode = action.slice(5); shell(); return; }
     if (action === "send-chat") { sendChatMessage($("#chat-input")?.value || state.chatInput); return; }
     if (action === "dictate-chat") {

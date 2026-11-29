@@ -107,3 +107,15 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
 .policy-current {background:#dcf0df;color:#22492f}
 .policy-historical,.policy-abstain {background:#e8e8eb;color:#404351}
 .policy-no-source {background:#ffe3bc;color:#783b09}
+[data-lina-presence][hidden] { display: none; }
+.content > [data-lina-presence] { margin-bottom: 18px; }
+.bridge-dialog { width: min(92vw, 38rem); max-height: 85vh; border: 1px solid var(--line); border-radius: 16px; padding: 24px; background: var(--paper); color: var(--ink); }
+.bridge-dialog::backdrop { background: #0d292bb0; }
+.bridge-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.bridge-verify { color: #8c2d23; background: #fce0da; }
+
+.pix-journey-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.pix-timer { font-variant-numeric: tabular-nums; color: #173b3d; }
+.pix-timer[data-tone="green"] { background: #dcece1; }
+.pix-timer[data-tone="yellow"] { background: #f9e6ad; }
+.pix-timer[data-tone="red"] { background: #fce0da; color: #8c2d23; }

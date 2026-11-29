@@ -112,5 +112,10 @@ export function createSimulationPage({ app, $, T, fmt, nfmt, heading, esc, toast
       onActiveChange: value => { fxGuideOpen = value; }
     });
   }
-  return { render, onClick, onSubmit, beforeRender, afterRender };
+  function contextData() {
+    const result = state.sim;
+    return result ? { amount: result.inputBRL, shares: result.shares } : {};
+  }
+
+  return { render, onClick, onSubmit, beforeRender, afterRender, contextData };
 }

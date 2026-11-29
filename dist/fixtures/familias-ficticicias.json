@@ -1,0 +1,41 @@
+{
+  "familias": [
+    {
+      "id": "silva",
+      "titular": "Carlos Silva (fictício)",
+      "pais": "BR",
+      "beneficiarios": [
+        { "id": "ana", "nome": "Ana Silva (fictício)", "pais": "BR", "percentual": 60, "menor": false },
+        { "id": "pedro", "nome": "Pedro Silva (fictício)", "pais": "US", "percentual": 40, "menor": false }
+      ],
+      "jurisdicaoEstrutura": "KY",
+      "regrasJurisdicao": {
+        "BR": "Inventário com avaliação ITCMD simulado; prazo estimado 90 dias fictícios.",
+        "US": "Estate tax simulada acima de USD 60.000 fictícios; requer ITIN simulado."
+      },
+      "regrasJurisdicaoEn": {
+        "BR": "Probate with simulated ITCMD assessment; estimated timeframe of 90 fictional days.",
+        "US": "Simulated estate tax above a fictional USD 60,000; requires a simulated ITIN."
+      }
+    },
+    {
+      "id": "santos",
+      "titular": "Maria Santos (fictício)",
+      "pais": "PT",
+      "beneficiarios": [
+        { "id": "joao", "nome": "João Santos (fictício)", "pais": "PT", "percentual": 50, "menor": false },
+        { "id": "lucia", "nome": "Lúcia Santos (fictício)", "pais": "BR", "percentual": 30, "menor": false },
+        { "id": "miguel", "nome": "Miguel Santos (fictício)", "pais": "PT", "percentual": 20, "menor": true }
+      ],
+      "jurisdicaoEstrutura": "KY",
+      "regrasJurisdicao": {
+        "PT": "Imposto de selo simulado sobre herança; isenção para cônjuge e descendentes diretos.",
+        "BR": "ITCMD simulado; bens no exterior têm regras próprias por estado."
+      },
+      "regrasJurisdicaoEn": {
+        "PT": "Simulated inheritance stamp duty; spouses and direct descendants are exempt.",
+        "BR": "Simulated ITCMD; assets abroad follow state-specific rules."
+      }
+    }
+  ]
+}

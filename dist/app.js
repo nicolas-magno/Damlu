@@ -1,5 +1,5 @@
 import { createPanelMenu } from "./features/panel-menu.js";
-import { LinaPresenceController } from "./lina-presence.js";
+import { installLinaPresence, linaPanel } from "./lina-presence.js";
 
 import { createEducationPage } from "./features/education.js";
 import { createStatementPage } from "./features/statement.js";
@@ -31,7 +31,8 @@ const state = {
   page: location.hash.slice(1) || "home",
   lang: localStorage.getItem("damlu-lang") === "en" ? "en" : "pt"
 };
-window.__lina = new LinaPresenceController(() => state.lang);
+installLinaPresence(() => state.lang);
+
 const T = (pt, en) => state.lang === "pt" ? pt : en;
 const fmt = (value, currency = "BRL") => new Intl.NumberFormat(state.lang === "pt" ? "pt-BR" : "en-US", { style: "currency", currency }).format(value);
 const nfmt = (n) => new Intl.NumberFormat(state.lang === "pt" ? "pt-BR" : "en-US").format(n);
@@ -81,6 +82,7 @@ function shell() {
   screens.simulation.beforeRender();
   const active = pages.some((p) => p[0] === state.page) ? state.page : "home";
   state.page = active;
+  window.__linaContext = { screen: active, data: screens[active].contextData?.() ?? {} };
   const groups = [
     { title: T("Visão geral", "Overview"), items: ["home", "statement", "education"] },
     { title: T("Investir", "Invest"), items: ["simulation", "onboarding", "pix", "token", "market"] },
@@ -90,7 +92,7 @@ function shell() {
     const p = pages.find((x) => x[0] === id);
     return `<button aria-label="${navName(p)}" class="nav-btn ${active === id ? "active" : ""}" data-page="${id}"><span class="nav-symbol" aria-hidden="true">${p[3]}</span><span class="label">${navName(p)}</span></button>`;
   }).join("")}`).join("");
-  $("#app").innerHTML = `<div class="app-shell"><header class="topbar"><div class="panel-heading"><button type="button" class="panel-toggle" aria-controls="panel-sidebar" aria-label="${T("Menu de navegação", "Navigation menu")}"><span class="menu-icon" aria-hidden="true"><span></span></span></button><a href="#home" class="panel-brand" data-page="home" aria-label="Damlu"><img src="./favicon.svg" alt="">damlu.</a><div class="crumb"> <strong>${navName(pages.find((p) => p[0] === active))}</strong></div></div><div class="top-actions"><div class="locale" role="group" aria-label="Language"><button data-lang="pt" class="${state.lang === "pt" ? "active" : ""}">PT</button><button data-lang="en" class="${state.lang === "en" ? "active" : ""}">EN</button></div><span class="avatar-mini" aria-hidden="true">D</span></div></header><div class="panel-shade" aria-hidden="true"></div><aside class="sidebar" id="panel-sidebar"><nav aria-label="${T("Navegação principal", "Main navigation")}">${nav}</nav><div class="side-foot"><b>${T("Ambiente de aprendizagem", "Learning environment")}</b><br>${T("Dados fictícios e operações simuladas", "Fictional data and simulated operations")}</div></aside><main class="main"><div class="content">${screens[active].render()}<div class="footer-note">Damlu · ${T("Ambiente educativo com dados fictícios. Não é oferta nem recomendação de investimento.", "Educational environment with fictional data. Not an investment offer or advice.")}</div></div></main></div>${education.renderWidget()}`;
+  $("#app").innerHTML = `<div class="app-shell"><header class="topbar"><div class="panel-heading"><button type="button" class="panel-toggle" aria-controls="panel-sidebar" aria-label="${T("Menu de navegação", "Navigation menu")}"><span class="menu-icon" aria-hidden="true"><span></span></span></button><a href="#home" class="panel-brand" data-page="home" aria-label="Damlu"><img src="./favicon.svg" alt="">damlu.</a><div class="crumb"> <strong>${navName(pages.find((p) => p[0] === active))}</strong></div></div><div class="top-actions"><div class="locale" role="group" aria-label="Language"><button data-lang="pt" class="${state.lang === "pt" ? "active" : ""}">PT</button><button data-lang="en" class="${state.lang === "en" ? "active" : ""}">EN</button></div><span class="avatar-mini" aria-hidden="true">D</span></div></header><div class="panel-shade" aria-hidden="true"></div><aside class="sidebar" id="panel-sidebar"><nav aria-label="${T("Navegação principal", "Main navigation")}">${nav}</nav><div class="side-foot"><b>${T("Ambiente de aprendizagem", "Learning environment")}</b><br>${T("Dados fictícios e operações simuladas", "Fictional data and simulated operations")}</div></aside><main class="main"><div class="content">${linaPanel}${screens[active].render()}<div class="footer-note">Damlu · ${T("Ambiente educativo com dados fictícios. Não é oferta nem recomendação de investimento.", "Educational environment with fictional data. Not an investment offer or advice.")}</div></div></main></div>${education.renderWidget()}`;
   panelMenu.bind($(".app-shell"));
   const screenKey = active + "-" + state.lang;
   if (screenKey !== lastScreen) {
@@ -105,7 +107,8 @@ function shell() {
     }
   }
 
-  if(active==="simulation")screens.simulation.afterRender();
+  screens[active].afterRender?.();
+
 }
 
 function navigate(page) {
@@ -151,5 +154,6 @@ window.addEventListener("hashchange", () => {
 document.documentElement.lang = state.lang === "pt" ? "pt-BR" : "en";
 shell();
 screens.token.loadEvents();
+screens.succession.init();
 screens.trust.init();
 screens.pix.init();

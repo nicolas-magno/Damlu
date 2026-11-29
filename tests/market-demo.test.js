@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMarketDemo,checkMarketTransfer,directTransfer,openMarketOffer,placeMarketBid,acceptMarketBid,cancelMarketOffer,marketPrice} from '../dist/market-demo.js';
+import {createMarketDemo,checkMarketTransfer,directTransfer,openMarketOffer,placeMarketBid,acceptMarketBid,cancelMarketOffer,marketPrice,marketBlockReason,marketOfferBreakdown} from '../dist/market-demo.js';
 
 test('direct transfer checks approval, jurisdiction, lockup, concentration and balance',()=>{
   const m=createMarketDemo(1_000_000);
@@ -69,4 +69,53 @@ test('a bid from a cancelled offer cannot settle a later offer',()=>{
   assert.equal(placeMarketBid(m,500).ok,true);
   assert.equal(acceptMarketBid(m).ok,true);
   assert.equal(m.wallets.seller.eur,40);
+});
+
+test('D09 explains the principal block codes in both languages', () => {
+  for (const [reason, metadata, pt, en] of [
+    ['not_approved', {}, /carteira.*aprovada/, /wallet.*approved/],
+    ['lockup', { daysRemaining: 12 }, /12 dias/, /12 days/],
+    ['jurisdiction', {}, /jurisdição/, /jurisdiction/],
+    ['concentration', { maxEUR: 4 }, /4 EUR/, /4 EUR/],
+    ['offer_exists', {}, /oferta aberta/, /open offer/]
+  ]) {
+    const outcome = { ok: false, reason, ...metadata };
+    assert.match(marketBlockReason(outcome, 'pt'), pt);
+    assert.match(marketBlockReason(outcome, 'en'), en);
+  }
+});
+
+test('D09 records approved and blocked market attempts with quantities and reasons', () => {
+  const market = createMarketDemo(1_000_000);
+  directTransfer(market, 'seller', 'brother', 5);
+  directTransfer(market, 'seller', 'buyer', 5);
+  openMarketOffer(market);
+  openMarketOffer(market);
+  placeMarketBid(market);
+  cancelMarketOffer(market);
+  acceptMarketBid(market);
+  assert.equal(market.history.length, 7);
+  assert.deepEqual(market.history.at(-1), {
+    timestamp: new Date(market.now).toISOString(), action: 'transfer', wallet: 'brother', qty: 5,
+    result: 'blocked', reason: ['RECIPIENT_NOT_APPROVED']
+  });
+  assert.equal(market.history[0].result, 'blocked');
+  assert.equal(market.history[5].result, 'approved');
+});
+
+test('D09 uses the correct wallet for remaining days and concentration limits', () => {
+  const market = createMarketDemo(1_000_000);
+  openMarketOffer(market);
+  market.wallets.buyer.unlockAt = market.now + 12 * 86_400_000;
+  market.wallets.buyer.maxEUR = 4;
+  const result = placeMarketBid(market);
+  assert.match(marketBlockReason(result, 'pt'), /12 dias/);
+  assert.match(marketBlockReason(result, 'en'), /4 EUR/);
+});
+
+test('D09 lists the EUR components for active and expired early exit terms', () => {
+  const market = createMarketDemo(1_000_000);
+  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.02, penalty: 0.05, minimum: 1.07 });
+  market.now = market.wallets.seller.penaltyUntil;
+  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.02, penalty: 0, minimum: 1.02 });
 });

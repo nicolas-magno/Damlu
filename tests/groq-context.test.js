@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildLinaAppPrompt } from '../dist/groq-chat.js';
+
+test('Lina receives typed contextual values for token, simulation and market', () => {
+  const withContext = (page, data, lang = 'pt') => buildLinaAppPrompt(lang, page, '', [], { screen: page, data });
+  assert.match(withContext('token', { events: 5 }), /Eventos carregados: 5/);
+  assert.match(withContext('simulation', { amount: 10200, shares: 197 }), /R\$.*10\.200,00.*197 cotas/);
+  assert.match(withContext('market', { lastOperation: { pt: 'Oferta bloqueada', en: 'Offer blocked' } }, 'en'), /Last operation: Offer blocked/);
+  assert.doesNotMatch(buildLinaAppPrompt('pt', 'pix', '', [], { screen: 'token', data: { events: 42 } }), /Eventos carregados: 42/);
+});
+
+test('sensitive account screens omit visible text from the chat prompt', () => {
+  for (const page of ['pix', 'onboarding', 'statement']) {
+    assert.doesNotMatch(buildLinaAppPrompt('pt', page, 'ana@example.test'), /ana@example.test/);
+  }
+});

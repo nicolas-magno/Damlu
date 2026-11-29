@@ -29,10 +29,31 @@ export class LinaPresenceController {
   constructor(language = () => "pt") { this.language = language; }
   say(pose, pt, en) {
     this.dismiss();
-    const lang = this.language();
-    this.current = LinaPresence({ pose, lang, message: lang === "en" ? en : pt,
+    const inline = document.querySelector("dialog[open] [data-lina-presence]") ??
+      (["token", "succession", "pix", "market"].includes(window.__linaContext?.screen)
+        ? document.querySelector(".content > [data-lina-presence]") : null);
+    if (inline) {
+      inline.querySelector("img").src = "./assets/lina-" + pose + ".webp";
+      inline.querySelector("p").textContent = this.language() === "en" ? en : pt;
+      inline.hidden = false;
+      this.inline = inline;
+      return;
+    }
+    this.current = LinaPresence({ pose, lang: this.language(), message: this.language() === "en" ? en : pt,
       onDismiss: () => { this.current = null; } });
   }
-  dismiss() { this.current?.dismiss(); }
-  isOpen() { return Boolean(this.current); }
+  dismiss() {
+    this.current?.dismiss();
+    this.current = null;
+    if (this.inline?.isConnected) this.inline.hidden = true;
+    this.inline = null;
+  }
+  isOpen() { return Boolean(this.current || this.inline?.isConnected && !this.inline.hidden); }
 }
+
+export function installLinaPresence(getLanguage) {
+  window.__lina = new LinaPresenceController(getLanguage);
+  return window.__lina;
+}
+
+export const linaPanel = '<div class="lina-panel" data-lina-presence hidden role="status"><img alt=""><div><b>Lina</b><p></p></div></div>';

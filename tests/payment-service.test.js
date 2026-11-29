@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {webcrypto} from 'node:crypto';
 import {PaymentService} from '../server/payment-service.mjs';
+import {pixIssuancePayload} from "../dist/pix-journey.js";
 
 async function setup(t){
   const dir=await mkdtemp(join(tmpdir(),'damlu-payment-'));t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -96,4 +97,22 @@ test('pagamento atrasado e rejeitado não recebem recibo',async t=>{
   assert.equal((await service.getOrder(session,order.id)).status,'REJECTED');
   assert.equal((await service.getOrder(session,order.id)).receipt,null);
   await assert.rejects(service.demoEvent(session,order.id,'confirmed'),{status:409});
+});
+
+test('browser issuance checks signed consent and duplicate confirmation keeps the receipt', async t => {
+  const {service,session,order,keys,advance}=await setup(t);
+  await assert.rejects(service.confirmDemoPayment(session,order.id,'confirmed'),{status:422});
+  await assert.rejects(service.confirmDemoPayment(session,order.id,'duplicate'),{status:409});
+  const data = Buffer.from(pixIssuancePayload(order));
+  const signed = await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},keys.privateKey,data);
+  const signature = Buffer.from(signed).toString('base64url');
+  advance(52100);
+  const result = await service.confirmDemoPayment(session,order.id,'confirmed',signature);
+  assert.equal(result.receipt.elapsedMilliseconds, 59100);
+  const duplicate = await service.confirmDemoPayment(session,order.id,'duplicate');
+  assert.equal(duplicate.receipt.id, result.receipt.id);
+  await assert.rejects(service.prepareRedemption(session,order.id,1,{applyLockup:true}),{remainingDays:30});
+  advance(30 * 86_400_000);
+  const intent = await service.prepareRedemption(session,order.id,1,{applyLockup:true});
+  assert.equal(intent.shares, 1);
 });
