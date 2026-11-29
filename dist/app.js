@@ -1,3 +1,4 @@
+import { createPanelMenu } from "./features/panel-menu.js";
 import { createEducationPage } from "./features/education.js";
 import { createStatementPage } from "./features/statement.js";
 import { createHomePage } from "./features/home.js";
@@ -70,6 +71,8 @@ const screens = {
   trust: createTrustPage(context)
 };
 
+const panelMenu = createPanelMenu();
+
 function shell() {
   screens.simulation.beforeRender();
   const active = pages.some((p) => p[0] === state.page) ? state.page : "home";
@@ -81,12 +84,10 @@ function shell() {
   ];
   const nav = groups.map((g) => `<div class="side-group-title">${g.title}</div>${g.items.map((id) => {
     const p = pages.find((x) => x[0] === id);
-    return `<button class="nav-btn ${active === id ? "active" : ""}" data-page="${id}"><span class="nav-symbol" aria-hidden="true">${p[3]}</span><span class="label">${navName(p)}</span></button>`;
+    return `<button aria-label="${navName(p)}" class="nav-btn ${active === id ? "active" : ""}" data-page="${id}"><span class="nav-symbol" aria-hidden="true">${p[3]}</span><span class="label">${navName(p)}</span></button>`;
   }).join("")}`).join("");
-  $("#app").innerHTML = `<div class="app-shell"><aside class="sidebar"><a href="#home" class="brand" data-page="home"><span class="brand-mark">d</span><span><span class="brand-name">damlu.</span><small>wealth, understood</small></span></a><nav aria-label="${T("Navegação principal", "Main navigation")}">${nav}</nav><div class="side-foot"><b>${T("Ambiente de aprendizagem", "Learning environment")}</b><br>${T("Dados fictícios e operações simuladas", "Fictional data and simulated operations")}</div></aside><main class="main"><header class="topbar"><div class="crumb">Damlu <span style="margin:0 8px">/</span> <strong>${navName(pages.find((p) => p[0] === active))}</strong></div><div class="top-actions"><div class="locale" role="group" aria-label="Language"><button data-lang="pt" class="${state.lang === "pt" ? "active" : ""}">PT</button><button data-lang="en" class="${state.lang === "en" ? "active" : ""}">EN</button></div><span class="avatar-mini" aria-hidden="true">D</span></div></header><div class="content">${screens[active].render()}<div class="footer-note">Damlu · ${T("Ambiente educativo com dados fictícios. Não é oferta nem recomendação de investimento.", "Educational environment with fictional data. Not an investment offer or advice.")}</div></div></main></div><nav class="mobile-nav" aria-label="${T("Navegação móvel", "Mobile navigation")}">${["home", "education", "simulation", "statement", "trust"].map((id) => {
-    const p = pages.find((x) => x[0] === id);
-    return `<button data-page="${id}" class="${id === active ? "active" : ""}"><b>${p[3]}</b>${navName(p)}</button>`;
-  }).join("")}</nav>${education.renderWidget()}`;
+  $("#app").innerHTML = `<div class="app-shell"><header class="topbar"><div class="panel-heading"><button type="button" class="panel-toggle" aria-controls="panel-sidebar" aria-label="${T("Menu de navegação", "Navigation menu")}"><span class="menu-icon" aria-hidden="true"><span></span></span></button><a href="#home" class="panel-brand" data-page="home" aria-label="Damlu"><img src="./favicon.svg" alt="">damlu.</a><div class="crumb"> <strong>${navName(pages.find((p) => p[0] === active))}</strong></div></div><div class="top-actions"><div class="locale" role="group" aria-label="Language"><button data-lang="pt" class="${state.lang === "pt" ? "active" : ""}">PT</button><button data-lang="en" class="${state.lang === "en" ? "active" : ""}">EN</button></div><span class="avatar-mini" aria-hidden="true">D</span></div></header><div class="panel-shade" aria-hidden="true"></div><aside class="sidebar" id="panel-sidebar"><nav aria-label="${T("Navegação principal", "Main navigation")}">${nav}</nav><div class="side-foot"><b>${T("Ambiente de aprendizagem", "Learning environment")}</b><br>${T("Dados fictícios e operações simuladas", "Fictional data and simulated operations")}</div></aside><main class="main"><div class="content">${screens[active].render()}<div class="footer-note">Damlu · ${T("Ambiente educativo com dados fictícios. Não é oferta nem recomendação de investimento.", "Educational environment with fictional data. Not an investment offer or advice.")}</div></div></main></div>${education.renderWidget()}`;
+  panelMenu.bind($(".app-shell"));
   if(active==="simulation")screens.simulation.afterRender();
 }
 
