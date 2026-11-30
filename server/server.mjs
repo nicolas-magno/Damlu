@@ -4,6 +4,8 @@ import {resolve,relative,extname} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
 
+import {decodeFixture, statementFixture} from './assistant-tools.mjs';
+
 const root=resolve(import.meta.dirname,'..');
 const dist=resolve(root,'dist');
 const envText=await readFile(resolve(root,'.env'),'utf8').catch(()=> '');
@@ -19,7 +21,7 @@ if(publicOrigin){
 }
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.md':'text/markdown; charset=utf-8'};
 function send(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data))}
-async function body(req){let text='';for await(const chunk of req){text+=chunk;if(text.length>40_000)throw Object.assign(new Error('Corpo muito grande.'),{status:413})}return text}
+async function body(req,limit=40_000){let text='';for await(const chunk of req){text+=chunk;if(text.length>limit)throw Object.assign(new Error('Corpo muito grande.'),{status:413})}return text}
 function parseJson(raw){try{return raw?JSON.parse(raw):{}}catch{throw Object.assign(new Error('JSON inválido.'),{status:400})}}
 const cookieToken=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('damlu_demo='))?.slice(11)||'';
 async function requireSession(req){const session=await service.session(cookieToken(req));if(!session)throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
@@ -27,6 +29,21 @@ function sameOrigin(req){if(!req.headers.origin)return;const expected=publicOrig
 const handler=async(req,res)=>{
   try{
     const url=new URL(req.url,`http://${req.headers.host||'127.0.0.1'}`);const path=url.pathname;
+    const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
+    if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
+      sameOrigin(req);
+      const raw = await body(req,quant ? 100_000 : 40_000);
+      try {
+        const response = await fetch((quant ? 'http://127.0.0.1:8175' : 'http://127.0.0.1:8174') + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
+        return send(res,response.status,response.ok ? await response.json() : {status:"unavailable"});
+      } catch { return send(res,503,{status:'unavailable'}); }
+    }
+    if (req.method === 'POST' && ['/api/fixtures/statement','/api/fixtures/decode'].includes(path)) {
+      sameOrigin(req);
+      const input = parseJson(await body(req));
+      const result = path.endsWith('/decode') ? decodeFixture(input) : statementFixture(input);
+      return send(res,result ? 200 : 422,result);
+    }
     if(path.startsWith('/api/')){
       if(req.method!=='GET')sameOrigin(req);
       if(req.method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'fictional-local'});

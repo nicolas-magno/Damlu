@@ -16,7 +16,7 @@ npm test
 npm run serve
 ```
 
-Abra `http://127.0.0.1:4173/` para conhecer a Damlu. Em **Login**, use um e-mail fictício para abrir o painel com a sessão de demonstração do servidor local. O servidor Node entrega a plataforma e a API local Pix/cota; `dist/` contém a interface estática. O fluxo está descrito em [docs/PIX_COTA.md](docs/PIX_COTA.md). Para habilitar o chat e a voz, configure `GROQ_API`, `VAPI_PUBLIC_KEY` e `VAPI_ASSISTANT_ID` no `.env` e execute `npm run prepare:config` antes de servir a página. `dist/config.js` inclui a chave Groq para uso direto no navegador nesta demonstração; não publique esse arquivo com uma chave privada em produção. `.env` e `dist/config.js` são ignorados pelo Git. A chave privada `TRUST_SIGNING_KEY_PKCS8_BASE64` nunca é publicada; `prepare:trust` assina um registro de demonstração e publica apenas a assinatura e a chave pública. Não use o registro fictício como autenticação de canais reais.
+Abra `http://127.0.0.1:4173/` para conhecer a Damlu. Em **Login**, use um e-mail fictício para abrir o painel com a sessão de demonstração do servidor local. O servidor Node entrega a plataforma e a API local Pix/cota; `dist/` contém a interface estática. O fluxo está descrito em [docs/PIX_COTA.md](docs/PIX_COTA.md). O chat usa a API local descrita abaixo. Para a voz opcional em sessões exclusivamente fictícias, configure `VAPI_PUBLIC_KEY` e `VAPI_ASSISTANT_ID` no `.env` e execute `npm run prepare:config`.  A chave privada `TRUST_SIGNING_KEY_PKCS8_BASE64` nunca é publicada; `prepare:trust` assina um registro de demonstração e publica apenas a assinatura e a chave pública. Não use o registro fictício como autenticação de canais reais.
 
 O botão **Pergunte à Lina** fica no canto inferior de todas as telas e abre chat ou chamada de voz sobre a área atual. Para reconstruir o SDK da Vapi após atualizar dependências, execute `npm run build:voice`.
 
@@ -58,3 +58,54 @@ A jornada Pix requer o servidor local (npm run serve). As operações e os valor
 - A conversão programada registra uma cotação-alvo educacional. As referências de câmbio e as séries de preços são simuladas. Ordens locais são concluídas durante a demonstração, e os prazos exibidos na ficha descrevem o cenário.
 - A Central Fiscal exporta os dados registrados em CSV e JSON e oferece impressão em PDF. Os relatórios da demonstração não servem para declaração fiscal.
 - A Lina reúne orientação de tela e chat em um só componente. A ajuda local funciona com o painel offline em relação aos provedores de IA. Chamadas por voz dependem da configuração da Vapi.
+
+## Serviços opcionais da Lina
+
+Execute `npm run serve` para servir a interface e o Core na porta 4173. O navegador envia texto somente para a mesma origem. O Core encaminha turnos a FastAPI em loopback (8174) e cálculos a Julia (8175). Mantenha os três processos em terminais separados. A instalação estática usa os recursos locais do MVP.
+
+### Assistente de leitura
+
+Na raiz, com Python 3.11 ou superior, execute
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r services/ai-orchestrator/requirements.txt
+.venv/bin/uvicorn app:app --app-dir services/ai-orchestrator --host 127.0.0.1 --port 8174 --no-access-log
+```
+
+O grafo usa um roteador por tela, exercícios com BKT e os documentos numerados de `dist/fixtures`. O índice local usa termos bilíngues e vetores de conceitos editoriais. Cada consulta filtra vigência e versão antes da fusão RRF. A consulta aceita `asOf` ou uma data ISO na pergunta. A interpretação de texto livre tem vocabulário limitado. O extrato aceita apenas os exemplos públicos Ana, Bruno e Clara e um mês selecionado. Para mudar a porta de leitura do Core, defina `DAMLU_CORE_PORT`.
+
+Em cadastro e sucessão, o turno devolve `human_review` e um `reviewId`. O checkpoint sintético fica em memória por até 15 minutos e expira ao reiniciar. O revisor local pode definir `DAMLU_REVIEW_TOKEN` no ambiente do serviço e enviar `POST /internal/review/{reviewId}` diretamente à porta 8174 com o cabeçalho `Authorization: Bearer <token>` e o JSON `{"decision":"aprovada"}` ou `{"decision":"rejeitada"}`. A decisão registra a revisão do turno. Saldos, elegibilidade e execução sucessória pertencem ao domínio. Em produção, a fila exigiria identidade do revisor, autorização por caso e armazenamento durável.
+
+O decoder aceita as ABIs compiladas de DamluShares e DamluMarket nos destinos **fictícios** com 40 dígitos 2 e 3, respectivamente. O destino de 40 dígitos 1 representa transfer/approve ERC-20. Destino, seletor ou codificação desconhecidos geram alerta. O serviço não se conecta a RPC.
+
+Sem FastAPI, a conversa usa `localLinaAnswer`, a central de ajuda consulta suas regras locais e os exercícios usam a rubrica do navegador. Os logs do orquestrador contêm rota e duração. A sessão de voz envia áudio à Vapi e recebe apenas configuração e contexto de navegação da aplicação. Use somente perguntas e dados fictícios nas sessões de voz.
+
+### Cenários em Julia
+
+Com Julia 1.10, execute na raiz
+
+```sh
+julia --project=services/quant-engine -e 'using Pkg; Pkg.instantiate()'
+julia --project=services/quant-engine services/quant-engine/server.jl
+```
+
+| Endpoint POST | Entrada de exemplo | Interpretação |
+|---|---|---|
+| `/quant/diversification-mc` | `{"initialBRL":1000,"years":10,"model":"heston_jump"}` | 1.000 trajetórias com semente fixa. Percentis da **variação** do poder de compra da carteira 50/50 em BRL. CVaR expressa a perda média nos 5% piores casos. H descreve a primeira trajetória. |
+| `/quant/portfolio-optimize` | `{"initialBRL":10200}` | Cenário fictício de CVaR com duas exposições, IOF 1%, spread 2%, taxa fixa USD 10 e câmbio-base de 5 BRL/USD. O resultado descreve o cenário didático. |
+| `/quant/regime-hurst` | `{"returns":[...]}` com 32 a 4.096 log-retornos | Janelas de até 64 dias. H, diferença entre expoentes de ordem 1 e 4 e excesso de curtose. Séries constantes têm estimativas indefinidas. |
+| `/quant/market-stability` | `{"spreadBps":100,"earlyExitBps":200,"shock":0.3}` | Choques compartilhados por grupos de agentes. Grade de parâmetros com tempo até insuficiência de lastro e frequência em 32 sementes, horizonte de 30 dias. |
+
+O simulador educacional mostra as medianas por estratégia e a faixa de resultados quando Julia responde. Durante a carga ou se estiver offline, apresenta o cenário simplificado identificado na tela. Câmbio, extrato e mercado continuam acessíveis. Os experimentos opcionais informam indisponibilidade quando o cálculo falha. H e o mapa de escape são diagnósticos de séries e cenários sintéticos. A calibração empírica de um MMAR completo está fora destes modelos.
+
+### Verificação
+
+```sh
+npm test
+.venv/bin/python -m pytest -q services/ai-orchestrator
+julia --project=services/quant-engine -e 'using Pkg; Pkg.test()'
+(cd formal && lake build)
+```
+
+Lean 4 verifica os modelos de sucessão, vigência, reconciliação e lastro em `formal/`. As provas usam centavos ou subunidades inteiras e transições explícitas. A correspondência com Solidity e JS é acompanhada pelos testes de EVM e domínio. A CI executa os modelos Lean e os testes Julia separadamente do runtime.

@@ -108,6 +108,7 @@ test('attestation pauses mint when custody is below supply and cannot be bypasse
   assert.equal(await s.contract.mintPaused(1),true);
   await rejected(s.contract.mint(1,await s.seller.getAddress(),1));
   await (await s.contract.setMintPaused(1,false)).wait();
+  assert.equal(await s.contract.mintPaused(1),true);
   await rejected(s.contract.mint(1,await s.seller.getAddress(),1));
   await (await s.contract.attest(1,61,s.now+86400,id('synthetic-custody-restored'))).wait();
   await (await s.contract.mint(1,await s.seller.getAddress(),1)).wait();

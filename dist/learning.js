@@ -1,3 +1,5 @@
+import {quantRequest} from './quant.js';
+
 const rubrics={
   pt:{
     cota:[/parte|fatia|participa/,/fundo|estrutura/,/n[aã]o garant|sem garanti|pode perder/],
@@ -70,4 +72,16 @@ export function projectDiversification(initialBRL = 1000, years = 10) {
   for (let year = 0; year < years; year++) dollar *= 1.03 * (year % 2 === 0 ? 1.15 : 0.85);
   const deflator = 1.06 ** years;
   return { real: initialBRL / deflator, dollar: dollar / deflator, mixed: (initialBRL + dollar) / (2 * deflator) };
+}
+
+// Preserve the synchronous educational scenario when the quantitative service is offline.
+export async function loadDiversificationProjection(initialBRL = 1000, years = 10) {
+  const local = projectDiversification(initialBRL, years);
+  if (initialBRL === 0 || years === 0) return local;
+  try {
+    const result = await quantRequest('diversification-mc', {initialBRL, years, model:'heston_jump'});
+    const values = [result.real, result.dollar, result.mixed, result.cvar95,
+      result.percentiles?.p10, result.percentiles?.p50, result.percentiles?.p90];
+    return values.every(Number.isFinite) ? result : local;
+  } catch { return local; }
 }

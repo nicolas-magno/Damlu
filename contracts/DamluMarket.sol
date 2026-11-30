@@ -122,8 +122,9 @@ contract DamluMarket {
     }
     function setMintPaused(uint8 asset, bool paused) external onlyOwner {
         _asset(asset);
-        mintPaused[asset] = paused;
-        emit MintPauseChanged(asset, paused);
+        bool effectivePause = paused || custodyUnits[asset] < totalSupply[asset];
+        mintPaused[asset] = effectivePause;
+        emit MintPauseChanged(asset, effectivePause);
     }
     function mint(uint8 asset, address to, uint256 amount) external onlyOwner {
         _asset(asset);

@@ -122,6 +122,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
 
   function renderSandbox() {
     return `<details class="surface protection-section" ${last ? "open" : ""}><summary>${T("Simular Cenários de Compliance", "Simulate Compliance Scenarios")}</summary>
+      <damlu-scenario data-model="market-stability"><button class="btn outline">${T("Estimar frequência de pausa sob choque de resgate","Estimate pause frequency under redemption stress")}</button> <output></output></damlu-scenario>
       ${renderMarket({ m: marketDemo, notice: notice(), T, heading: () => "", fmt: fmtMoney, esc })}</details>`;
   }
 

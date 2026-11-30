@@ -1,3 +1,4 @@
+import { fixtureReturns } from './quant.js';
 // Valores do protótipo são inteiros em centavos; taxas são parâmetros fictícios.
 export const FEE_SCHEDULE = Object.freeze({ iofBps: 100, spreadBps: 200, structureFeeUSDCents: 1000, sharePriceUSDCents: 1000, version: 'demo-1' });
 
@@ -25,11 +26,15 @@ export function makeStatements() {
   for (const [id, profile] of Object.entries(PROFILES)) {
     let shares = profile.startShares;
     let cashCents = 0;
+    const rates = fixtureReturns(profile.seed);
+    const prices = fixtureReturns(profile.seed+8);
+    let price = 1000, fx = 500;
+    const monthlyFactor = (series,index) => Math.exp(series.slice(21*index,21*(index+1)).reduce((a,b)=>a+b,0));
     result[id] = months.map((period, index) => {
-      const p0 = 980 + ((index + profile.seed) % 4) * 20;
-      const p1 = 980 + ((index + profile.seed + 1) % 4) * 20;
-      const f0 = 500 + ((index + profile.seed) % 5) * 5;
-      const f1 = 500 + ((index + profile.seed + 1) % 5) * 5;
+      const p0 = price, f0 = fx;
+      // Multiples of 100 USD cents preserve integer BRL cents in this fixture.
+      const p1 = price = Math.max(100,100*Math.round(price*monthlyFactor(prices,index)/100));
+      const f1 = fx = Math.max(1,Math.round(fx*monthlyFactor(rates,index)));
       const added = index % 3 === 1 ? 4 + profile.seed : 0;
       const removed = index === 7 ? 3 : 0;
       const feeCents = 700 + profile.seed * 200;

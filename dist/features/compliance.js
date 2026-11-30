@@ -1,3 +1,4 @@
+import {requestAssistant, citeSource} from "../groq-chat.js";
 import { answerPolicy } from "../prototype.js";
 
 export const POLICY_DOCUMENTS = Object.freeze([
@@ -78,11 +79,22 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
     $("#policy-document")?.focus();
   }
 
-  function onSubmit(event) {
+  let requestId = 0;
+  async function onSubmit(event) {
     if (event.target.id !== "policy-chat") return;
     event.preventDefault();
     state.question = event.target.elements.question.value.trim();
-    state.answer = answerPolicy(state.question, app.lang);
+    const id = ++requestId;
+    const question = state.question;
+    try {
+      const result = await requestAssistant({screen:"compliance",question,locale:app.lang});
+      if (requestId !== id) return;
+      state.answer = {text:[...result.claims,result.abstention].filter(Boolean).join(" "),
+        source:result.sources.map(citeSource).join(", "), kind:result.status === "ok" ? "answer" : "insufficient"};
+    } catch {
+      if (requestId !== id) return;
+      state.answer = answerPolicy(question, app.lang);
+    }
     shell();
   }
 

@@ -37,7 +37,7 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
     const explanation = preview?.functionName === "approve"
       ? preview.risk === "danger" ? T("Concede acesso sem limite aos seus tokens.", "Grants unlimited access to your tokens.") : T("Permite ao destinatário movimentar tokens até o valor informado.", "Lets the recipient move tokens up to the stated amount.")
       : preview?.functionName === "transfer" ? T("Move tokens diretamente para o destinatário.", "Moves tokens directly to the recipient.")
-        : T("O destino ou a operação não pôde ser reconhecido. Confirme a origem antes de assinar.", "The destination or action could not be recognized. Confirm the source before signing.");
+        : preview?.sourceId ? esc(preview.functionName + " · " + preview.risk + " · " + preview.args.map(a => a.name + "=" + a.value).join(", ")) : T("O destino ou a operação não pôde ser reconhecido. Confirme a origem antes de assinar.", "The destination or action could not be recognized. Confirm the source before signing.");
     return `<details class="surface protection-section" ${state.expanded ? "open" : ""}><summary>${T("Inspeção técnica de transação", "Technical transaction inspection")}</summary>
       <p>${T("A análise usa um contrato fictício e funciona localmente.", "Analysis uses a fictional contract and runs locally.")}</p>
       <form id="trust-transaction">
@@ -68,10 +68,13 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
     if (target.id === "trust-input") state.value = target.value;
     if (target.id === "tx-to") state.transactionTo = target.value;
     if (target.id === "tx-data") state.transactionData = target.value;
-    if (target.form?.id === "trust-transaction") state.expanded = true;
+    if (target.form?.id === "trust-transaction") {
+      state.expanded = true;
+      window.__damluPreview = null;
+    }
   }
 
-  function onSubmit(event) {
+  async function onSubmit(event) {
     if (event.target.id === "trust-channel") {
       event.preventDefault();
       state.value = event.target.elements.channel.value;
@@ -86,7 +89,14 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
       state.expanded = true;
       state.transactionTo = event.target.elements.to.value;
       state.transactionData = event.target.elements.data.value;
-      state.transactionPreview = previewTransaction({ to: state.transactionTo.trim(), data: state.transactionData.trim() });
+      const tx = {to:state.transactionTo.trim(), data:state.transactionData.trim()};
+      try {
+        const res = await fetch("/api/fixtures/decode", {method:"POST", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify(tx), signal:AbortSignal.timeout(2000)});
+        if (!res.ok) throw Error();
+        state.transactionPreview = await res.json();
+      } catch { state.transactionPreview = previewTransaction(tx); }
+      window.__damluPreview = state.transactionPreview.sourceId ? tx : null;
       shell();
       $("#trust-preview")?.focus();
     }
@@ -107,6 +117,7 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
   }
 
   function resetSession() {
+    window.__damluPreview = null;
     Object.assign(state, { value: "", trustResult: "", scope: "", transactionPreview: null, expanded: false, transactionTo: "", transactionData: "" });
   }
 
