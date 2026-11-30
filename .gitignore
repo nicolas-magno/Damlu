@@ -8,3 +8,7 @@ dist/testnet-market.js
 node_modules/
 *.log
 data/*.json
+__pycache__/
+.pytest_cache/
+.venv/
+formal/.lake/

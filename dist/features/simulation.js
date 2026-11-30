@@ -82,6 +82,8 @@ export function createSimulationPage({ $, T, heading, esc, shell, fmtMoney, inve
     const { mode, private: hideAmounts } = investor.get().prefs;
     return `${heading(T("INVESTIR", "INVEST"), T("Converter câmbio", "Exchange currencies"),
       T("Mova seu saldo da Conta Global entre reais, dólares e euros com cotação de demonstração.", "Move your Global Account balance between reais, dollars and euros at a demo rate."), "cofrinho")}
+    <damlu-scenario data-model="portfolio-optimize"><button class="btn outline">${T("Comparar risco de cauda · exemplo de R$ 10.200","Compare tail risk · BRL 10,200 example")}</button> <output></output></damlu-scenario>
+    <damlu-scenario data-model="regime-hurst" data-seed="0" data-days="252"><button class="btn outline">${T("Analisar série cambial fictícia","Analyze fictional FX series")}</button> <output aria-live="polite"></output></damlu-scenario>
     <div class="invest-layout">
       <section class="surface invest-stack" aria-labelledby="fx-title">
         <div><h2 id="fx-title">${T("Conversor", "Currency converter")}</h2><p class="muted">${T("Saldo disponível", "Available balance")} <b id="fx-balance">${fmtMoney(balance, state.from)}</b></p></div>

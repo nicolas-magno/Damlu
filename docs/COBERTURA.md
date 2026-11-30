@@ -15,6 +15,21 @@ Referência: `docs/contexto/HACKLAB_GLINA_2026_DOSSIE.md`, seção 10, “O que 
 | D09 | Contrato Solidity com aprovação, carência, jurisdição, concentração, transferência direta/delegada, oferta/proposta/aceite/cancelamento/expiração, liquidação atômica de moedas fictícias, taxa e penalidade, atestação de lastro e pausa de emissão. Interface de cenário com histórico, bloqueios explicados e conta do preço. Testes em EVM local e sequência de propriedades. Serviço de atestação com custódia fictícia, implantação e tela técnica de negociação via MetaMask em Sepolia. | Implantação e transações assinadas em Sepolia, links de operações aprovadas/bloqueadas no explorador, indexação de eventos reais na interface principal, fonte de custódia independente e governança forte de papéis. |
 | D10 | Registro Ed25519 assinado, verificação exata, decodificação de `approve`/`transfer` ERC-20 e protocolo de resposta. | Laboratório oficial fornecido pelo organizador, cópia autorizada, relatório de falhas/correções, teste de falsos positivos e transações reais. |
 
+## Extensões locais de inteligência
+
+| Desafio | Extensão e limite de cobertura |
+|---|---|
+| D01 | Tutor socrático com domínio por conceito (BKT). Simulação Julia com 1.000 trajetórias e perdas de cauda. A avaliação com participantes continua pendente. |
+| D02 | Experimento CVaR com taxa, spread e IOF fictícios. Prova da identidade de atribuição em subunidades inteiras. |
+| D03 | Séries diárias sintéticas reproduzíveis. Análise de Hurst e caudas em janelas. Consulta de um mês de um perfil público com moeda e fontes. |
+| D04 | Revisão explícita no subgrafo de cadastro. Checkpoint de demonstração em memória por 15 minutos. |
+| D05 | Linha do tempo e saldo da demonstração existente. |
+| D06 | Interrupção para revisor e modelo Lean com quórum, soma de percentuais e bloqueio por contestação. |
+| D07 | Recuperação lexical e vetorial por conceito, vigência inclusiva e RRF. Avaliação de 20 perguntas, além de conflito e abstenção parcial. |
+| D08 | Modelo formal de reconciliação e lastro. O Pix permanece sintético. |
+| D09 | Simulação por grupos de resgate e tempo até insuficiência de lastro. A flag de pausa do contrato permanece ativa enquanto houver déficit. |
+| D10 | Preview local das ABIs compiladas e da fixture ERC-20. Acesso à rede e assinatura estão fora da ferramenta de leitura. |
+
 ## Dependências externas
 
 - Vapi: chave pública e ID do assistente recebidos e configurados localmente. A chave pública é exposta ao navegador por definição; a chave privada de assinatura do registro permanece apenas no `.env`.
