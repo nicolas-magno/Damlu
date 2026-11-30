@@ -11,11 +11,31 @@ const guardianGuide = [
   "The 2-of-3 model prevents anyone from acting alone. A guardian can be replaced with the approval of the other two."
 ];
 
-export function createSuccessionPage({ app, T, heading, esc, shell }) {
+export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ }) {
   const state = { families: [], id: "", loadError: false };
   const current = () => state.families.find(family => family.id === state.id);
   const note = () => T("SIMULAÇÃO FICTÍCIA", "FICTIONAL SIMULATION");
-  const record = (family, pt, en) => family.history.unshift({ time: new Date(), pt, en });
+  const record = (family, pt, en) => family.history.unshift({ time: new Date().toISOString(), pt, en });
+  const percent = family => family.beneficiarios.reduce((sum, person) => sum + (person.percentual ?? 0), 0);
+
+  function persist() {
+    const family = current();
+    if (!family) return;
+    const { status, step, replaced, decision, history } = family;
+    const percentages = Object.fromEntries(family.beneficiarios.map(person => [person.id, person.percentual]));
+    const cases = investor?.get().succession?.cases ?? {};
+    investor?.setSuccession({ family: family.id, status, cases: { ...cases, [family.id]: {
+      status, step, replaced: Boolean(replaced), decision, history, percentages
+    } } });
+  }
+
+  function renderAllocation(total, valid) {
+    const message = valid ? T("A divisão fecha em 100%.", "The allocation totals 100%.")
+      : T("A soma precisa chegar a 100%. Use números inteiros de 0 a 100.", "The allocation must total 100%. Use whole numbers from 0 to 100.");
+    return `<p id="succession-total-label"><strong>${T("Total destinado", "Total allocated")} · ${esc(total)}%</strong></p>
+      <meter min="0" max="100" value="${Math.max(0, Math.min(100, total))}" aria-labelledby="succession-total-label"></meter>
+      <p role="status">${message}</p>`;
+  }
   const check = family => validateSuccession({
     beneficiaries: family.beneficiarios,
     holderCountry: family.pais,
@@ -31,7 +51,7 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
       ? T("Não foi possível carregar os cenários de sucessão.", "Could not load the succession scenarios.")
       : T("Carregando famílias fictícias…", "Loading fictional families…")) + '</p>';
     const rule = check(family);
-    const total = family.beneficiarios.reduce((sum, person) => sum + (person.percentual ?? 0), 0);
+    const total = percent(family);
     const status = {
       draft: T("Rascunho", "Draft"),
       review: T("Aguardando revisão humana", "Awaiting human review"),
@@ -52,9 +72,8 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
       ${family.beneficiarios.map(person => `<div class="field"><label for="benef-${esc(person.id)}">${esc(person.nome)} · ${esc(person.pais)} · %
         ${person.menor ? `<span class="pill bridge-verify">${T("⚠ Menor — processo diferenciado", "⚠ Minor — separate process")}</span>` : ""}</label>
         <input id="benef-${esc(person.id)}" data-beneficiary="${esc(person.id)}" type="number" min="0" max="100" step="1" value="${esc(person.percentual)}"></div>`).join("")}
-      <div class="result ${rule.percentagesValid ? "" : "warn"}"><strong>${T("Total", "Total")} · ${total}%</strong>
-      <p>${rule.percentagesValid ? T("A divisão fecha em 100%.", "The allocation totals 100%.") : T("Use percentuais inteiros de 0 a 100 cuja soma seja 100%.", "Use whole percentages between 0 and 100 that add up to 100%.")}</p></div>
-      <div class="button-row"><button class="btn" data-action="succession-review" ${rule.percentagesValid && !rule.disputed ? "" : "disabled"}>${T("Enviar para revisão simulada", "Send to simulated review")}</button>
+      <div id="succession-allocation" class="result allocation-meter ${rule.percentagesValid ? "" : "warn"}">${renderAllocation(total, rule.percentagesValid)}</div>
+      <div class="button-row"><button class="btn" id="succession-review" data-action="succession-review" ${rule.percentagesValid && !rule.disputed && family.status !== "review" ? "" : "disabled"}>${T("Enviar para revisão simulada", "Send to simulated review")}</button>
       <button class="btn outline" data-action="succession-dispute">${T("Simular contestação", "Simulate dispute")}</button></div>
       </div><div class="surface"><h2>${T("Estado do caso", "Case status")}</h2><span class="pill orange">${status[family.status]}</span>
       ${rule.jurisdictionConflict ? `<p>${T("Jurisdições diferentes podem exigir processos paralelos.", "Different jurisdictions may require parallel proceedings.")}</p>` : ""}
@@ -72,14 +91,15 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
       : `<button class="btn outline" data-action="succession-port">${T("Portabilidade", "Portability")}</button><button class="btn outline" data-action="succession-redeem">${T("Resgate (com penalidade)", "Redemption (with penalty)")}</button>`}</div>` : ""}
       ${family.decision ? `<div class="result" role="status"><strong>${T(...family.decision)}</strong><p>${T("Nenhum efeito patrimonial nesta simulação", "This simulation has no financial effect")}</p><p>${T("A escolha fica registrada como preferência do beneficiário.", "The choice is recorded as the beneficiary’s preference.")}</p></div>` : ""}</section>
       <section class="surface" style="margin-top:18px"><h2>${T("Guardiões", "Guardians")}</h2>
-      <ul class="line-list">${names.map((name, i) => `<li><span>${T("Guardião", "Guardian")} ${i + 1} · ${name}</span><b>${i < 2 || family.replaced ? T("Ativo", "Active") : T("Pendente", "Pending")}</b></li>`).join("")}</ul>
+      <p><strong>${T("2 de 3 aprovações necessárias", "2 of 3 approvals required")}</strong></p>
+      <ol class="guardian-grid">${names.map((name, i) => `<li><span>${name}</span><b class="pill ${i < 2 || family.replaced ? "" : "orange"}">${i < 2 || family.replaced ? T("Ativo", "Active") : T("Pendente", "Pending")}</b></li>`).join("")}</ol>
       <p>${T(...guardianGuide)}</p>
       <button class="btn outline" data-action="succession-guardians">${T("Explicar o modelo 2 de 3", "Explain the 2-of-3 model")}</button>
       <button class="btn outline" data-action="succession-replace" ${family.replaced ? "disabled" : ""}>${T("Simular substituição com aprovação dos dois guardiões ativos", "Simulate replacement with both active guardians' approval")}</button></section>
       <section class="surface" style="margin-top:18px"><h2>${T("Histórico de alterações", "Change history")}</h2>
       ${family.history.length ? `<ol class="timeline">${family.history.map(event =>
-        `<li><time datetime="${event.time.toISOString()}">${event.time.toLocaleString(T("pt-BR", "en-US"))}</time><b>${esc(T(event.pt, event.en))}</b></li>`).join("")}</ol>`
-      : `<p>${T("Nenhuma alteração nesta sessão.", "No changes this session.")}</p>`}</section>`;
+        `<li><time datetime="${esc(event.time)}">${new Date(event.time).toLocaleString(T("pt-BR", "en-US"))}</time><b>${esc(T(event.pt, event.en))}</b></li>`).join("")}</ol>`
+      : `<p>${T("Nenhuma alteração registrada.", "No changes recorded.")}</p>`}</section>`;
   }
 
   function afterRender() {
@@ -136,12 +156,31 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
       default:
         return;
     }
+    if (el.dataset.action !== "succession-guardians") persist();
     shell();
+  }
+
+  function onInput({ target }) {
+    if (!target.dataset.beneficiary) return;
+    const family = current();
+    const value = Number.isFinite(target.valueAsNumber) ? target.valueAsNumber : null;
+    const beneficiaries = family.beneficiarios.map(person => person.id === target.dataset.beneficiary
+      ? { ...person, percentual: value } : person);
+    const total = percent({ beneficiarios: beneficiaries });
+    const { percentagesValid } = validateSuccession({ beneficiaries });
+    const output = $("#succession-allocation");
+    if (output) {
+      output.classList.toggle("warn", !percentagesValid);
+      output.innerHTML = renderAllocation(total, percentagesValid);
+    }
+    const review = $("#succession-review");
+    if (review) review.disabled = !percentagesValid || family.status !== "draft";
   }
 
   function onChange({ target }) {
     if (target.id === "succession-family") {
       state.id = target.value;
+      persist();
       shell();
       return;
     }
@@ -156,6 +195,7 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
     family.guide = "";
     record(family, person.nome + " · " + (old ?? "—") + "% → " + (value ?? "—") + "%",
       person.nome + " · " + (old ?? "—") + "% → " + (value ?? "—") + "%");
+    persist();
     shell();
   }
 
@@ -164,13 +204,22 @@ export function createSuccessionPage({ app, T, heading, esc, shell }) {
       const response = await fetch("./fixtures/familias-ficticicias.json");
       if (!response.ok) throw new Error("Fixture unavailable");
       const { familias } = await response.json();
-      state.families = familias.map(family => ({ ...family, history: [], status: "draft", step: -1 }));
-      state.id = state.families[0].id;
+      const saved = investor?.get().succession ?? {};
+      state.families = familias.map(family => {
+        const draft = saved.cases?.[family.id];
+        if (!draft) return { ...family, history: [], status: "draft", step: -1 };
+        return { ...family, status: ["draft", "review", "disputed"].includes(draft.status) ? draft.status : "draft",
+          history: draft.history ?? [], step: draft.step ?? -1, replaced: draft.replaced === true, decision: draft.decision,
+          beneficiarios: family.beneficiarios.map(person => ({ ...person,
+            percentual: Object.hasOwn(draft.percentages ?? {}, person.id) ? draft.percentages[person.id] : person.percentual }))
+        };
+      });
+      state.id = state.families.some(family => family.id === saved.family) ? saved.family : state.families[0]?.id;
     } catch {
       state.loadError = true;
     }
     if (app.page === "succession") shell();
   }
 
-  return { render, onClick, onChange, afterRender, init };
+  return { render, onClick, onInput, onChange, afterRender, init };
 }

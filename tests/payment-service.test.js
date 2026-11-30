@@ -116,3 +116,39 @@ test('browser issuance checks signed consent and duplicate confirmation keeps th
   const intent = await service.prepareRedemption(session,order.id,1,{applyLockup:true});
   assert.equal(intent.shares, 1);
 });
+
+test('cash Pix posts a receipt once without minting shares', async t => {
+  const {service,session,keys,options}=await setup(t);
+  const order=await service.createOrder(session,500,'cash-1',{kind:'deposit'});
+  assert.equal(order.kind,'deposit');
+  assert.equal(order.shares,0);
+  await assert.rejects(service.createOrder(session,500,'cash-1'),{status:409});
+  const payload=Buffer.from(pixIssuancePayload(order));
+  assert.equal(JSON.parse(payload).action,'DEMO_DEPOSIT');
+  const signed=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},keys.privateKey,payload);
+  const consent=Buffer.from(signed).toString('base64url');
+  const result=await service.confirmDemoPayment(session,order.id,'confirmed',consent);
+  assert.equal(result.receipt.kind,'deposit');
+  assert.equal(result.receipt.amountCents,50000);
+  assert.equal(result.receipt.shares,0);
+  assert.equal((await service.confirmDemoPayment(session,order.id,'duplicate')).receipt.id,result.receipt.id);
+  const db=JSON.parse(await readFile(options.file,'utf8'));
+  assert.equal(db.chainOps[order.id],undefined);
+  assert.deepEqual(await service.listRedemptions(session),[]);
+});
+
+test('logout invalidates the session and account switching isolates wallet orders', async t => {
+  const {service,session,order,keys}=await setup(t);
+  const publicKey=await webcrypto.subtle.exportKey('jwk',keys.publicKey);
+  async function login(email) {
+    const challenge=await service.startLogin(email);
+    return service.verifyLogin(challenge.challengeId,challenge.demoCode,publicKey);
+  }
+  const other=await login('outra@example.test');
+  assert.notEqual(other.profile.walletId,session.walletId);
+  assert.deepEqual(await service.listOrders(await service.session(other.token)),[]);
+  const own=await login(session.email);
+  assert.equal((await service.listOrders(await service.session(own.token)))[0].id,order.id);
+  await service.logout(own.token);
+  assert.equal(await service.session(own.token),null);
+});

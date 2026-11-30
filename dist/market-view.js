@@ -81,3 +81,49 @@ export function renderMarket({m,notice,T,heading,fmt,esc}){
     </tbody></table></div>` : `<p>${T('Nenhuma tentativa registrada.', 'No attempts recorded.')}</p>`}
   </section>`;
 }
+
+export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book, review, offer, notice, pro = false, privacy = false }) {
+  const money = (value, currency) => esc(fmtMoney(value, currency));
+  const quote = (order, side) => {
+    const gross = order.price * order.quantity;
+    return money(side === "buy" ? gross + order.fee : gross - order.fee, order.currency);
+  };
+  const units = quantity => privacy ? "••••" : esc(quantity);
+  const active = positions.filter(position => (position.availableQuantity ?? position.quantity) >= 1);
+  const options = active.map(position => `<option value="${esc(position.id)}">${esc(position.name)} · ${money(position.price, position.currency)} · ${units(position.availableQuantity ?? position.quantity)} ${T("cotas", "shares")}</option>`).join("");
+  const isBuy = review?.side === "buy";
+  const isListing = review?.side === "list";
+  return `<section class="surface protection-section">
+    <h2>${T("Mercado secundário", "Secondary market")}</h2>
+    <p>${T("Negocie cotas da conta simulada com contrapartes fictícias. A execução depende de saldo, posição e oferta disponível.", "Trade simulated account shares with fictional counterparties. Execution depends on balance, holdings and available offers.")}</p>
+    ${notice ? `<div class="result ${notice.ok ? "" : "warn"}" role="status">${esc(notice.text)}</div>` : ""}
+    ${review ? `<section class="result trade-review" aria-labelledby="trade-review-title">
+      <h3 id="trade-review-title" tabindex="-1">${T("Revisar ordem", "Review order")}</h3>
+      <dl>
+        <dt>${T("Qual é o total?", "What is the total?")}</dt><dd>${quote(review, review.side)} ${isListing ? T("líquidos estimados", "estimated net") : ""}</dd>
+        <dt>${isBuy ? T("O que estou comprando?", "What am I buying?") : T("O que estou vendendo?", "What am I selling?")}</dt><dd>${units(review.quantity)} × ${esc(review.name)} · ${money(review.price, review.currency)} ${T("por cota", "per share")}</dd>
+        <dt>${T("Quando liquida?", "When does it settle?")}</dt><dd>${isListing ? T("Após o aceite da proposta simulada, se houver.", "After acceptance of a simulated bid, if available.") : T("Imediatamente após confirmar, neste ambiente simulado.", "Immediately after confirmation in this simulated environment.")}</dd>
+        <dt>${T("Quais são os riscos e as taxas?", "What are the risks and fees?")}</dt><dd>${T("Taxa simulada de 1%", "Simulated 1% fee")} · ${money(review.fee, review.currency)}. ${isListing ? T("O preço e a liquidez podem mudar antes do aceite.", "Prices and liquidity may change before acceptance.") : T("A negociação simulada está sujeita a saldo e disponibilidade.", "The simulated trade is subject to balance and availability.")}</dd>
+      </dl>
+      <div class="button-row"><button class="btn" data-action="investor-market-confirm">${isListing ? T("Publicar oferta de", "List an offer for") : isBuy ? T("Comprar por", "Buy for") : T("Vender e receber", "Sell and receive")} ${quote(review, review.side)}</button>
+      <button class="btn outline" data-action="investor-market-back">${T("Voltar", "Go back")}</button></div>
+    </section>` : ""}
+    <div class="grid two protection-section">
+      <div class="surface"><h3>${T("Comprar cotas", "Buy shares")}</h3>
+        <ul class="line-list">${book.map(item => `<li><span><strong>${esc(item.name)}</strong><br>${money(item.price, item.currency)} ${T("por cota", "per share")}${pro ? ` · ${esc(item.available)} ${T("disponíveis", "available")}` : ""}</span>
+        <form data-market-form="buy" data-item="${esc(item.id)}"><label for="market-buy-${esc(item.id)}">${T("Quantidade", "Quantity")}</label><input id="market-buy-${esc(item.id)}" name="quantity" type="number" min="1" max="${esc(item.available)}" value="1" step="1" required>
+        <button class="btn outline" type="submit">${T("Revisar proposta", "Review bid")}</button></form></li>`).join("") || `<li>${T("Nenhuma oferta disponível agora.", "No offers available right now.")}</li>`}</ul>
+      </div>
+      <div class="surface"><h3>${T("Vender da sua carteira", "Sell from your wallet")}</h3>
+        ${offer ? `<p>${units(offer.quantity)} × ${esc(offer.name)} · ${T("Ofertada", "Listed")}</p><p>${T("Proposta simulada disponível", "Simulated bid available")} · ${quote(offer, "sell")} ${T("líquidos", "net")}</p><div class="button-row"><button class="btn" data-action="investor-market-accept">${T("Revisar aceite", "Review acceptance")}</button><button class="btn outline" data-action="investor-market-cancel">${T("Cancelar oferta", "Cancel offer")}</button></div>` :
+          options ? `<form data-market-form="sell"><div class="field"><label for="market-position">${T("Posição", "Holding")}</label><select id="market-position" name="position">${options}</select></div>
+            <div class="field"><label for="market-sell-quantity">${T("Quantidade", "Quantity")}</label><input id="market-sell-quantity" name="quantity" type="number" min="1" step="1" value="1" required></div>
+            <p class="tiny">${T("Preço indicativo da contraparte 2% abaixo do valor de referência da cota.", "The counterparty’s indicative price is 2% below the share’s reference value.")}</p>
+            <button class="btn outline" type="submit">${T("Revisar oferta de venda", "Review sale offer")}</button></form>` :
+            `<p>${T("Sua carteira ainda não tem cotas disponíveis para vender. Busque um ativo em Investir ou compre pelo mercado.", "Your wallet has no shares to sell yet. Find an asset under Invest or buy through the market.")}</p>`}
+      </div>
+    </div>
+    <h3>${T("Ordens do mercado", "Market orders")}</h3>
+    ${orders.length ? `<ul class="line-list">${orders.map(order => `<li><span>${esc(order.label)}</span><b>${money(order.amount, order.currency)} · ${({ open: T("Em aberto", "Open"), pending: T("Pendente", "Pending"), settled: T("Liquidada", "Settled"), cancelled: T("Cancelada", "Cancelled") })[order.status] ?? esc(order.status)}</b></li>`).join("")}</ul>` : `<p>${T("As próximas ordens aparecem aqui.", "Your next orders will appear here.")}</p>`}
+  </section>`;
+}

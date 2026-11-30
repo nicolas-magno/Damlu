@@ -1,13 +1,13 @@
 import { projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification } from "../prototype.js";
 
-export function createTokenPage({ app, $, T, image, heading, esc, shell }) {
+export function createTokenPage({ app, $, T, image, heading, esc, shell, investor, fmtMoney = value => value }) {
   const state = {
     wallet: "alpha",
     tokenData: null,
     selectedId: null
   };
 
-  function render() {
+  function renderExamples() {
     const all = state.tokenData?.wallets || {};
     const events = all[state.wallet] || [];
     const final = events.filter((e) => e.type !== "blocked");
@@ -24,7 +24,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell }) {
       return `<li><small>${esc(event.date)} · ${esc(event.id)}</small>
         <button class="btn light" data-action="token-narrate" data-event="${esc(event.id)}" aria-pressed="${event.id === state.selectedId}">${esc(event.text)}</button>
         ${verify ? `<span class="pill bridge-verify">${T("⚠ Verificar", "⚠ Verify")}</span>` : ""}
-        <span class="pill ${event.final ? "" : "orange"}">${event.final ? T("Confirmado na fixture", "Confirmed in fixture") : T("Pendente", "Pending")}</span></li>`;
+        <span class="pill ${event.final ? "" : "orange"}">${event.final ? T("Confirmado no cenário", "Confirmed in scenario") : T("Pendente", "Pending")}</span></li>`;
     }).join("");
     return `${heading(T("COTAS E REGISTROS", "SHARES AND RECORDS"), T("A história da sua cota.", "Your share, explained."),
       T("Veja eventos traduzidos para linguagem simples e confira quando uma informação ainda não foi confirmada.",
@@ -59,6 +59,44 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell }) {
       </div></div>`;
   }
 
+  let receiptId = "";
+  const shareMovements = portfolio => portfolio.movements.filter(move => ["buy", "sell", "issuance", "redemption"].includes(move.kind));
+
+  function renderSandbox() {
+    return `<details class="surface protection-section" ${state.selectedId ? "open" : ""}><summary>${T("Explorar registros fictícios de custódia", "Explore fictional custody records")}</summary>${renderExamples()}</details>`;
+  }
+
+  function render() {
+    if (!investor) return renderExamples();
+    const portfolio = investor.get();
+    const privateMode = portfolio.prefs.private;
+    const positions = portfolio.positions;
+    const activity = shareMovements(portfolio);
+    const selected = activity.find(move => move.id === receiptId);
+    const amount = (value, currency) => esc(fmtMoney(value, currency));
+    const units = value => privateMode ? "••••" : esc(new Intl.NumberFormat(app.lang === "en" ? "en-US" : "pt-BR").format(value));
+    const pending = portfolio.orders.filter(order => ["issuance", "buy", "sell", "redemption", "market"].includes(order.kind) && ["pending", "processing", "review", "open"].includes(order.status));
+    const lockedPositions = positions.filter(position => position.quantity > (position.availableQuantity ?? position.quantity));
+    return `${heading(T("CARTEIRA", "WALLET"), T("Minhas posições e custódia", "My holdings and custody"), T("Veja as cotas confirmadas, o que aguarda liquidação e os comprovantes da conta simulada.", "Review confirmed shares, activity awaiting settlement, and receipts from your simulated account."), "bracos-cruzados")}
+      <section class="surface"><h2>${T("Posições confirmadas", "Confirmed holdings")}</h2>
+      ${positions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
+      <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${amount(position.quantity * position.price, position.currency)}</td></tr>`).join("")}</tbody></table></div>` :
+        `<p>${T("As cotas adquiridas aparecem aqui após a confirmação.", "Purchased shares appear here after confirmation.")}</p><a class="btn outline" href="#assets" data-page="assets">${T("Explorar ativos", "Explore assets")}</a>`}
+      ${lockedPositions.length ? `<p class="tiny">${T("Cotas emitidas pelo Pix seguem as regras de carência e resgate do fluxo de emissão.", "Shares issued through Pix follow the issuance flow’s lockup and redemption rules.")}</p>` : ""}</section>
+      <div class="grid two protection-section">
+        <section class="surface"><h2>${T("Em liquidação", "Awaiting settlement")}</h2>${pending.length ? `<ul class="line-list">${pending.map(order => `<li><span>${esc(app.lang === "en" ? order.labelEn ?? order.label : order.label)}</span><b>${amount(order.amount, order.currency)}</b></li>`).join("")}</ul>` : `<p>${T("Nenhuma movimentação de cotas pendente.", "No pending share activity.")}</p>`}</section>
+        <section class="surface"><h2>${T("Comprovantes", "Receipts")}</h2>
+        <p>${T("O registro local comprova a movimentação nesta conta simulada.", "The local record confirms movement in this simulated account.")}</p>
+        ${activity.length ? `<ul class="line-list">${activity.map(move => `<li><span><strong>${esc(app.lang === "en" ? move.labelEn ?? move.label : move.label)}</strong><br><time datetime="${esc(move.at)}">${esc(new Date(move.at).toLocaleString(app.lang === "en" ? "en-US" : "pt-BR"))}</time></span><button class="btn outline" data-action="token-account-receipt" data-receipt="${esc(move.id)}">${T("Ver comprovante técnico", "View technical receipt")}</button></li>`).join("")}</ul>` : `<p>${T("Nenhum comprovante disponível.", "No receipts available.")}</p>`}
+        </section>
+      </div>
+      <dialog class="bridge-dialog" id="token-account-evidence" aria-labelledby="token-account-evidence-title">
+        <h2 id="token-account-evidence-title">${T("Comprovante técnico", "Technical receipt")}</h2>
+        <p>${T("Registro da conta simulada neste dispositivo.", "Record from the simulated account on this device.")}</p>
+        ${selected ? `<pre>${esc(JSON.stringify(privateMode ? { id: selected.id, kind: selected.kind, at: selected.at } : selected, null, 2))}</pre>` : ""}
+        <form method="dialog"><button class="btn outline">${T("Fechar", "Close")}</button></form></dialog>`;
+  }
+
   function onChange(e) {
     if (e.target.id === "wallet") {
       state.wallet = e.target.value;
@@ -68,15 +106,21 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell }) {
   }
 
   function onClick(el) {
+    if (el.dataset.action === "token-account-receipt") {
+      receiptId = el.dataset.receipt;
+      shell();
+      $("#token-account-evidence")?.showModal();
+    }
     if (el.dataset.action === "token-narrate") {
       state.selectedId = el.dataset.event;
       shell();
       document.querySelector('[data-action="token-narrate"][aria-pressed="true"]')?.focus();
     }
-    if (el.dataset.action === "token-evidence") $("#token-evidence").showModal();
+    if (el.dataset.action === "token-evidence") $("#token-evidence")?.showModal();
   }
 
   function afterRender() {
+    if (investor && app.page !== "sandbox") return;
     const events = state.tokenData?.wallets?.[state.wallet] ?? [];
     const ordered = [...events].sort((a, b) => a.date.localeCompare(b.date));
     const index = ordered.findIndex(event => event.id === state.selectedId);
@@ -100,9 +144,10 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell }) {
   function loadEvents() {
     fetch("./fixtures/eventos-cotas-ficticios.json").then((r) => r.ok ? r.json() : null).then((data) => {
       state.tokenData = data;
-      if (app.page === "token") shell();
+      if (app.page === "token" || app.page === "sandbox") shell();
     }).catch(() => {
     });
   }
-  return { render, onClick, onChange, loadEvents, afterRender, contextData: () => ({ events: state.tokenData?.wallets?.[state.wallet]?.length ?? 0 }) };
+  return { render, renderSandbox, onClick, onChange, loadEvents, afterRender,
+    contextData: () => ({ events: investor ? shareMovements(investor.get()).length : state.tokenData?.wallets?.[state.wallet]?.length ?? 0 }) };
 }

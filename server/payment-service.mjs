@@ -5,7 +5,7 @@ import {simulate} from '../dist/domain.js';
 import {pixIssuancePayload, pixRedemptionDays} from '../dist/pix-journey.js';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
-const fresh=()=>({challenges:{},sessions:{},orders:{},orderKeys:{},events:{},chainOps:{},redemptionIntents:{},redemptions:{},audit:[]});
+const fresh=()=>({challenges:{},sessions:{},accounts:{},orders:{},orderKeys:{},events:{},chainOps:{},redemptionIntents:{},redemptions:{},audit:[]});
 const httpError=(status,message)=>Object.assign(new Error(message),{status});
 const nowIso=()=>new Date().toISOString();
 const isSafeEventId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(value)&&!['__proto__','constructor','prototype'].includes(value);
@@ -46,32 +46,68 @@ export class PaymentService {
       if(!challenge||challenge.used||challenge.expiresAt<this.clock()||sha(String(code||''))!==challenge.codeHash)throw httpError(401,'Código fictício inválido ou vencido.');
       challenge.used=true;
       const token=randomBytes(32).toString('base64url');
-      const walletId='demo:'+sha(JSON.stringify({x:publicKey.x,y:publicKey.y})).slice(0,24);
+      const credential = sha(JSON.stringify({x:publicKey.x,y:publicKey.y}));
+      const accountKey = sha(JSON.stringify([credential, challenge.email]));
+      const oldWalletId = 'demo:' + credential.slice(0,24);
+      const oldEmails = new Set(Object.values(db.sessions)
+        .filter(session => session.walletId === oldWalletId).map(session => session.email));
+      const legacyWallet = oldEmails.size === 1 && oldEmails.has(challenge.email) ? oldWalletId : null;
+      const walletId = db.accounts[accountKey] ?? legacyWallet ?? 'demo:' + accountKey.slice(0,24);
+      db.accounts[accountKey] = walletId;
       db.sessions[sha(token)]={email:challenge.email,walletId,publicKey,journeyStartedAt:new Date(challenge.startedAt).toISOString(),createdAt:nowIso()};
       log(db,'demo_login',walletId);
       return {token,profile:{email:challenge.email,walletId}};
     });
   }
   async session(token){const db=await this.store.read();return db.sessions[sha(token||'')]||null}
-  async createOrder(session,amountBRL,idempotencyKey){
+  async logout(token) {
+    if (!token) return;
+    await this.store.transact(db => {
+      const key = sha(token);
+      const session = db.sessions[key];
+      if (!session) return;
+      const {x,y} = session.publicKey;
+      const credential = sha(JSON.stringify({x,y}));
+      if (session.walletId === 'demo:' + credential.slice(0,24) &&
+          !Object.values(db.sessions).some(other => other.walletId === session.walletId && other.email !== session.email)) {
+        const accountKey = sha(JSON.stringify([credential, session.email]));
+        db.accounts[accountKey] ??= session.walletId;
+      }
+      delete db.sessions[key];
+    });
+  }
+  async createOrder(session,amountBRL,idempotencyKey,{kind = 'issuance'} = {}){
+
     if(!session)throw httpError(401,'Entre na demonstração.');
     if(!idempotencyKey||String(idempotencyKey).length>120)throw httpError(400,'Idempotency-Key obrigatório.');
     const amount=Number(amountBRL);
     if(!Number.isFinite(amount)||amount<100||amount>100000)throw httpError(422,'Aporte fictício deve ficar entre R$ 100 e R$ 100.000.');
-    let calculation;try{calculation=simulate(amount,500)}catch{throw httpError(422,'Valor insuficiente para a simulação.')}
-    if(calculation.shares<1)throw httpError(422,'O valor não compra uma cota inteira.');
-    const key=`${session.walletId}:${idempotencyKey}`,bodyHash=sha(String(Math.round(amount*100)));
+    if (!['issuance', 'deposit'].includes(kind)) throw httpError(422, 'Tipo de Pix inválido.');
+    let calculation = null;
+    if (kind === 'issuance') {
+      try { calculation = simulate(amount,500); } catch { throw httpError(422, 'Valor insuficiente para a simulação.'); }
+      if (calculation.shares < 1) throw httpError(422, 'O valor não compra uma cota inteira.');
+    }
+    const amountCents = Math.round(amount * 100);
+    const key = session.walletId + ':' + idempotencyKey;
+    const bodyHash = sha(kind === 'deposit' ? 'deposit:' + amountCents : String(amountCents));
     return this.store.transact(db=>{
       const prior=db.orderKeys[key];
       if(prior){if(prior.bodyHash!==bodyHash)throw httpError(409,'Chave de idempotência usada para outro valor.');return db.orders[prior.orderId]}
       const id=randomUUID();const createdAt=new Date(this.clock()).toISOString();
       const sameJourney = Object.values(db.orders).some(item =>
         item.walletId === session.walletId && item.journeyStartedAt === session.journeyStartedAt);
-      const order={id,journeyStartedAt:!sameJourney && session.journeyStartedAt || createdAt,txid:'DEMO-'+id.slice(0,8).toUpperCase(),walletId:session.walletId,amountCents:Math.round(amount*100),currency:'BRL',simulation:calculation,shares:calculation.shares,status:'PENDING',createdAt,expiresAt:new Date(this.clock()+5*60_000).toISOString(),paymentId:null,transactionId:null,receipt:null,timeline:[{at:createdAt,state:'PENDING'}]};
+      const order={id,journeyStartedAt:!sameJourney && session.journeyStartedAt || createdAt,txid:'DEMO-'+id.slice(0,8).toUpperCase(),walletId:session.walletId,kind,amountCents,currency:'BRL',simulation:calculation,shares:calculation?.shares ?? 0,status:'PENDING',createdAt,expiresAt:new Date(this.clock()+5*60_000).toISOString(),paymentId:null,transactionId:null,receipt:null,timeline:[{at:createdAt,state:'PENDING'}]};
       db.orders[id]=order;db.orderKeys[key]={bodyHash,orderId:id};log(db,'order_created',id,{walletId:session.walletId});return order;
     });
   }
-  async listOrders(session){if(!session)throw httpError(401,'Entre na demonstração.');const db=await this.store.read();return Object.values(db.orders).filter(order=>order.walletId===session.walletId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,10)}
+  async listOrders(session){if(!session)throw httpError(401,'Entre na demonstração.');const db=await this.store.read();return Object.values(db.orders).filter(order=>order.walletId===session.walletId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))}
+  async listRedemptions(session) {
+    if (!session) throw httpError(401, 'Entre na demonstração.');
+    const db = await this.store.read();
+    return Object.values(db.redemptions).filter(item => db.orders[item.orderId]?.walletId === session.walletId)
+      .sort((a,b) => a.settledAt.localeCompare(b.settledAt));
+  }
   async getOrder(session,id){const db=await this.store.read();const order=db.orders[id];if(!session||!order||order.walletId!==session.walletId)throw httpError(404,'Ordem não encontrada.');return order}
   signWebhook(raw,timestamp){return createHmac('sha256',this.secret).update(`${timestamp}.`).update(raw).digest('hex')}
   async receiveWebhook(raw,timestamp,signature,{networkAvailable=true}={}){
@@ -106,17 +142,27 @@ export class PaymentService {
     if(order.status==='RECEIPT_READY')return;
     if(!['PAYMENT_CONFIRMED','REQUIRES_REVIEW','MINT_PENDING','SUBMITTED','CONFIRMED'].includes(order.status))return;
     if(!db.chainOps[order.id]&&!networkAvailable){this.transition(db,order,'REQUIRES_REVIEW');return}
+    if (order.kind === 'deposit') {
+      this.transition(db,order,'FUNDS_POSTING');
+      this.transition(db,order,'FUNDS_CREDITED');
+      this.makeReceipt(db, order, {
+        transactionId: 'CASH-' + sha(order.id).slice(0,24), confirmedAt: new Date(this.clock()).toISOString()
+      });
+      return;
+    }
     if(order.status==='PAYMENT_CONFIRMED'||order.status==='REQUIRES_REVIEW')this.transition(db,order,'MINT_PENDING');
     if(!db.chainOps[order.id]){
       const transactionId='SIM-'+sha(`${order.id}:${order.walletId}:${order.shares}`).slice(0,32);
       db.chainOps[order.id]={transactionId,walletId:order.walletId,shares:order.shares,confirmedAt:new Date(this.clock()).toISOString()};
       this.transition(db,order,'SUBMITTED');
     }
-    const op=db.chainOps[order.id];
-    order.transactionId=op.transactionId;
     if(order.status!=='CONFIRMED')this.transition(db,order,'CONFIRMED');
+    this.makeReceipt(db, order, db.chainOps[order.id]);
+  }
+  makeReceipt(db, order, op) {
+    order.transactionId = op.transactionId;
     const elapsedMilliseconds = Math.max(0, this.clock() - Date.parse(order.journeyStartedAt || order.createdAt));
-    order.receipt={id:'REC-'+order.id.slice(0,8).toUpperCase(),paymentId:order.paymentId,amountCents:order.amountCents,currency:'BRL',shares:order.shares,network:'SIMULATED_LOCAL',transactionId:op.transactionId,walletId:order.walletId,confirmedAt:op.confirmedAt,elapsedMilliseconds,elapsedSeconds:Math.round(elapsedMilliseconds / 1000)};
+    order.receipt={id:'REC-'+order.id.slice(0,8).toUpperCase(),paymentId:order.paymentId,kind:order.kind ?? 'issuance',amountCents:order.amountCents,currency:'BRL',shares:order.shares,network:'SIMULATED_LOCAL',transactionId:op.transactionId,walletId:order.walletId,confirmedAt:op.confirmedAt,elapsedMilliseconds,elapsedSeconds:Math.round(elapsedMilliseconds / 1000)};
     this.transition(db,order,'RECEIPT_READY');
   }
   async reconcile(session,id){
@@ -151,7 +197,7 @@ export class PaymentService {
     if(!session)throw httpError(401,'Entre na demonstração.');
     const quantity=Number(shares);if(!Number.isInteger(quantity)||quantity<1)throw httpError(422,'Quantidade inválida.');
     return this.store.transact(db=>{
-      const order=db.orders[orderId];if(!order||order.walletId!==session.walletId||order.status!=='RECEIPT_READY')throw httpError(422,'Cotas confirmadas não encontradas.');
+      const order=db.orders[orderId];if(!order||order.walletId!==session.walletId||(order.status!=='RECEIPT_READY'||order.kind==='deposit'))throw httpError(422,'Cotas confirmadas não encontradas.');
       const remainingDays = pixRedemptionDays(order.receipt.confirmedAt, this.clock());
       if (applyLockup && remainingDays > 0) {
         throw Object.assign(httpError(422, 'Carência fictícia de 30 dias.'), {remainingDays});

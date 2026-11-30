@@ -11,6 +11,13 @@ export function pixRedemptionDays(confirmedAt, now = Date.now()) {
   return Math.max(0, Math.ceil((Date.parse(confirmedAt) + 30 * day - now) / day));
 }
 
-export function pixIssuancePayload({ id, walletId, shares, amountCents }) {
-  return JSON.stringify({ action: 'DEMO_ISSUE', orderId: id, walletId, shares, amountCents });
+export function pixIssuancePayload({ id, walletId, shares, amountCents, kind }) {
+  return JSON.stringify({ action: kind === 'deposit' ? 'DEMO_DEPOSIT' : 'DEMO_ISSUE', orderId: id, walletId, shares, amountCents });
+}
+
+export function pixProgress(status) {
+  if (status === 'RECEIPT_READY') return 3;
+  if (status === 'CONFIRMED' || status === 'SUBMITTED' || status === 'FUNDS_CREDITED') return 2;
+  if (['PAYMENT_CONFIRMED', 'MINT_PENDING', 'FUNDS_POSTING', 'REQUIRES_REVIEW'].includes(status)) return 1;
+  return status === 'PENDING' ? 0 : -1;
 }

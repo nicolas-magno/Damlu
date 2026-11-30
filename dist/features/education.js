@@ -3,9 +3,9 @@ import { evaluateConcept, quizBank, quizProgress, projectDiversification } from 
 import { createVoiceLearning, ingestVoiceTranscript } from "../voice-learning.js";
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage, voiceFailureCode } from "../voice-errors.js";
-import { sendGroqMessage, buildLinaAppPrompt, detectProfileFromConversation } from "../groq-chat.js";
+import { sendGroqMessage, buildLinaAppPrompt, detectProfileFromConversation, localLinaAnswer } from "../groq-chat.js";
 
-export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast, shell }) {
+export function createEducationPage({ app, investor, $, T, fmt, image, heading, esc, toast, shell }) {
   const state = {
     profile: "adult",
     eduStage: "pre",
@@ -47,7 +47,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   const scrollChat = () => setTimeout(() => { const el = $("#chat-history"); if (el) el.scrollTop = el.scrollHeight; }, 0);
   const appContext = () => ({
     page: app.page,
-    visibleText: ["pix", "onboarding", "statement"].includes(app.page) ? "" : document.querySelector(".content")?.innerText || ""
+    visibleText: !investor?.get().prefs.private && ["education", "compliance", "trust"].includes(app.page) ? document.querySelector("#investor-screen")?.innerText || "" : ""
   });
   const nextPending = () => concepts.find(c => state.conceptProgress[c] !== "understood");
 
@@ -75,7 +75,6 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   async function sendChatMessage(text) {
     text = String(text || "").trim().slice(0, 500);
     if (!text || state.chatLoading) return;
-    if (!window.DAMLU_GROQ_API) { toast(T("Configure GROQ_API no .env e execute npm run prepare:config.", "Set GROQ_API in .env and run npm run prepare:config.")); return; }
     const lang = /\b(the|and|share|wallet|risk|fund|loss)\b/i.test(text) && !/\b(uma|cota|risco|carteira|fundo)\b/i.test(text) ? "en" : app.lang;
     state.chatHistory.push({ role: "user", content: text });
     state.chatInput = "";
@@ -83,7 +82,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     state.chatError = "";
     redraw(); scrollChat();
     const userMessages = state.chatHistory.filter(m => m.role === "user");
-    if (userMessages.length === 3 && !state.profileDetectionDone) {
+    if (window.DAMLU_GROQ_API && userMessages.length === 3 && !state.profileDetectionDone) {
       state.profileDetectionDone = true;
       detectProfileFromConversation(window.DAMLU_GROQ_API, userMessages.map(m => m.content).join("\n"), lang).then(profile => {
         if (profile) { state.detectedProfile = profile; redraw(); }
@@ -92,10 +91,12 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     const context = appContext();
     const prompt = buildLinaAppPrompt(lang, context.page, context.visibleText, state.chatHistory, window.__linaContext);
     try {
-      const response = await sendGroqMessage(window.DAMLU_GROQ_API, [{ role: "system", content: prompt }, ...state.chatHistory.slice(-20).map(({ role, content }) => ({ role, content }))]);
+      const response = window.DAMLU_GROQ_API
+        ? await sendGroqMessage(window.DAMLU_GROQ_API, [{ role: "system", content: prompt }, ...state.chatHistory.slice(-20).map(({ role, content }) => ({ role, content }))])
+        : localLinaAnswer(text, app.page, lang);
       state.chatHistory.push({ role: "assistant", content: response, lang });
     } catch {
-      state.chatError = T("Não consegui conectar à Lina. Sua resposta foi mantida; tente enviar outra mensagem.", "Could not connect to Lina. Your answer was kept; try another message.");
+      state.chatHistory.push({ role: "assistant", content: localLinaAnswer(text, app.page, lang), lang });
     } finally { state.chatLoading = false; redraw(); scrollChat(); if (state.widgetOpen) setTimeout(() => $("#chat-input")?.focus(), 0); }
   }
 
@@ -232,10 +233,13 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     return `${header}<p class="pill">${state.mastered}/5 ${T("conceitos dominados", "concepts mastered")} · ${state.quizScore}/${state.quizTotal} ${T("acertos", "correct answers")}</p>${state.quizCompleted ? `<div class="surface lina-panel"><img src="${image("comemorando")}" alt="Lina"><div><h2>${T("Você sabe explicar uma cota tokenizada!", "You can explain a tokenized share!")}</h2><button class="btn" data-action="share-achievement">${T("Compartilhar conquista", "Share achievement")}</button></div></div>` : ""}${tabs}${state.mode === "profile" ? renderProfile() : renderLessons() + (concepts.every(c => c in state.post) ? renderCompletion() : "") + diversification()}`;
   }
 
-  function renderWidget() {
+  function renderWidget(hint, area) {
+    const contextHint = hint ? `<div class="lina-widget-context">
+      <div><b class="context-heading">${T("Lina", "Lina")} · ${esc(area)}</b><p role="status">${esc(hint.message)}</p></div>
+      <button type="button" class="investor-icon" data-action="lina-dismiss-context" aria-label="${T("Fechar orientação", "Dismiss guidance")}">×</button></div>` : "";
     const messages = state.chatHistory.map(m => `<div class="chat-bubble chat-bubble--${m.role === "assistant" ? "lina" : "user"}">${m.role === "assistant" ? `<img class="chat-bubble__avatar" src="${image("rosto")}" alt="">` : ""}<span>${esc(m.content)}</span></div>`).join("");
-    return `<aside id="lina-widget" class="lina-widget ${state.widgetOpen ? "lina-widget--open" : ""}" aria-label="${T("Ajuda da Lina", "Lina help")}">${state.widgetOpen ? `<div class="lina-widget-panel" role="dialog" aria-label="${T("Converse com a Lina", "Talk with Lina")}"><div class="lina-widget-header"><img src="${image("rosto")}" alt=""><div><strong>Lina</strong><small>${T("Ajuda em toda a Damlu", "Help throughout Damlu")}</small></div><button class="lina-widget-close" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button></div><div class="chat-history" id="chat-history" role="log" aria-live="polite">${messages}${state.chatLoading ? `<div class="chat-loading" aria-label="${T("Lina está escrevendo", "Lina is typing")}"><span></span><span></span><span></span></div>` : ""}</div>${state.chatError ? `<div class="lina-widget-error" role="alert">${esc(state.chatError)}</div>` : ""}${state.voiceError ? `<div class="lina-widget-error" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}<div class="chat-input-row"><label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label><textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea><button class="chat-btn chat-btn--mic" data-action="dictate-chat" title="${T("Ditar", "Dictate")}" aria-label="${T("Ditar mensagem", "Dictate message")}">🎤</button><button class="chat-btn chat-btn--send" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button></div><div class="lina-widget-footer">${state.chatHistory.some(message => message.role === "assistant") && "speechSynthesis" in window
-      ? `<button class="btn outline" data-action="speak-chat">🔊 ${T("Ouvir", "Listen")}</button>` : ""}<button class="btn outline" data-action="start-vapi" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${state.voiceStatus === "connecting" ? T("Conectando…", "Connecting…") : T("Conversar por voz", "Voice conversation")}</button></div></div>` : ""}<button class="lina-widget-trigger" data-action="open-lina" aria-expanded="${state.widgetOpen}" aria-label="${T("Abrir conversa com a Lina", "Open conversation with Lina")}"><img src="${image("rosto")}" alt=""><span>${T("Pergunte à Lina", "Ask Lina")}</span></button></aside>`;
+    return `<aside id="lina-widget" class="lina-widget ${state.widgetOpen ? "lina-widget--open" : ""}" aria-label="${T("Ajuda da Lina", "Lina help")}">${state.widgetOpen ? `<div class="lina-widget-panel" role="dialog" aria-label="${T("Converse com a Lina", "Talk with Lina")}"><div class="lina-widget-header"><img src="${image("rosto")}" alt=""><div><strong>Lina</strong><small>${T("Ajuda em toda a Damlu", "Help throughout Damlu")} · ${esc(area)}</small></div><button class="lina-widget-close" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button></div>${contextHint}<div class="chat-history" id="chat-history" role="log" aria-live="polite">${messages}${state.chatLoading ? `<div class="chat-loading" aria-label="${T("Lina está escrevendo", "Lina is typing")}"><span></span><span></span><span></span></div>` : ""}</div>${state.chatError ? `<div class="lina-widget-error" role="alert">${esc(state.chatError)}</div>` : ""}${state.voiceError ? `<div class="lina-widget-error" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}<div class="chat-input-row"><label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label><textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea><button class="chat-btn chat-btn--mic" data-action="dictate-chat" title="${T("Ditar", "Dictate")}" aria-label="${T("Ditar mensagem", "Dictate message")}">🎤</button><button class="chat-btn chat-btn--send" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button></div><div class="lina-widget-footer">${state.chatHistory.some(message => message.role === "assistant") && "speechSynthesis" in window
+      ? `<button class="btn outline" data-action="speak-chat">🔊 ${T("Ouvir", "Listen")}</button>` : ""}<button class="btn outline" data-action="start-vapi" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${state.voiceStatus === "connecting" ? T("Conectando…", "Connecting…") : T("Conversar por voz", "Voice conversation")}</button></div></div>` : contextHint}<button class="lina-widget-trigger" data-action="open-lina" aria-expanded="${state.widgetOpen}" aria-label="${T("Abrir conversa com a Lina", "Open conversation with Lina")}"><img src="${image("rosto")}" alt=""><span>${T("Pergunte à Lina", "Ask Lina")}</span></button></aside>`;
   }
 
   function renderCompletion() {

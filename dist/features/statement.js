@@ -1,112 +1,323 @@
 import { makeStatements, answerStatement } from "../domain.js";
+import { fiscalSummary, monthKey, monthlyPerformance, movementFee, portfolioTotals, snapshotsInOrder } from "./investor-report.js";
 
-export function createStatementPage({ app, T, fmt, image, heading, esc, shell }) {
-  const state = {
-    investor: "ana",
-    period: "2026-11",
-    question: "",
-    advisor: false,
-    answer: null
-  };
-  const statements = makeStatements();
+const components = [
+  ["asset", "Efeito do ativo", "Asset effect"],
+  ["fx", "Efeito do câmbio", "FX effect"],
+  ["fee", "Taxas", "Fees"],
+  ["contribution", "Aportes", "Deposits"],
+  ["withdrawal", "Retiradas", "Withdrawals"],
+  ["redemption", "Resgates para o saldo", "Redemptions into cash"]
+];
 
-  const selectedRow = (id = state.investor) => statements[id].find(r => r.period === state.period);
-  const locale = () => app.lang === "pt" ? "pt-BR" : "en-US";
-  const month = period => new Intl.DateTimeFormat(locale(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(period + "-01T00:00:00Z"));
-  const percent = value => new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 2 }).format(value);
+const emptyRow = (period) => ({
+  period, asset: 0, fx: 0, fee: 0, contribution: 0, withdrawal: 0, redemption: 0, performance: 0, entries: []
+});
 
-  function narrative(row) {
-    const delta = row.closingCents - row.openingCents;
-    const change = percent(Math.abs(delta) / row.openingCents);
-    const asset = percent(row.assetCents / row.openingCents), fx = percent(row.fxCents / row.openingCents);
-    const first = delta < 0 ? T(`Em ${month(row.period)}, seu patrimônio caiu ${change}.`, `In ${month(row.period)}, your balance fell ${change}.`) :
-      T(`Em ${month(row.period)}, seu patrimônio cresceu ${change}.`, `In ${month(row.period)}, your balance grew ${change}.`);
-    const effects = delta < 0 && row.fxCents < 0 ?
-      T(`O câmbio desfavorável respondeu por ${percent(row.fxCents / delta)} da queda líquida.`, `Adverse FX accounted for ${percent(row.fxCents / delta)} of the net decline.`) :
-      T(`Sobre o saldo inicial, o efeito do ativo foi ${asset} e o do câmbio foi ${fx}.`, `Relative to the opening balance, the asset effect was ${asset} and FX contributed ${fx}.`);
-    return [first, effects, T(`As taxas somaram ${fmt(row.feeCents / 100)}.`, `Fees totaled ${fmt(row.feeCents / 100)}.`)].join(" ");
+function download(filename, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function csvValue(value) {
+  const text = value == null ? "" : String(value);
+  const escaped = typeof value === "string" && /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
+  return '"' + escaped.replaceAll('"', '""') + '"';
+}
+
+export function createStatementPage({ app, T, fmtMoney, image, esc, shell, investor, nfmt }) {
+  const demoStatements = makeStatements();
+  const ui = { tab: "performance", demo: "", period: "", question: "", asked: "", year: new Date().getFullYear() };
+  const locale = () => app.lang === "en" ? "en-US" : "pt-BR";
+  const month = (period) => new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" })
+    .format(new Date(`${period}-01T00:00:00Z`));
+  const convert = (value, from, to) => investor.convertValue(value, from, to);
+  const latestStatement = () => demoStatements[ui.demo || "ana"].at(-1);
+  const money = (value, currency, signed = false) => (signed && !investor.get().prefs.private && value > 0 ? "+" : "") + fmtMoney(value, currency);
+
+  function statementData(state) {
+    const { currency, sandbox } = state.prefs;
+    if (sandbox && ui.demo) {
+      const fixture = demoStatements[ui.demo];
+      const rows = fixture.map(row => {
+        const format = (value) => convert(value / 100, "BRL", currency);
+        const values = {
+          asset: row.assetCents, fx: row.fxCents, fee: -row.feeCents,
+          contribution: row.contributionCents, withdrawal: -row.withdrawalCents, redemption: 0
+        };
+        const provenance = { asset: 1, fx: 2, fee: 5, contribution: 3, withdrawal: 4 };
+        return {
+          period: row.period,
+          opening: format(row.openingCents), closing: format(row.closingCents),
+          ...Object.fromEntries(Object.entries(values).map(([key, cents]) => [key, format(cents)])),
+          performance: format(values.asset + values.fx + values.fee),
+          entries: [
+            { id: row.sources[0], label: T("Saldo inicial", "Opening balance"), amount: row.openingCents / 100, currency: "BRL" },
+            ...components.filter(([key]) => key in provenance).map(([key, pt, en]) => ({ id: row.sources[provenance[key]], label: T(pt, en), amount: values[key] / 100, currency: "BRL" }))
+          ]
+        };
+      });
+      return { rows, fixture };
+    }
+    const rows = monthlyPerformance(state.movements, currency, convert);
+    const current = monthKey(new Date().toISOString());
+    if (!rows.some(row => row.period === current)) rows.push(emptyRow(current));
+    rows.sort((a, b) => a.period.localeCompare(b.period));
+    const snapshots = snapshotsInOrder(state.snapshots ?? []);
+    for (const row of rows) {
+      const snapshot = snapshots.findLast(({ at }) => monthKey(at) <= row.period);
+      if (snapshot) row.closing = portfolioTotals(snapshot, currency, convert).total;
+      if (row.period === current) row.closing = portfolioTotals(state, currency, convert).total;
+    }
+    return { rows, fixture: null };
   }
 
-  function narrate() {
-    window.speechSynthesis?.cancel();
-    const message = narrative(selectedRow());
-    window.__lina.say("comparando", message, message);
+  function selectedRow(rows) {
+    return rows.find(row => row.period === ui.period) || rows.at(-1);
   }
 
-  function advisorPanel() {
-    const risks = { ana: T("Conservador", "Conservative"), bruno: T("Moderado", "Moderate"), clara: T("Arrojado", "Aggressive") };
-    return `<button class="btn outline" data-action="advisor" aria-expanded="${state.advisor}">${T("Visão do assessor", "Advisor view")}</button>
-      ${state.advisor ? `<div class="surface table-wrap"><table class="data-table"><caption>${T("SIMULAÇÃO", "SIMULATION")} · ${month(state.period)}</caption><thead><tr>
-      ${[T("Pessoa", "Person"), T("Patrimônio total", "Closing balance"), T("Variação do mês", "Monthly change"), T("Perfil de risco", "Risk profile")].map(label => `<th>${label}</th>`).join("")}</tr></thead>
-      <tbody>${Object.keys(statements).map(id => { const r = selectedRow(id); return `<tr><th>${r.investor}</th><td>${fmt(r.closingCents / 100)}</td><td>${fmt((r.closingCents - r.openingCents) / 100)}</td><td>${risks[id]}</td></tr>`; }).join("")}</tbody></table></div>` : ""}`;
+  function narration(row, prefs) {
+    if (prefs.private) return T("Os valores deste extrato estão ocultos pelo modo privacidade.", "Statement values are hidden by privacy mode.");
+    if (!row.entries.length) return T(`Em ${month(row.period)}, nenhuma movimentação foi registrada.`, `There was no recorded activity in ${month(row.period)}.`);
+    const { currency } = prefs;
+    const activity = T(
+      `Em ${month(row.period)}, os aportes foram de ${money(row.contribution, currency)} e as retiradas de ${money(-row.withdrawal, currency)}.`,
+      `In ${month(row.period)}, deposits totaled ${money(row.contribution, currency)} and withdrawals totaled ${money(-row.withdrawal, currency)}.`
+    );
+    const performance = T(
+      `O efeito dos ativos foi de ${money(row.asset, currency, true)}, a variação cambial foi de ${money(row.fx, currency, true)} e as taxas somaram ${money(-row.fee, currency)}.`,
+      `The asset effect was ${money(row.asset, currency, true)}, the FX effect was ${money(row.fx, currency, true)}, and fees totaled ${money(-row.fee, currency)}.`
+    );
+    return activity + " " + performance + (row.redemption
+      ? T(` Seus resgates transferiram ${money(-row.redemption, currency)} da carteira para o saldo da conta.`, ` Redemptions moved ${money(-row.redemption, currency)} from investments into your cash balance.`)
+      : "");
   }
 
-  function chart(rows) {
-    const parts = [["assetCents", T("Ativo", "Asset")], ["fxCents", T("Câmbio", "FX")], ["feeCents", T("Taxas", "Fees")], ["contributionCents", T("Aportes", "Contributions")]];
-    const peak = Math.max(...rows.map(r => parts.reduce((sum, [key]) => sum + Math.abs(r[key]), 0)));
-    return `<section class="surface"><h3>${T("Componentes do mês em valores absolutos", "Monthly components by absolute value")}</h3>
-      <p>${parts.map(([key,label]) => `<span class="chart-key"><i class="part-${key}"></i>${label}</span>`).join("")}</p>
-      <div class="monthly-chart">${rows.map(r => {
-        const label = month(r.period) + " · " + parts.map(([key,name]) => name + " " + fmt((key === "feeCents" ? -1 : 1) * r[key] / 100)).join(", ");
-        return `<button data-period="${r.period}" aria-pressed="${r.period === state.period}" title="${label}" aria-label="${label}"><span class="bar-stack">${parts.map(([key]) => `<i class="part-${key}" style="height:${100 * Math.abs(r[key]) / peak}%"></i>`).join("")}</span>${r.period.slice(5)}</button>`;
-      }).join("")}</div></section>`;
+  function renderChart(rows, row, prefs) {
+    const display = rows.slice(-12);
+    if (!display.includes(row)) display.unshift(row);
+    let peak = 1;
+    for (const item of display) {
+      const values = components.map(([key]) => item[key]);
+      peak = Math.max(peak, ...[1, -1].map(sign => values.reduce((sum, value) => sum + Math.max(0, value * sign), 0)));
+    }
+    function stack(item, sign) {
+      return components.filter(([key]) => item[key] * sign > 0).map(([key]) =>
+        `<i class="statement-part statement-part--${key}" style="flex-basis:${100 * Math.abs(item[key]) / peak}%"></i>`).join("");
+    }
+    return `<section class="surface portfolio-surface"><h2>${T("O que moveu seu patrimônio", "What moved your portfolio")}</h2>
+      <ul class="statement-legend">${components.map(([key, pt, en]) => `<li><i class="statement-part statement-part--${key}"></i>${T(pt, en)}</li>`).join("")}</ul>
+      ${prefs.private ? `<p class="portfolio-empty">${T("Valores ocultos pelo modo privacidade.", "Values hidden by privacy mode.")}</p>`
+        : !rows.some(item => components.some(([key]) => item[key])) ? `<p class="portfolio-empty">${T("As movimentações e os efeitos registrados aparecerão aqui.", "Recorded transactions and performance effects will appear here.")}</p>`
+          : `<div class="statement-chart"><div class="statement-axis" aria-hidden="true"><span>+${money(peak, prefs.currency)}</span><span>0</span><span>${money(-peak, prefs.currency)}</span></div><div class="statement-bars" style="--months:${display.length}">
+          ${display.map(item => {
+            const label = month(item.period) + " · " + components.map(([key, pt, en]) => T(pt, en) + " " + money(item[key], prefs.currency, true)).join(", ");
+            return `<button type="button" data-key="bar-${item.period}" data-statement-period="${item.period}" aria-pressed="${item === row}" aria-label="${esc(label)}" title="${esc(label)}"><span class="statement-positive" aria-hidden="true">${stack(item, 1)}</span><span class="statement-negative" aria-hidden="true">${stack(item, -1)}</span><small>${item.period.slice(5)}</small></button>`;
+          }).join("")}
+        </div></div>`}
+    </section>`;
+  }
+
+  function movementName(entry) {
+    return ({
+      deposit: T("Aporte via Pix", "Pix deposit"),
+      issuance: T("Aporte com emissão de cotas", "Contribution with share issuance"),
+      conversion: T("Conversão de moeda", "Currency exchange"),
+      buy: T("Compra de ativo", "Asset purchase"),
+      sell: T("Venda de ativo", "Asset sale"),
+      redemption: T("Resgate para a conta global", "Redemption into global account"),
+      market: T("Mercado secundário", "Secondary market"),
+      withdrawal: T("Retirada", "Withdrawal"),
+      dividend: T("Rendimento ou dividendo", "Income or dividend"),
+      "withholding-tax": T("Imposto retido", "Withholding tax")
+    })[entry.kind] ?? T(entry.label, entry.labelEn || entry.label) ?? T("Movimentação", "Transaction");
+  }
+
+  function sourcesTable(entries, currency) {
+    if (!entries.length) return `<p class="portfolio-empty">${T("Nenhuma movimentação registrada neste mês.", "There were no transactions this month.")}</p>`;
+    return `<div class="table-wrap"><table class="data-table"><thead><tr><th>${T("Registro", "Record")}</th><th>${T("Movimentação", "Transaction")}</th><th>${T("Valor", "Amount")}</th><th>${T("Taxas", "Fees")}</th></tr></thead><tbody>${entries.map(entry => {
+      const amount = entry.kind === "conversion" && entry.from && entry.to
+        ? `${money(-entry.debit, entry.from)} → ${money(entry.credit, entry.to)}`
+        : money(convert(entry.amount, entry.currency, currency), currency, true);
+      const cost = movementFee(entry, currency, convert);
+      const fee = cost ? money(-cost, currency) : "—";
+      return `<tr><th scope="row" class="source">${esc(entry.id)}</th><td>${esc(movementName(entry))}</td><td>${amount}</td><td>${fee}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+  }
+
+  function answer(data, selected, prefs) {
+    if (!ui.asked) return null;
+    const year = ui.asked.match(/20\d{2}/)?.[0] ?? selected.period.slice(0, 4);
+    const yearRows = data.rows.filter(row => row.period.startsWith(year));
+    const yearQuestion = ui.asked.match(/ano|year|20\d{2}/i);
+    const rows = yearQuestion ? yearRows : [selected];
+    const question = ui.asked.toLocaleLowerCase(locale());
+    const demoAnswer = data.fixture ? answerStatement(data.fixture, ui.asked, app.lang) : null;
+    const insufficient = { text: T("Não encontrei dados suficientes neste extrato para responder.", "I could not find enough data in this statement to answer."), sources: [] };
+    const relevant = (kinds, key) => rows.flatMap(row => row.entries.filter(entry =>
+      data.fixture ? entry.id.endsWith(key) : kinds.includes(entry.kind) || (key === "-FEE" && movementFee(entry, prefs.currency, convert))));
+    if (!rows.length) return insufficient;
+    const value = (key) => money(rows.reduce((sum, row) => sum + row[key], 0), prefs.currency, true);
+    const sourceResult = (text, entries) => ({ text, sources: [...new Map(entries.map(entry => [entry.id, entry])).values()] });
+    if (demoAnswer?.kind === "fees" || /taxa|custo|fee|cost/.test(question)) {
+      return sourceResult(T(`Taxas registradas em ${yearQuestion ? year : month(selected.period)}: ${value("fee")}.`, `Fees recorded in ${yearQuestion ? year : month(selected.period)}: ${value("fee")}.`), relevant(["fee", "withholding-tax"], "-FEE"));
+    }
+    if (demoAnswer?.kind === "performance" || /rendi|rendeu|ganh|perd|return|earn|gain|performance/.test(question)) {
+      const entries = [...relevant(["asset-effect", "dividend"], "-ASSET"), ...relevant(["fx-effect"], "-FX"), ...relevant(["fee", "withholding-tax"], "-FEE")];
+      return sourceResult(T(`Efeito registrado dos ativos, do câmbio e das taxas: ${value("performance")}.`, `Recorded effect of assets, FX and fees: ${value("performance")}.`), entries);
+    }
+    if (demoAnswer?.kind === "balance" || /saldo|patrim[oô]nio|balance|quanto tenho/.test(question)) {
+      const latest = rows.at(-1);
+      return latest.closing == null ? insufficient : sourceResult(
+        T(`Patrimônio registrado em ${month(latest.period)}: ${money(latest.closing, prefs.currency)}.`, `Portfolio value recorded in ${month(latest.period)}: ${money(latest.closing, prefs.currency)}.`),
+        latest.entries
+      );
+    }
+    if (/aporte|dep[oó]sit|deposit|contribution/.test(question)) {
+      return sourceResult(T(`Aportes registrados: ${value("contribution")}.`, `Recorded deposits: ${value("contribution")}.`), relevant(["deposit", "issuance"], "-IN"));
+    }
+    return insufficient;
+  }
+
+  function renderPerformance(state) {
+    const { prefs } = state;
+    const data = statementData(state);
+    const { rows, fixture } = data;
+    const row = selectedRow(rows);
+    const response = answer(data, row, prefs);
+    return `<div class="statement-filters">
+      <div class="field"><label for="statement-period">${T("Mês", "Month")}</label><select id="statement-period">${[...rows].reverse().map(item => `<option value="${item.period}" ${item === row ? "selected" : ""}>${month(item.period)}</option>`).join("")}</select></div>
+      ${prefs.sandbox ? `<div class="field"><label for="statement-demo">${T("Dados da simulação", "Simulation data")}</label><select id="statement-demo">
+        <option value="">${T("Minha conta", "My account")}</option>${Object.entries(demoStatements).map(([id, items]) => `<option value="${id}" ${ui.demo === id ? "selected" : ""}>${T("Exemplo", "Example")} · ${items[0].investor}</option>`).join("")}
+      </select></div>` : ""}
+    </div>
+    ${renderChart(rows, row, prefs)}
+    <div class="portfolio-columns statement-columns">
+      <section class="surface portfolio-surface"><div class="portfolio-card-title"><h2>${T("Resumo de", "Summary for")} ${month(row.period)}</h2><img class="statement-lina" src="${image("rosto")}" alt="Lina"></div>
+        <p>${narration(row, prefs)}</p>
+        <button type="button" class="btn outline" data-action="listen-month" ${prefs.private || !globalThis.speechSynthesis ? "disabled" : ""}>${T("Ouvir resumo", "Listen to summary")}</button>
+        <ul class="line-list statement-components">
+          ${fixture ? `<li><span>${T("Saldo inicial", "Opening balance")}</span><b>${money(row.opening, prefs.currency)}</b></li>` : ""}
+          ${components.map(([key, pt, en]) => `<li><span>${T(pt, en)}</span><b>${money(row[key], prefs.currency, true)}</b></li>`).join("")}
+          ${row.closing == null ? "" : `<li><span>${T("Patrimônio registrado", "Recorded portfolio value")}</span><b>${money(row.closing, prefs.currency)}</b></li>`}
+        </ul>
+      </section>
+      <section class="surface portfolio-surface"><h2>${T("Pergunte à Lina sobre o extrato", "Ask Lina about your statement")}</h2>
+        <form class="chat-form" id="statement-chat"><input name="question" maxlength="300" placeholder="${T("Quanto paguei de taxas?", "How much did I pay in fees?")}" aria-label="${T("Pergunta sobre o extrato", "Question about the statement")}" value="${esc(ui.question)}"><button class="btn" type="submit">${T("Enviar", "Send")}</button></form>
+        <div class="badge-list statement-chat-topics">
+          <button class="tab" type="button" data-statement-ask="${T("Quanto rendeu este ano?", "How much did I earn this year?")}">${T("Rendimento anual", "Annual performance")}</button>
+          <button class="tab" type="button" data-statement-ask="${T("Quanto paguei de taxas?", "How much did I pay in fees?")}">${T("Taxas", "Fees")}</button>
+        </div>
+        <div role="status" aria-live="polite">${response ? `<div class="result"><p>${esc(response.text)}</p>${response.sources.length ? `<details><summary>${T("Ver linhas de origem", "View source records")} (${response.sources.length})</summary>${sourcesTable(response.sources, prefs.currency)}</details>` : ""}</div>` : ""}</div>
+      </section>
+    </div>
+    <section class="surface portfolio-surface" id="statement-sources"><h2>${T("Linhas de origem", "Source records")} · ${month(row.period)}</h2>${sourcesTable(row.entries, prefs.currency)}</section>`;
+  }
+
+  function renderFiscal(state) {
+    const currentYear = new Date().getFullYear();
+    const years = [...new Set([currentYear, currentYear - 1, ...[...(state.snapshots ?? []), ...state.movements].map(({ at }) => Number(monthKey(at).slice(0, 4))).filter(year => year > 0 && year <= currentYear)])].sort((a, b) => b - a);
+    const year = years.includes(ui.year) ? ui.year : years[0];
+    const report = fiscalSummary(state, year, convert);
+    return `<section class="surface portfolio-surface statement-fiscal">
+      <div class="portfolio-card-title"><div><h2>${T("Central Fiscal", "Tax center")}</h2><p>${T("Relatório simulado para o Imposto de Renda no Brasil.", "Simulated report for Brazilian income tax.")}</p></div>
+      <div class="field"><label for="statement-year">${T("Ano-calendário", "Calendar year")}</label><select id="statement-year">${years.map(value => `<option value="${value}" ${value === year ? "selected" : ""}>${value}</option>`).join("")}</select></div></div>
+      <div class="statement-fiscal-summary"><div><span>${T("Rendimentos e dividendos", "Income and dividends")}</span><strong>${fmtMoney(report.dividends, "BRL")}</strong></div><div><span>${T("Imposto retido", "Withholding tax")}</span><strong>${fmtMoney(report.withholding, "BRL")}</strong></div></div>
+      <h3>${T(`Posição em 31/12/${year}`, `Holdings at 12/31/${year}`)}</h3>
+      ${report.positions?.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>${T("Ativo", "Asset")}</th><th>${T("Quantidade", "Quantity")}</th><th>${T("Moeda", "Currency")}</th><th>${T("Valor simulado em BRL", "Simulated BRL value")}</th></tr></thead><tbody>${report.positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${state.prefs.private ? "••••" : nfmt(position.quantity)}</td><td>${esc(position.currency)}</td><td>${fmtMoney(position.totalBRL, "BRL")}</td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="portfolio-empty">${report.positions ? T("Nenhum ativo na posição anual.", "No assets in the year-end holdings.") : T("Posição anual indisponível para este ano.", "Year-end holdings are unavailable for this year.")}</p>`}
+      ${report.entries.length ? `<details><summary>${T("Ver registros de rendimentos e imposto retido", "View income and withholding records")}</summary>${sourcesTable(report.entries, "BRL")}</details>` : ""}
+      <div class="statement-exports" aria-label="${T("Exportar relatório fiscal", "Export tax report")}">
+        ${["csv", "json", "pdf"].map(type => `<button class="btn outline" type="button" data-statement-export="${type}" ${state.prefs.private ? "disabled" : ""}>${type === "pdf" ? T("Imprimir / PDF", "Print / PDF") : T("Exportar", "Export") + " " + type.toUpperCase()}</button>`).join("")}
+      </div>
+      ${state.prefs.private ? `<p>${T("Exiba os valores para exportar o relatório.", "Show balances to export the report.")}</p>` : ""}
+    </section>`;
   }
 
   function render() {
-    const rows = statements[state.investor], row = rows.find((r) => r.period === state.period) || rows.at(-1), delta = row.closingCents - row.openingCents;
-    const part = [["Ativo", "Asset", row.assetCents, row.sources[1]], ["Câmbio", "FX", row.fxCents, row.sources[2]], ["Aportes", "Contributions", row.contributionCents, row.sources[3]], ["Resgates", "Withdrawals", -row.withdrawalCents, row.sources[4]], ["Taxas", "Fees", -row.feeCents, row.sources[5]]];
-    return `${heading(T("EXTRATO", "STATEMENT"), T("Seu dinheiro, em palavras claras.", "Your money, in plain words."), T("Dados fictícios: quanto tenho, o que mudou e por quê. Cada número tem uma origem.", "Fictional data: what I have, what changed, and why. Every number has a source."), "prancheta")}${advisorPanel()}<div class="surface"><div class="grid two"><div class="field"><label for="investor">${T("Perfil fictício", "Fictional profile")}</label><select id="investor">${Object.keys(statements).map((id) => `<option value="${id}" ${id === state.investor ? "selected" : ""}>${statements[id][0].investor}</option>`).join("")}</select></div><div class="field"><label for="period">${T("Mês", "Month")}</label><select id="period">${rows.map((r) => `<option value="${r.period}" ${r.period === state.period ? "selected" : ""}>${r.period}</option>`).join("")}</select></div></div></div>${chart(rows)}<div class="surface"><p>${narrative(row)}</p><button class="btn outline" data-action="listen-month" ${window.speechSynthesis ? "" : "disabled"}>${T("🔊 Ouvir", "🔊 Listen")}</button></div><div class="metric-grid" style="margin:16px 0"><div class="metric"><span>${T("QUANTO TENHO", "WHAT I HAVE")}</span><strong>${fmt(row.closingCents / 100)}</strong><span>${fmt(row.closingUSDCents / 100, "USD")}</span></div><div class="metric"><span>${T("O QUE MUDOU", "WHAT CHANGED")}</span><strong style="color:${delta < 0 ? "#a65447" : "#38725d"}">${delta >= 0 ? "+" : ""}${fmt(delta / 100)}</strong><span>${T("vs. início do mês", "vs. start of month")}</span></div><div class="metric"><span>${T("COTAS", "SHARES")}</span><strong>${row.sharesClosing}</strong><span>${T("fictícias", "fictional")}</span></div><div class="metric"><span>${T("TAXAS DO MÊS", "MONTHLY FEES")}</span><strong>${fmt(row.feeCents / 100)}</strong><span>${row.sources[5]}</span></div></div><div class="split"><div class="surface"><div class="eyebrow">${T("POR QUE MUDOU", "WHY IT CHANGED")}</div><h3>${T("A conta fecha, linha por linha.", "The numbers reconcile, line by line.")}</h3><ul class="line-list"><li><span>${T("Saldo inicial", "Opening balance")}</span><span>${fmt(row.openingCents / 100)}</span></li>${part.map(([pt, en, value, source]) => `<li><span>${T(pt, en)} <button class="source-link" type="button" data-source="${source}">${source}</button></span><span style="color:${value < 0 ? "#a65447" : "inherit"}">${value === 0 ? fmt(0) : value > 0 ? "+" + fmt(value / 100) : fmt(value / 100)}</span></li>`).join("")}<li><b>${T("Saldo final", "Closing balance")}</b><b>${fmt(row.closingCents / 100)}</b></li></ul><div class="result"><strong>${delta >= 0 ? T("Mês positivo", "Positive month") : T("Mês negativo", "Negative month")}</strong><p style="margin:4px 0 0">${T("Aportes e resgates alteram o saldo; não são rendimento. Ativo, câmbio e taxas explicam a variação descontados os fluxos.", "Contributions and withdrawals change the balance; they are not returns. Asset, FX and fees explain the cash-flow-adjusted change.")}</p></div></div><div class="surface"><div class="lina-panel"><img src="${image("comparando")}" alt="Lina"><div><b>${T("Pergunte ao extrato", "Ask the statement")}</b><p class="tiny">${T("Respostas calculadas dos dados. Se faltar informação, eu digo.", "Answers calculated from data. If information is missing, I say so.")}</p></div></div><form class="chat-form" id="statement-chat"><input name="question" placeholder="${T("Quanto rendeu este ano?", "How much did I earn this year?")}" aria-label="${T("Pergunta ao extrato", "Question about statement")}" value="${esc(state.question)}"><button class="btn" type="submit">→</button></form><div class="badge-list" style="margin-top:10px"><button class="tab" data-ask="${T("Quanto rendeu este ano?", "How much did I earn this year?")}">${T("Rendimento anual", "Annual performance")}</button><button class="tab" data-ask="${T("Quanto paguei de taxa?", "How much did I pay in fees?")}">${T("Taxas", "Fees")}</button></div>${state.answer ? `<div class="result ${state.answer.kind === "insufficient" ? "warn" : ""}" role="status"><p>${esc(state.answer.text)}</p>${state.answer.sources.length ? `<details><summary>${T("Ver linhas de origem", "See source lines")} (${state.answer.sources.length})</summary><div class="source" style="max-height:115px;overflow:auto">${esc(state.answer.sources.join(" · "))}</div></details>` : ""}</div>` : ""}</div></div><div class="section-heading"><h2>${T("12 meses, três perfis", "12 months, three profiles")}</h2></div><div class="surface table-wrap"><table class="data-table"><thead><tr><th>${T("Mês", "Month")}</th><th>${T("Inicial", "Opening")}</th><th>${T("Ativo", "Asset")}</th><th>${T("Câmbio", "FX")}</th><th>${T("Taxas", "Fees")}</th><th>${T("Final", "Closing")}</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.period}</td><td>${fmt(r.openingCents / 100)}</td><td>${fmt(r.assetCents / 100)}</td><td>${fmt(r.fxCents / 100)}</td><td>${fmt(r.feeCents / 100)}</td><td><b>${fmt(r.closingCents / 100)}</b></td></tr>`).join("")}</tbody></table></div><div class="section-heading"><h2>${T("Origem dos números deste mês", "Source lines for this month")}</h2></div><div class="surface table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>${T("Cálculo", "Calculation")}</th><th>${T("Valor BRL", "BRL value")}</th></tr></thead><tbody>${[[row.sources[0], T("Saldo inicial", "Opening balance"), row.openingCents], [row.sources[1], T("Efeito do ativo", "Asset effect"), row.assetCents], [row.sources[2], T("Efeito do câmbio", "FX effect"), row.fxCents], [row.sources[3], T("Aporte", "Contribution"), row.contributionCents], [row.sources[4], T("Resgate", "Withdrawal"), -row.withdrawalCents], [row.sources[5], T("Taxa", "Fee"), -row.feeCents]].map(([id, label, cents]) => `<tr id="src-${id}"><td class="source">${id}</td><td>${label}</td><td>${fmt(cents / 100)}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="portfolio-view" id="investor-statement">
+      <header class="portfolio-title"><h1 tabindex="-1">${T("Extrato e impostos", "Statement and taxes")}</h1><p>${T("Acompanhe as movimentações da sua conta e consulte o relatório fiscal.", "Review your account activity and tax report.")}</p></header>
+      <div class="statement-tablist" role="group" aria-label="${T("Seção do extrato", "Statement section")}">
+        <button type="button" aria-pressed="${ui.tab === "performance"}" data-statement-tab="performance">${T("Extrato", "Statement")}</button>
+        <button type="button" aria-pressed="${ui.tab === "fiscal"}" data-statement-tab="fiscal">${T("Central Fiscal", "Tax center")}</button>
+      </div>
+      ${ui.tab === "fiscal" ? renderFiscal(investor.get()) : renderPerformance(investor.get())}
+    </div>`;
   }
 
-  function onClick(el) {
-    if (el.dataset.action === "advisor") { state.advisor = !state.advisor; shell(); return; }
-    if (el.dataset.period) { state.period = el.dataset.period; state.answer = null; shell(); narrate(); return; }
-    if (el.dataset.action === "listen-month" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      const speech = new SpeechSynthesisUtterance(narrative(selectedRow()));
+  function exportFiscal(type) {
+    const state = investor.get();
+    if (state.prefs.private) return;
+    if (type === "pdf") { window.print(); return; }
+    const report = fiscalSummary(state, ui.year, convert);
+    const filename = `damlu-ir-${report.year}.${type}`;
+    if (type === "json") {
+      download(filename, JSON.stringify({ simulation: true, currency: "BRL", ...report }, null, 2), "application/json");
+    } else if (type === "csv") {
+      const rows = [
+        ["section", "date", "record", "asset", "quantity", "currency", "value_brl", "simulated"],
+        ["dividends", report.year, "", "", "", "BRL", report.dividends, true],
+        ["withholding_tax", report.year, "", "", "", "BRL", report.withholding, true],
+        ...report.entries.map(entry => [entry.kind, entry.at, entry.id, "", "", entry.currency, convert(entry.amount, entry.currency, "BRL"), true]),
+        ...(report.positions?.map(position => ["holding", `${report.year}-12-31`, position.id, position.name, position.quantity, position.currency, position.totalBRL, true]) ??
+          [["holdings_unavailable", `${report.year}-12-31`, "", "", "", "", "", true]])
+      ];
+      download(filename, "\uFEFF" + rows.map(row => row.map(csvValue).join(",")).join("\r\n"), "text/csv;charset=utf-8");
+    }
+  }
+
+  function onClick(element) {
+    const { statementTab, statementPeriod, statementAsk, statementExport, action } = element.dataset;
+    if (["performance", "fiscal"].includes(statementTab) && statementTab !== ui.tab) {
+      ui.tab = statementTab;
+      shell();
+    } else if (statementPeriod) {
+      ui.period = statementPeriod;
+      shell();
+    } else if (statementAsk) {
+      ui.question = ui.asked = statementAsk;
+      shell();
+    } else if (statementExport) {
+      exportFiscal(statementExport);
+    } else if (action === "listen-month" && globalThis.speechSynthesis && !investor.get().prefs.private) {
+      const state = investor.get();
+      speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance(narration(selectedRow(statementData(state).rows), state.prefs));
       speech.lang = locale();
-      window.speechSynthesis.speak(speech);
-      return;
-    }
-    if (el.dataset.source) {
-      document.getElementById("src-" + el.dataset.source)?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-    if (el.dataset.ask) {
-      state.question = el.dataset.ask;
-      state.answer = answerStatement(statements[state.investor], state.question, app.lang);
-      shell();
-      return;
+      speechSynthesis.speak(speech);
     }
   }
 
-  function onChange(e) {
-    if (e.target.id === "investor") {
-      state.investor = e.target.value;
-      state.answer = null;
-      shell();
-      narrate();
+  function onChange({ target }) {
+    if (target.id === "statement-period") {
+      ui.period = target.value;
+    } else if (target.id === "statement-demo") {
+      ui.demo = target.value;
+      ui.period = ui.asked = "";
+    } else if (target.id === "statement-year") {
+      ui.year = Number(target.value);
+    } else {
+      return;
     }
-    if (e.target.id === "period") {
-      state.period = e.target.value;
-      state.answer = null;
-      shell();
-      narrate();
-    }
+    shell();
   }
 
-  function onSubmit(e) {
-    if (e.target.id === "statement-chat") {
-      e.preventDefault();
-      state.question = e.target.elements.question.value.trim();
-      if (!state.question) return;
-      state.answer = answerStatement(statements[state.investor], state.question, app.lang);
-      shell();
-    }
+  function onInput({ target }) {
+    if (target.form?.id === "statement-chat") ui.question = target.value;
   }
 
-  function latestStatement() {
-    return statements[state.investor].at(-1);
+  function onSubmit(event) {
+    if (event.target.id !== "statement-chat") return;
+    event.preventDefault();
+    const question = event.target.elements.question.value.trim();
+    if (!question) return;
+    ui.question = ui.asked = question;
+    shell();
   }
-  return { render, onEnter: narrate, onClick, onChange, onSubmit, latestStatement };
+
+  return { render, onClick, onChange, onInput, onSubmit, latestStatement };
 }

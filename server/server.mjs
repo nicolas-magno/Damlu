@@ -36,12 +36,17 @@ const handler=async(req,res)=>{
         const secure=publicOrigin?'; Secure':'';
         return send(res,200,{profile:result.profile},{'Set-Cookie':`damlu_demo=${result.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure}`});
       }
+      if(req.method==='POST'&&path==='/api/auth/logout'){
+        await service.logout(cookieToken(req));
+        const secure=publicOrigin?'; Secure':'';
+        return send(res,200,{ok:true},{'Set-Cookie':'damlu_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+secure});
+      }
       if(req.method==='GET'&&path==='/api/session'){
         const session=await requireSession(req);return send(res,200,{profile:{email:session.email,walletId:session.walletId}});
       }
       if(req.method==='GET'&&path==='/api/orders'){const session=await requireSession(req);return send(res,200,{orders:await service.listOrders(session)})}
       if(req.method==='POST'&&path==='/api/orders'){
-        const session=await requireSession(req);const input=parseJson(await body(req));const order=await service.createOrder(session,input.amountBRL,req.headers['idempotency-key']);return send(res,201,{order});
+        const session=await requireSession(req);const input=parseJson(await body(req));const order=await service.createOrder(session,input.amountBRL,req.headers['idempotency-key'],{kind:input.kind});return send(res,201,{order});
       }
       const match=path.match(/^\/api\/orders\/([0-9a-f-]+)(?:\/(demo-confirm|reconcile))?$/);
       if(match){const session=await requireSession(req);const [,id,action]=match;
@@ -51,6 +56,10 @@ const handler=async(req,res)=>{
       }
       if(req.method==='POST'&&path==='/api/webhooks/pix'){
         const raw=await body(req);const result=await service.receiveWebhook(raw,req.headers['x-demo-timestamp'],req.headers['x-demo-signature']);return send(res,200,{orderId:result.order.id,status:result.order.status,duplicate:result.duplicate});
+      }
+      if(req.method==='GET'&&path==='/api/redemptions'){
+        const session=await requireSession(req);
+        return send(res,200,{redemptions:await service.listRedemptions(session)});
       }
       if(req.method==='POST'&&path==='/api/redemptions/prepare'){
         const session=await requireSession(req);const input=parseJson(await body(req));const intent=await service.prepareRedemption(session,input.orderId,input.shares,{applyLockup:true});return send(res,201,{intent});

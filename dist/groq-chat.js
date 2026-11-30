@@ -85,3 +85,26 @@ export async function detectProfileFromConversation(apiKey, conversationText, lo
     return ['adult', 'teen', 'parent'].includes(answer.toLowerCase()) ? answer.toLowerCase() : null;
   } catch { return null; }
 }
+
+export function localLinaAnswer(question, page, lang) {
+  const query = String(question).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const en = lang === "en";
+  const topics = [
+    [/pix|deposit|aport/, "Em Investir → Depositar, crie uma cobrança Pix e acompanhe o crédito simulado na conta global.", "In Invest → Deposit, create a Pix charge and track its simulated credit to your global account."],
+    [/cambio|conver|exchange|spread|iof/, "Em Investir → Câmbio, compare quanto envia e quanto recebe. A cotação detalha spread, impostos e tarifas fictícias.", "In Invest → Exchange, compare what you send and receive. The quote shows fictional spread, tax and fees."],
+    [/resgat|redeem|compr|buy|asset|ativo/, "Vá a Investir → Explorar ativos. Confira prazo, carência e custos na revisão antes de simular a operação.", "Go to Invest → Explore assets. Check timing, lockup and costs in the review before simulating the order."],
+    [/fisc|impost|tax|extrato|statement/, "Abra Extrato → Fiscal para consultar e exportar o informe da demonstração. Os dados são fictícios.", "Open Statement → Tax to view and export the demo report. Its data is fictional."],
+    [/cadastro|verifi|kyc/, "Em Planejar e proteger → Cadastro, você pode revisar cada etapa, consultar pendências e retomar um rascunho.", "Under Plan and protect → Verification, review each step, see what's missing, and resume your draft."],
+    [/heran|sucess|benefici|guardian/, "Em Planejar e proteger → Sucessão, compare cenários, percentuais e papéis dos guardiões.", "In Plan and protect → Succession, compare scenarios, allocations and guardian responsibilities."],
+    [/liquidez|oferta|mercad|market|offer/, "Em Carteira → Mercado secundário, consulte ofertas e revise a taxa e o prazo antes de uma venda simulada.", "In Wallet → Secondary market, check offers and review fees and timing before a simulated sale."]
+  ];
+  const topic = topics.find(([pattern]) => pattern.test(query));
+  if (topic) return topic[en ? 2 : 1];
+  const screen = {
+    token: ["Em Minhas cotas, veja as posições e abra os comprovantes da demonstração.", "In My shares, see your positions and open demo records."],
+    compliance: ["Em Documentos e ajuda, pesquise por termos como taxas, custódia ou elegibilidade.", "In Documents and help, search for terms such as fees, custody, or eligibility."]
+  }[page];
+  return screen?.[en ? 1 : 0] ?? (en
+    ? "I can help you find the simulated deposit, exchange, asset, statement or verification flow. Which step are you working on?"
+    : "Posso orientar sobre depósito, câmbio, ativos, extrato e cadastro simulados. Qual etapa você quer entender?");
+}
