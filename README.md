@@ -2,6 +2,8 @@
 
 Aplicação web local para o Hacklab Glina 2026. A plataforma usa imagens da Lina, conteúdo e dados fictícios, interface PT/EN e apresenta as funções como uma jornada financeira única. A referência de requisitos e lacunas está em [docs/COBERTURA.md](docs/COBERTURA.md).
 
+A landing cinematográfica com cinco capítulos, cena 3D e Lina animada está documentada em [docs/LANDING_3D.md](docs/LANDING_3D.md). Execute `npm run build:landing` para recompilar a cena e `npm run test:landing` para verificar o percurso no navegador.
+
 ## Executar
 
 Requer Node.js 22. O SDK Web oficial da Vapi é empacotado localmente para o navegador.

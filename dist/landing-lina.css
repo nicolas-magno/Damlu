@@ -1,0 +1,66 @@
+.landing-lina-stage {
+  --lina-pointer-x: 0;
+  --lina-pointer-y: 0;
+  --lina-chapter-progress: 0;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: clamp(0, calc(var(--lina-chapter-progress) * 3), 1);
+}
+.landing-lina-aura {
+  position: absolute;
+  width: 75%;
+  aspect-ratio: 1;
+  left: 12.5%;
+  bottom: 5%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #84b9a846 0 18%, #84b9a814 52%, transparent 74%);
+  box-shadow: 0 0 0 1px #a7c9b347, 0 0 0 32px #96bca411;
+  transition: opacity .55s ease, transform .8s cubic-bezier(.2,.7,.2,1);
+}
+.landing-lina-figure {
+  position: absolute;
+  inset: 0;
+  transform: translate(calc(var(--lina-pointer-x) * 9px), calc(var(--lina-pointer-y) * 5px));
+  transition: transform .65s cubic-bezier(.18,.72,.2,1), opacity .55s ease;
+  animation: landing-lina-breathe 4.8s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+.landing-lina-pose {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  opacity: 0;
+  transform: translateY(8px) scale(.985);
+  transition: opacity .42s ease, transform .7s cubic-bezier(.18,.72,.2,1);
+  filter: drop-shadow(0 18px 28px #051e253b);
+}
+.landing-lina-pose.is-active { opacity: 1; transform: translateY(0) scale(1); }
+.landing-lina-stage[data-state='entering'] .landing-lina-figure { animation: landing-lina-enter .75s cubic-bezier(.2,.72,.2,1) both; }
+.landing-lina-stage[data-state='exiting'] .landing-lina-figure { animation: landing-lina-exit .55s ease-in both; }
+.landing-lina-stage[data-state='greeting'] .landing-lina-figure,
+.landing-lina-stage[data-state='celebrating'] .landing-lina-figure { animation: landing-lina-greet 1.6s ease-in-out 1, landing-lina-breathe 4.8s ease-in-out 1.6s infinite; }
+.landing-lina-stage[data-state='thinking'] .landing-lina-figure,
+.landing-lina-stage[data-state='listening'] .landing-lina-figure { animation: landing-lina-think 4.2s ease-in-out infinite; }
+.landing-lina-stage[data-state='speaking'] .landing-lina-figure,
+.landing-lina-stage[data-state='explaining'] .landing-lina-figure,
+.landing-lina-stage[data-state='pointing'] .landing-lina-figure { animation: landing-lina-explain 2.6s ease-in-out infinite; }
+.landing-lina-stage[data-state='celebrating'] .landing-lina-aura { transform: scale(1.08); }
+@keyframes landing-lina-breathe { 0%,100% { scale: 1; } 50% { scale: 1.018; } }
+@keyframes landing-lina-enter { from { opacity: 0; translate: 0 28px; scale: .92; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes landing-lina-exit { from { opacity: 1; translate: 0 0; } to { opacity: 0; translate: 22px 14px; } }
+@keyframes landing-lina-greet { 0%,100% { rotate: 0deg; translate: 0 0; } 35% { rotate: -2deg; translate: 0 -9px; } 70% { rotate: 1deg; translate: 0 -3px; } }
+@keyframes landing-lina-think { 0%,100% { rotate: 0deg; } 50% { rotate: -1.2deg; } }
+@keyframes landing-lina-explain { 0%,100% { rotate: 0deg; } 50% { rotate: 1.3deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .landing-lina-stage { opacity: 1; }
+  .landing-lina-stage *, .landing-lina-stage *::before, .landing-lina-stage *::after { animation: none !important; transition: none !important; }
+  .landing-lina-figure { transform: none; }
+}

@@ -1,36 +1,40 @@
-# Landing 3D da Damlu
+# Landing cinematográfica da Damlu
 
-## Implementação
+## Arquitetura e decisões
 
-A página pública usa a arquitetura existente (`dist/entry.js` e `dist/features/landing.js`). O visual segue a paleta de verde profundo, cobre e papel já usada no produto. A cena WebGL é um módulo carregado dinamicamente e compilado de `src/landing-scene.js` com esbuild. Não foi adicionado React, GSAP nem um segundo sistema de roteamento.
+A landing pública permanece na arquitetura JavaScript existente. `dist/features/landing.js` organiza cinco capítulos HTML e calcula um progresso contínuo de 0 a 4 a partir do centro de cada seção. O scroll nativo controla o progresso; voltar a página reverte as transformações. `src/landing-scene.js` mantém um único canvas WebGL fixo durante toda a narrativa. O diretor da cena interpola câmera, escala e posição do globo, rotação, luz, moedas, rede e gráfico entre cinco composições. O ponteiro usa amortecimento para um deslocamento sutil.
 
-A composição reúne globo com textura geográfica, malha orbital, conexões ilustrativas, pulsos, duas moedas procedurais e gráfico de velas com dados ilustrativos. Os pontos de conexão usam coordenadas aproximadas de São Paulo, Rio de Janeiro, Nova York, Londres, Lisboa, Tóquio e Singapura. As linhas não representam transações reais. A cena para de avançar quando a aba está oculta, limita a razão de pixels a 1,75 e oferece arte estática quando WebGL ou movimento estiver indisponível.
+O hero segue a composição com objeto central e tipografia curta nas laterais. Seu título acessível é “Seu dinheiro sem fronteiras.”. No capítulo Brasil, a câmera se aproxima do globo e as conexões ganham destaque. Na transparência, moedas e velas aparecem junto a rótulos HTML sem valores inventados. Na parte humana, o globo recua e a Lina entra. O final reúne os dois e leva à conta demo.
 
-Os links de entrada levam às rotas existentes de login, conta, simulação e Hub Lina. A página pública apresenta a Lina com a imagem já incluída no projeto; chat e voz permanecem no painel autenticado, onde as respectivas dependências e contexto estão disponíveis.
+O projeto já usa esbuild, então não foram adicionados React, GSAP ou outro roteador. `npm run build:landing` compila Three.js e copia o controlador da Lina. O único pacote novo de produção é `three`; `playwright-core` foi adicionado para a verificação de navegador.
 
-## Licenças e origem dos ativos
+`src/landing-lina.js` usa as poses de corpo inteiro já existentes no projeto. Ele oferece estados (`idle`, `entering`, `greeting`, `listening`, `thinking`, `speaking`, `explaining`, `pointing`, `celebrating`, `exiting`), transição entre poses, movimento sutil, acompanhamento do ponteiro e suporte a movimento reduzido. As duas instâncias na landing respondem ao capítulo ativo e são descartadas ao sair da página. O projeto contém a fonte Rive, mas ainda não contém `dist/assets/lina.riv` exportado. As imagens não possuem partes articuladas; não há piscar, caminhada articulada ou sincronização labial.
 
-| Ativo | Fonte e autor | Licença | Arquivo local | Modificações |
+O canvas é carregado dinamicamente. A razão de pixels é limitada a 1,75; nós e sulcos das moedas usam instâncias; os materiais principais são compartilhados. A aba oculta suspende a animação. Movimento reduzido e perda do contexto WebGL mostram uma imagem original renderizada da cena. Texto, navegação e CTAs continuam em HTML. A voz e o chat existentes permanecem no Hub Lina da conta demo; a landing não solicita microfone nem reproduz áudio automaticamente.
+
+## Ativos e licenças
+
+| Ativo | Fonte e autor | Licença | Arquivo local | Alterações |
 | --- | --- | --- | --- | --- |
-| Contornos terrestres 1:110m | [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson), Nathaniel Vaughn Kelso, Tom Patterson e colaboradores | [Domínio público](https://www.naturalearthdata.com/about/terms-of-use/); atribuição dispensada | `dist/assets/earth-damlu.webp` | Rasterização, cores, sombreamento e textura originais |
-| Imagem de reserva da cena | Render da cena original desta branch | Original do projeto; inclui os contornos Natural Earth acima | `dist/assets/landing-fallback.webp` | Captura e corte da renderização WebGL |
-| Geometria das moedas, rede e gráfico | Código original da Damlu nesta branch | Original do projeto | `src/landing-scene.js` | Procedural |
-| Lina acenando | Ativo já existente no repositório Damlu | Conforme licença preexistente do projeto | `dist/assets/lina-ola.webp` | Sem alteração |
+| Contornos terrestres 1:110m | [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson), Nathaniel Vaughn Kelso, Tom Patterson e colaboradores | [Domínio público](https://www.naturalearthdata.com/about/terms-of-use/); crédito dispensado | `dist/assets/earth-damlu.webp` | Rasterização, cores, sombreamento e textura próprios |
+| Imagem de reserva | Render da cena desta branch | Original do projeto; inclui os contornos Natural Earth acima | `dist/assets/landing-fallback.webp` | Captura e recorte do globo WebGL |
+| Moedas, rede, pulsos e gráfico | Código original desta branch | Original do projeto | `src/landing-scene.js` | Geometria e animação procedurais |
+| Lina | Arte preexistente no repositório Damlu | Conforme licença preexistente do projeto | `dist/assets/lina-*.webp` | Sem alteração dos arquivos |
 
-A referência visual da solicitação foi usada apenas como direção artística. Nenhum pixel ou vídeo dela integra a página.
+As duas imagens de referência serviram somente para direção artística. Nenhum pixel, vídeo ou modelo delas foi incorporado.
 
 ## Verificação
 
-1. `npm run build:landing` compila a cena para `dist/landing-scene.js`.
-2. `npm test` executa a suíte de 90 testes do produto.
-3. `npm run test:landing` abre Chrome local via Playwright Core, captura desktop, tablet, mobile e fallback, verifica a renderização WebGL, a imagem da Lina, as âncoras e o acesso à tela de login.
+- `npm run build:landing` compila a cena e o controlador da Lina.
+- `npm run test:landing` usa Playwright Core e Chrome local para verificar cinco posições do scroll, a reversão, desktop/tablet/celular, Lina, navegação e fallback. As capturas são gravadas em `LANDING_SCREENSHOT_DIR`; `LANDING_RECORD_VIDEO=1` também grava um vídeo WebM e exige o FFmpeg do Playwright.
+- `npm test` executa os 90 testes do produto.
+- `git diff --check` verifica espaços e conflitos simples no patch.
 
-No Chrome headless local, a última execução mediu First Contentful Paint de 1.000 ms em desktop, 348 ms em tablet e 660 ms em mobile. Uma execução anterior variou bastante no tablet; esses números isolados não são metas de produção. Não houve simulação de rede ou CPU de um aparelho real. O bundle WebGL tem cerca de 513 KB e a textura terrestre cerca de 180 KB.
+Na última medição isolada com Chrome headless local, o First Contentful Paint foi de 868 ms em desktop, 540 ms em tablet e 516 ms em celular. A contagem de `requestAnimationFrame` foi respectivamente 6, 8 e 12 quadros/s. Esse navegador usa renderização WebGL por software neste ambiente, e os números variam entre execuções; não demonstram desempenho em GPU real. FPS em dispositivos físicos e memória GPU ainda não foram medidos.
 
 ## Limites conhecidos
 
-- A cena 3D acompanha o hero. As seções posteriores usam HTML acessível e não possuem uma câmera 3D persistente ou uma linha do tempo sincronizada ao scroll.
-- O gráfico e as conexões são ilustrações, sem fonte de mercado em tempo real.
-- As moedas usam materiais metálicos e faces com símbolos, mas não possuem reflexos HDRI externos.
-- FPS, memória GPU e desempenho em dispositivos físicos não foram medidos.
-- A Lina é apresentada na landing; chat e voz abrem somente após entrada na conta demo.
+- Conexões, moedas, velas e etapas financeiras são ilustrativas; nenhuma representa operação ou cotação em tempo real.
+- Os estados da Lina alternam imagens completas. Seu desenho atual não permite rigging de braços, olhos ou boca sem criar ou exportar outro ativo.
+- Chat e voz da Lina exigem a conta demo e os serviços configurados no projeto; a landing oferece entrada para o Hub Lina.
+- Reflexos das moedas usam luzes locais e materiais físicos, sem HDRI externo.

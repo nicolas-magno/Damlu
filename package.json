@@ -10,7 +10,7 @@
     "test:landing": "node tests/landing-browser.mjs",
     "serve": "npm run prepare:config && npm run build:voice && npm run build:lina && npm run build:landing && npm run build:market-admin && npm run build:testnet-market && node server/server.mjs",
     "build:lina": "esbuild src/lina-guide.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/lina-guide.js && cp node_modules/@rive-app/canvas/rive.wasm dist/assets/rive.wasm",
-    "build:landing": "esbuild src/landing-scene.js --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=dist/landing-scene.js",
+    "build:landing": "esbuild src/landing-scene.js --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=dist/landing-scene.js && cp src/landing-lina.js dist/landing-lina.js",
     "build:voice": "esbuild src/vapi-entry.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/vapi-sdk.js",
     "build:market-admin": "esbuild src/market-admin.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/market-admin.js",
     "build:testnet-market": "esbuild src/testnet-market.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/testnet-market.js",
