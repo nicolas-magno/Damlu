@@ -6,8 +6,11 @@ const landing = createLandingPage();
 const login = createLoginPage(() => location.replace("#" + destination));
 let destination = "home";
 let panelLoaded = false;
+let disposeLanding = () => {};
 
 async function route() {
+  disposeLanding();
+  disposeLanding = () => {};
   const hash = location.hash;
   const page = hash.slice(1);
   const publicPage = page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
@@ -16,7 +19,8 @@ async function route() {
     root.removeAttribute("aria-busy");
     root.className = "public-site";
     root.innerHTML = publicPage.render();
-    publicPage.bind(root);
+    const cleanup = publicPage.bind(root);
+    if (publicPage === landing && typeof cleanup === 'function') disposeLanding = cleanup;
     if (page === "historia" || page === "experiencia") document.getElementById("historia").scrollIntoView();
     else window.scrollTo(0, 0);
     return;

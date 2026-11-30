@@ -7,8 +7,10 @@
     "prepare:config": "node scripts/build-config.mjs",
     "prepare:trust": "node scripts/build-trust-registry.mjs",
     "test": "npm run compile:contract && node --test tests/*.test.js",
-    "serve": "npm run prepare:config && npm run build:voice && npm run build:lina && npm run build:market-admin && npm run build:testnet-market && node server/server.mjs",
+    "test:landing": "node tests/landing-browser.mjs",
+    "serve": "npm run prepare:config && npm run build:voice && npm run build:lina && npm run build:landing && npm run build:market-admin && npm run build:testnet-market && node server/server.mjs",
     "build:lina": "esbuild src/lina-guide.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/lina-guide.js && cp node_modules/@rive-app/canvas/rive.wasm dist/assets/rive.wasm",
+    "build:landing": "esbuild src/landing-scene.js --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=dist/landing-scene.js",
     "build:voice": "esbuild src/vapi-entry.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/vapi-sdk.js",
     "build:market-admin": "esbuild src/market-admin.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/market-admin.js",
     "build:testnet-market": "esbuild src/testnet-market.js --bundle --format=esm --platform=browser --target=es2022 --outfile=dist/testnet-market.js",
@@ -20,11 +22,13 @@
   "dependencies": {
     "@rive-app/canvas": "^2.55.1",
     "@vapi-ai/web": "^3.1.1",
-    "ethers": "^6.17.0"
+    "ethers": "^6.17.0",
+    "three": "^0.181.2"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "ganache": "^7.9.2",
+    "playwright-core": "^1.65.1",
     "solc": "^0.8.36"
   },
   "overrides": {
