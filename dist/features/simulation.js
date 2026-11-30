@@ -1,121 +1,277 @@
-import { simulate, FEE_SCHEDULE } from "../domain.js";
-import { mountLinaGuide } from "../lina-guide.js";
+import { FEE_SCHEDULE } from "../domain.js";
 
-export function createSimulationPage({ app, $, T, fmt, nfmt, heading, esc, toast, shell }) {
-  const state = {
-    amount: 10200,
-    scenario: "500",
-    sim: null,
-    chat: []
-  };
-  let linaGuide = null;
-  let fxGuideOpen = false;
+const currencies = ["BRL", "USD", "EUR"];
+const maximum = 100_000_000;
+const fixedFeeCents = 100;
+const lockMs = 30_000;
+const spread = FEE_SCHEDULE.spreadBps / 10000;
+const iofRate = FEE_SCHEDULE.iofBps / 10000;
+const asNumber = value => Number(String(value ?? "").trim().replace(",", "."));
 
-  function receiptRows(s) {
-    return [
-      ["input", T("Aporte", "Contribution"), fmt(s.inputBRL), T("Eu começo pelo valor fictício em reais.", "I start with the fictional amount in BRL.")],
-      ["iof", "IOF (1%)", fmt(s.iofBRL), T("O IOF é um imposto federal sobre operações financeiras. Nesta simulação fictícia, usamos 1% como exemplo didático.", "IOF is a Brazilian financial transactions tax. I use 1% as a fictional example.")],
-      ["after", T("Saldo após IOF", "After IOF"), fmt(s.afterIofBRL), T("Eu desconto o IOF antes de converter o saldo.", "I subtract IOF before converting the balance.")],
-      ["base", T("Cotação base", "Base quote"), fmt(s.quoteBRL) + "/USD", T("Eu uso a cotação fictícia do cenário antes do spread.", "I use the fictional scenario rate before the spread.")],
-      ["spread", T("Spread (2%) · câmbio efetivo", "Spread (2%) · effective FX"), fmt(s.effectiveQuoteBRL) + "/USD", T("O spread é a diferença entre a cotação de tela e a cotação efetiva. Ele remunera a corretora de câmbio.", "The spread is the difference between the displayed and effective rates. It compensates the FX broker.")],
-      ["converted", T("Dólares convertidos", "Converted dollars"), fmt(s.usdBeforeFee, "USD"), T("Eu divido os reais após IOF pela cotação efetiva.", "I divide BRL after IOF by the effective rate.")],
-      ["fee", T("Taxa fixa", "Fixed fee"), fmt(s.feeUSD, "USD"), T("Essa tarifa cobre custos operacionais da estrutura. Ela é descontada em dólar antes de calcular as cotas.", "This fee covers operating costs. I deduct it in USD before calculating shares.")],
-      ["available", T("Disponível para cotas", "Available for shares"), fmt(s.usdForShares, "USD"), T("Eu uso o valor em dólares depois da tarifa.", "I use the dollar amount left after the fee.")],
-      ["price", T("Preço por cota", "Share price"), fmt(s.sharePriceUSD, "USD"), T("Eu uso o preço fixo da cota neste cenário.", "I use the fixed share price in this scenario.")],
-      ["shares", T("Cotas inteiras", "Whole shares"), nfmt(s.shares), T("Eu arredondo a quantidade de cotas para baixo.", "I round the number of shares down.")],
-      ["residual", T("Arredondamento · residual", "Rounding · residual"), fmt(s.residualUSD, "USD"), T("As cotas são inteiras. O saldo residual fica registrado como pendente ou é devolvido conforme o regulamento.", "Shares are whole units. The remaining balance is recorded as pending or returned under the rules.")]
-    ];
+export function quoteConversion({ from, to, amount, rate, side = "debit" }) {
+  if (!currencies.includes(from) || !currencies.includes(to) || from === to ||
+      !Number.isFinite(rate) || rate <= 0 || !Number.isFinite(amount) || amount < 0.01 || amount > maximum) return null;
+
+  const commercial = rate;
+  const afterSpread = commercial * (1 - spread);
+  const applyIof = from === "BRL" || to === "BRL";
+  const tax = debitCents => applyIof ? Math.round(debitCents * iofRate) : 0;
+  const proceeds = debitCents => Math.floor((debitCents - tax(debitCents) - fixedFeeCents) * afterSpread + 1e-8);
+  const inputCents = Math.round(amount * 100);
+  let debitCents = inputCents;
+
+  if (side === "credit") {
+    let low = fixedFeeCents + 1;
+    let high = maximum * 100;
+    if (proceeds(high) < inputCents) return null;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (proceeds(middle) >= inputCents) high = middle;
+      else low = middle + 1;
+    }
+    debitCents = low;
   }
 
-  function explain(key) {
-    const row = receiptRows(state.sim).find(([id]) => id === key);
-    if (row) window.__lina.say("explicando", row[3], row[3]);
-    if (key === "spread") linaGuide?.activate();
+  const creditCents = proceeds(debitCents);
+  if (creditCents < 1) return null;
+  return { from, to, debit: debitCents / 100, credit: creditCents / 100, commercial,
+    effective: creditCents / debitCents, target: side === "credit" ? inputCents / 100 : null, iof: tax(debitCents) / 100, fee: fixedFeeCents / 100, applyIof };
+}
+
+export function createSimulationPage({ $, T, heading, esc, shell, fmtMoney, investor }) {
+  const state = { from: "BRL", to: "USD", amount: "500", side: "debit",
+    target: "", scheduleOpen: false, lock: null, notice: "", error: "", done: null };
+  let timeout;
+
+  function quote(to = state.to) {
+    return quoteConversion({ ...state, to, amount: asNumber(state.amount),
+      rate: investor.convertValue(1, state.from, to) });
   }
 
-  function receipt(s) {
-    return receiptRows(s).map(([id, label, value]) => `<li ${id === "base" ? 'id="fx-base-row"' : id === "spread" ? 'id="fx-effective-row"' : ""}>
-      <span>${label} <button type="button" class="fx-explain-button" data-explain="${id}" aria-label="${T("Explicar", "Explain")} ${label}">?</button></span>
-      <span>${value}</span>${id === "spread" ? '<div id="fx-guide-dock" hidden></div>' : ""}</li>`).join("");
+  function rate(value) {
+    return new Intl.NumberFormat(T("pt-BR", "en-US"), { minimumFractionDigits: 2, maximumFractionDigits: 5 }).format(value);
+  }
+
+  function options(current, excluded) {
+    return currencies.filter(code => code !== excluded)
+      .map(code => `<option value="${code}" ${code === current ? "selected" : ""}>${code}</option>`).join("");
+  }
+
+  function costs(q) {
+    if (!q) return `<p class="muted">${T("Informe um valor suficiente para cobrir os custos da conversão.", "Enter an amount that covers the conversion costs.")}</p>`;
+    return `<ul class="line-list invest-costs">
+      <li><span>${T("Cotação comercial", "Commercial rate")}</span><b>${rate(q.commercial)} ${q.to}/${q.from}</b></li>
+      <li><span><details class="invest-explain"><summary>Spread <span aria-hidden="true">ⓘ</span></summary><p>${T("Diferença aplicada à cotação comercial para a conversão.", "Difference applied to the commercial rate for your conversion.")}</p></details></span><b>2%</b></li>
+      <li><span><details class="invest-explain"><summary>IOF <span aria-hidden="true">ⓘ</span></summary><p>${T("Imposto sobre operações financeiras. Na simulação, o IOF de 1% incide quando o real faz parte da conversão.", "Financial transactions tax. In this demo, a 1% tax applies whenever BRL is part of the conversion.")}</p></details></span><b>${q.applyIof ? "1% · " : ""}${fmtMoney(q.iof, q.from)}</b></li>
+      <li><span>${T("Tarifa fixa", "Fixed fee")}</span><b>${fmtMoney(q.fee, q.from)}</b></li>
+      <li><span>${T("Câmbio efetivo com custos", "Effective rate with all costs")}</span><b>${rate(q.effective)} ${q.to}/${q.from}</b></li>
+    </ul>`;
+  }
+
+  function alternatives(q) {
+    return currencies.filter(code => code !== state.from).map(code => {
+      const comparison = q && quoteConversion({ from: state.from, to: code, amount: q.debit, rate: investor.convertValue(1, state.from, code) });
+      return `<div><span>${code}</span><strong>${comparison ? fmtMoney(comparison.credit, code) : "–"}</strong></div>`;
+    }).join("");
   }
 
   function render() {
-    let s = state.sim;
-    let comparisons = [];
-    try {
-      comparisons = [simulate(state.amount, 500), simulate(state.amount, 550), simulate(state.amount, 500, true)];
-    } catch {
-    }
-    return `${heading(T("SIMULADOR", "SIMULATOR"), T("Cada etapa. Sem letras miúdas.", "Every step. No fine print."), T("Informe um valor fictício em reais e acompanhe câmbio, IOF, spread, tarifa e cotas.", "Enter a fictional BRL amount and see FX, IOF, spread, fee and shares."), "cofrinho")}<div class="split"><div class="surface"><div class="eyebrow">${T("SEU APORTE FICTÍCIO", "YOUR FICTIONAL CONTRIBUTION")}</div><div class="field"><label for="amount">${T("Quanto quero investir? R$", "How much do I want to invest? BRL")}</label><input id="amount" type="number" min="1" max="100000000" step="0.01" value="${esc(state.amount)}" inputmode="decimal"></div><details><summary>${T("⚙ Ver detalhes do cenário", "⚙ View scenario details")}</summary><div class="field"><label for="quote">${T("Cenário de câmbio fictício", "Fictional FX scenario")}</label><select id="quote"><option value="500" ${state.scenario === "500" ? "selected" : ""}>A · R$ 5,00 / USD</option><option value="550" ${state.scenario === "550" ? "selected" : ""}>B · R$ 5,50 / USD</option><option value="no-fee" ${state.scenario === "no-fee" ? "selected" : ""}>${T("Sem taxa fixa (simulação)", "No fixed fee (simulation)")} · R$ 5,00 / USD</option></select></div></details><button class="btn" data-action="simulate">${T("Calcular caminho do dinheiro", "Calculate money path")} ↗</button>${s ? `<div class="flow-steps"><div class="flow-step"><b>${fmt(s.inputBRL)}</b><small>${T("Aporte", "Contribution")}</small></div><div class="flow-step"><b>${fmt(s.afterIofBRL)}</b><small>${T("Após IOF", "After IOF")}</small></div><div class="flow-step"><b>${fmt(s.usdBeforeFee, "USD")}</b><small>${T("Após câmbio", "After FX")}</small></div><div class="flow-step"><b>${nfmt(s.shares)} ${T("cotas", "shares")}</b><small>${T("Resultado", "Result")}</small></div></div><h3>${T("Seu recibo explicado", "Your explained receipt")}</h3><ul class="line-list">${receipt(s)}</ul><div class="result"><strong>${nfmt(s.shares)} ${T("cotas fictícias", "fictional shares")}</strong><div class="tiny">${T("Versão dos parâmetros", "Parameter version")}: ${s.feeScheduleVersion} · ${T("Cálculo reproduzível", "Reproducible calculation")}</div><button class="btn outline" data-action="share-receipt">${T("Compartilhar recibo", "Share receipt")}</button></div>` : ""}</div><div><div class="surface"><h3>${T("Parâmetros da demonstração", "Demo parameters")}</h3><ul class="line-list"><li><span>IOF</span><span>1% BRL</span></li><li><span>Spread</span><span>2% ${T("sobre a cotação", "on quote")}</span></li><li><span>${T("Tarifa fixa", "Fixed fee")}</span><span>${state.scenario === "no-fee" ? "US$ 0" : "US$ 10"}</span></li><li><span>${T("Preço da cota", "Share price")}</span><span>US$ 10</span></li></ul><p class="tiny">${T("IOF arredondado ao centavo; USD truncado ao centavo; cotas inteiras; residual em USD. Nenhuma cotação real é consultada.", "IOF rounded to cents; USD truncated to cents; whole shares; USD residual. No live exchange rate is used.")}</p><p><a href="./fixtures/tabela-cambio-custos.md" target="_blank" rel="noopener">${T("Tabela e memória de cálculo", "Rates and calculation method")}</a> · <a href="./fixtures/kyc-ficticio.md" target="_blank" rel="noopener">${T("Documentos e checklist KYC", "KYC documents and checklist")}</a></p>${comparisons.length ? `<h3>${T("Compare os cenários", "Compare scenarios")}</h3><div class="grid two">${comparisons.map((c, i) => `<div class="metric"><span>${T("Cenário", "Scenario")} ${["A", "B", T("Sem taxa fixa (simulação)", "No fixed fee (simulation)")][i]} · ${fmt(c.quoteBRL)}/USD</span><strong>${c.shares} ${T("cotas", "shares")}</strong><span>${fmt(c.usdBeforeFee, "USD")} ${T("convertidos", "converted")}</span></div>`).join("")}</div>` : ""}</div><div class="surface" style="margin-top:16px"><div class="lina-panel"><div id="lina-guide-home"></div><div><b>${T("Pergunte à Lina", "Ask Lina")}</b><p class="tiny">${T("Ela explica o recibo. Perguntas sobre extrato estão na área Extrato.", "She explains the receipt. Statement questions are in the Statement area.")}</p></div></div><div class="chat">${state.chat.map((m) => `<div class="bubble ${m.role === "me" ? "me" : ""}">${esc(m.text)}</div>`).join("")}</div><form class="chat-form" id="receipt-chat"><input name="question" placeholder="${T("Ex.: Por que recebi menos cotas?", "E.g. Why did I get fewer shares?")}" aria-label="${T("Pergunta sobre recibo", "Receipt question")}"><button class="btn" type="submit">→</button></form></div></div></div>`;
+    const q = state.lock?.quote ?? quote();
+    const balance = investor.get().balances[state.from] ?? 0;
+    const lock = state.lock;
+    const { mode, private: hideAmounts } = investor.get().prefs;
+    return `${heading(T("INVESTIR", "INVEST"), T("Converter câmbio", "Exchange currencies"),
+      T("Mova seu saldo da Conta Global entre reais, dólares e euros com cotação de demonstração.", "Move your Global Account balance between reais, dollars and euros at a demo rate."), "cofrinho")}
+    <div class="invest-layout">
+      <section class="surface invest-stack" aria-labelledby="fx-title">
+        <div><h2 id="fx-title">${T("Conversor", "Currency converter")}</h2><p class="muted">${T("Saldo disponível", "Available balance")} <b id="fx-balance">${fmtMoney(balance, state.from)}</b></p></div>
+        <div class="invest-amount"><div class="field"><label for="fx-debit">${T("Você envia", "You send")}</label>
+          <input id="fx-debit" type="text" inputmode="decimal" autocomplete="off" ${lock ? "readonly" : ""} value="${esc(sideValue("debit", q))}"></div>
+          <div class="field"><label for="fx-from">${T("Moeda de envio", "Sending currency")}</label>
+          <select id="fx-from" ${lock ? "disabled" : ""}>${options(state.from)}</select></div></div>
+        <button class="btn outline invest-swap" aria-label="${T("Inverter as moedas", "Swap currencies")}" data-action="fx-swap" ${lock ? "disabled" : ""}>⇅ <span>${T("Inverter", "Swap")}</span></button>
+        <div class="invest-amount"><div class="field"><label for="fx-credit">${T("Você recebe", "You receive")}</label>
+          <input id="fx-credit" type="text" inputmode="decimal" autocomplete="off" aria-describedby="fx-preview" ${lock ? "readonly" : ""} value="${esc(sideValue("credit", q))}"></div>
+          <div class="field"><label for="fx-to">${T("Moeda de destino", "Receiving currency")}</label>
+          <select id="fx-to" ${lock ? "disabled" : ""}>${options(state.to)}</select></div></div>
+        <p id="fx-preview" class="invest-preview" role="status">${preview(q)}</p>
+        ${hideAmounts ? `<p class="muted">${T("Mostre os valores no cabeçalho para revisar a conversão.", "Show amounts in the header to review the exchange.")}</p>` : ""}
+        ${lock ? `<div class="invest-review">
+          <h3>${T("Revise sua conversão", "Review your exchange")}</h3>
+          <p>${T("A conversão simulada liquida na hora. A cotação fica reservada por", "The demo exchange settles immediately. Your rate is reserved for")} <b id="fx-countdown">${secondsRemaining()} s</b>.</p>
+          <div class="button-row"><button class="btn outline" data-action="fx-unlock">${T("Voltar", "Back")}</button>
+          <button class="btn" data-action="fx-confirm" ${hideAmounts ? "disabled" : ""}>${T("Converter", "Exchange")} ${fmtMoney(q.debit, q.from)}</button></div>
+          </div>` : `<div class="button-row"><button id="fx-lock" class="btn" data-action="fx-lock" ${q && !hideAmounts ? "" : "disabled"}>${T("Travar cotação por 30 s", "Lock rate for 30 seconds")}</button>
+          <button class="btn outline" data-action="fx-schedule-toggle" aria-expanded="${state.scheduleOpen}" ${hideAmounts ? "disabled" : ""}>${T("Definir cotação-alvo", "Set a target rate")}</button></div>`}
+        ${state.scheduleOpen && !lock && !hideAmounts ? renderSchedule() : ""}
+        ${state.error ? `<p role="alert" class="result warn">${esc(state.error)}</p>` : ""}
+        ${state.notice ? `<p role="status" class="result">${esc(state.notice)}</p>` : ""}
+        ${state.done ? `<section class="invest-review"><h3>${T("Conversão concluída", "Exchange complete")}</h3>
+          <p>${T("Debitamos", "We debited")} ${fmtMoney(state.done.debit, state.done.from)} ${T("e creditamos", "and credited")} ${fmtMoney(state.done.credit, state.done.to)}.</p>
+          <button class="btn" data-page="assets">${T("Explorar ativos", "Explore assets")} →</button></section>` : ""}
+      </section>
+      <aside class="surface invest-stack" aria-labelledby="fx-cost-title">
+        <div><h2 id="fx-cost-title">${T("Cotação e custos", "Rate and costs")}</h2>
+          <p class="muted">${T("Taxas e cotações fixas da demonstração.", "Fixed rates and fees for the demo.")}</p></div>
+        <div id="fx-costs">${costs(q)}</div>
+        <h3>${T("Mesmo envio em outras moedas", "Same amount sent to other currencies")}</h3>
+        <div id="fx-alternatives" class="invest-alternatives">${alternatives(q)}</div>
+        ${mode === "pro" ? `<p class="muted">${T("O crédito é calculado após IOF, tarifa e spread, e arredondado para baixo ao centavo.", "We calculate the credit after IOF, fees and spread, and round it down to the nearest cent.")}</p>` : ""}
+      </aside>
+    </div>`;
   }
 
-  function askReceipt(q) {
-    const lower = q.toLowerCase();
-    const s = state.sim;
-    if (!s) return T("Calcule uma simulação primeiro para eu explicar o recibo.", "Run a simulation first so I can explain the receipt.");
-    if (/iof/.test(lower)) return T(`O IOF fictício de 1% foi ${fmt(s.iofBRL)} sobre o aporte.`, `The fictional 1% IOF was ${fmt(s.iofBRL)} on the contribution.`);
-    if (/spread|câmbio|cambio|exchange|d[oó]lar|dollar/.test(lower)) return T(`A cotação de ${fmt(s.quoteBRL)} recebeu spread fictício de 2%, chegando a ${fmt(s.effectiveQuoteBRL)} por dólar.`, `The ${fmt(s.quoteBRL)} quote has a fictional 2% spread, resulting in ${fmt(s.effectiveQuoteBRL)} per dollar.`);
-    if (/taxa|fee|cost|custo/.test(lower)) return T(`Além do IOF, a tarifa fictícia da estrutura foi ${fmt(s.feeUSD, "USD")}.`, `Besides IOF, the fictional structure fee was ${fmt(s.feeUSD, "USD")}.`);
-    if (/cota|share|less|menos/.test(lower)) return T(`Depois dos custos, ${fmt(s.usdForShares, "USD")} compram ${s.shares} cotas inteiras a ${fmt(s.sharePriceUSD, "USD")}. Residual: ${fmt(s.residualUSD, "USD")}.`, `After costs, ${fmt(s.usdForShares, "USD")} buys ${s.shares} whole shares at ${fmt(s.sharePriceUSD, "USD")}. Residual: ${fmt(s.residualUSD, "USD")}.`);
-    return T("Posso explicar IOF, spread, taxa e quantidade de cotas deste recibo.", "I can explain IOF, spread, fees and share quantity in this receipt.");
+  function renderSchedule() {
+    return `<section class="invest-review" aria-labelledby="fx-target-title">
+      <h3 id="fx-target-title">${T("Conversão programada", "Scheduled exchange")}</h3>
+      <p>${T("Registre uma meta para a cotação comercial. Na demonstração, a solicitação fica pendente porque a cotação é fixa.", "Set a target for the commercial rate. In the demo the request stays pending because the rate is fixed.")}</p>
+      <div class="field"><label for="fx-target">${T("Cotação-alvo", "Target rate")} (${state.to}/${state.from})</label>
+      <input id="fx-target" type="text" inputmode="decimal" autocomplete="off" value="${esc(state.target)}"></div>
+      <button id="fx-schedule" class="btn" data-action="fx-schedule" ${quote() && asNumber(state.target) > 0 ? "" : "disabled"}>${T("Registrar conversão programada", "Record scheduled exchange")}</button>
+    </section>`;
+  }
+
+  function sideValue(side, q) {
+    if (investor.get().prefs.private) return "";
+    return side === state.side && !state.lock ? state.amount : q ? String(q[side].toFixed(2)).replace(".", T(",", ".")) : "";
+  }
+
+  function preview(q) {
+    if (!q) return "–";
+    const quoteLabel = T("Estimativa", "Estimate") + " · " + fmtMoney(q.debit, q.from) + " → " + fmtMoney(q.credit, q.to);
+    return q.target && q.credit > q.target
+      ? quoteLabel + " · " + T("O crédito arredondado supera o valor solicitado.", "Rounding makes the credit higher than the requested amount.")
+      : quoteLabel;
+  }
+
+  function refresh(side) {
+    const currentQuote = quote();
+    const other = side === "debit" ? "credit" : "debit";
+    $(`#fx-${other}`).value = sideValue(other, currentQuote);
+    $("#fx-preview").textContent = preview(currentQuote);
+    const open = [...$("#fx-costs").querySelectorAll("details")].map(el => el.open);
+    $("#fx-costs").innerHTML = costs(currentQuote);
+    $("#fx-costs").querySelectorAll("details").forEach((el, index) => { el.open = !!open[index]; });
+    $("#fx-alternatives").innerHTML = alternatives(currentQuote);
+    $("#fx-lock").disabled = !currentQuote || investor.get().prefs.private;
+    refreshSchedule();
+  }
+
+  function refreshSchedule() {
+    const button = $("#fx-schedule");
+    if (button) button.disabled = !quote() || !Number.isFinite(asNumber(state.target)) || asNumber(state.target) <= 0;
+  }
+
+  function onInput(event) {
+    const { id, value } = event.target;
+    if (id === "fx-target") { state.target = value; refreshSchedule(); return; }
+    if ((id !== "fx-debit" && id !== "fx-credit") || state.lock) return;
+    state.side = id === "fx-debit" ? "debit" : "credit";
+    state.amount = value;
+    state.error = "";
+    state.notice = "";
+    refresh(state.side);
+  }
+
+  function onChange(event) {
+    const { id, value } = event.target;
+    if ((id !== "fx-from" && id !== "fx-to") || !currencies.includes(value) || state.lock) return;
+    const side = id === "fx-from" ? "from" : "to";
+    const other = side === "from" ? "to" : "from";
+    if (state[other] === value) state[other] = state[side];
+    state[side] = value;
+    resetMessage();
+    state.target = "";
+    shell();
+  }
+
+  function secondsRemaining() { return Math.max(0, Math.ceil((state.lock.expiresAt - Date.now()) / 1000)); }
+
+  function tick() {
+    clearTimeout(timeout);
+    if (!state.lock) return;
+    const remaining = secondsRemaining();
+    if (remaining <= 0) {
+      state.lock = null;
+      state.error = T("A cotação expirou. Trave uma nova cotação para continuar.", "Your rate expired. Lock a new quote to continue.");
+      if ($("#fx-title")) shell();
+      return;
+    }
+    const countdown = $("#fx-countdown");
+    if (countdown) countdown.textContent = `${remaining} s`;
+    timeout = setTimeout(tick, 250);
+  }
+
+  function resetMessage() {
+    state.error = "";
+    state.notice = "";
+    state.done = null;
   }
 
   function onClick(el) {
     const action = el.dataset.action;
-    if (el.dataset.explain) { explain(el.dataset.explain); return; }
-    if (action === "share-receipt") {
-      const text = [T("RECIBO FICTÍCIO", "FICTIONAL RECEIPT") + " · " + state.sim.feeScheduleVersion,
-        ...receiptRows(state.sim).map(([, label, value]) => label + ": " + value)].join("\n");
-      if (!navigator.clipboard) toast(T("Cópia indisponível.", "Copy unavailable."));
-      else navigator.clipboard.writeText(text).then(() => toast(T("Recibo copiado.", "Receipt copied.")), () => toast(T("Cópia indisponível.", "Copy unavailable.")));
-      return;
-    }
-    if (action === "simulate") {
-      try {
-        state.amount = Number($("#amount").value);
-        const scenario = $("#quote").value;
-        state.sim = simulate(state.amount, scenario === "550" ? 550 : 500, scenario === "no-fee");
-        state.scenario = scenario;
-        fxGuideOpen = false;
-        shell();
-      } catch {
-        toast(T("Informe um aporte válido acima da tarifa fixa.", "Enter a valid contribution above the fixed fee."));
+    if (!action?.startsWith("fx-")) return;
+    if (investor.get().prefs.private && ["fx-lock", "fx-schedule", "fx-confirm"].includes(action)) return;
+    resetMessage();
+    switch (action) {
+      case "fx-swap": {
+        if (state.lock) return;
+        const currentQuote = quote();
+        [state.from, state.to] = [state.to, state.from];
+        state.amount = currentQuote ? String(currentQuote.credit) : state.amount;
+        state.side = "debit";
+        state.target = "";
+        break;
       }
-      return;
+      case "fx-lock": {
+        const currentQuote = quote();
+        if (!currentQuote || state.lock) return;
+        if (currentQuote.debit > (investor.get().balances[currentQuote.from] ?? 0)) {
+          state.error = T("O saldo é insuficiente. Deposite ou reduza o valor enviado.", "Your balance is too low. Add funds or send a smaller amount.");
+        } else {
+          state.lock = { quote: currentQuote, expiresAt: Date.now() + lockMs };
+          tick();
+        }
+        break;
+      }
+      case "fx-unlock":
+        state.lock = null;
+        clearTimeout(timeout);
+        break;
+      case "fx-confirm": {
+        if (!state.lock) return;
+        if (!secondsRemaining()) { tick(); return; }
+        const locked = state.lock.quote;
+        state.lock = null;
+        clearTimeout(timeout);
+        const result = investor.exchange({ ...locked, label: `${T("Conversão", "Exchange")} ${locked.from} → ${locked.to}` });
+        if (result.ok) state.done = locked;
+        else state.error = T("A conversão ficou pendente de confirmação. Confira o saldo da moeda de envio e tente novamente.", "Your exchange could not be confirmed. Check your sending currency balance and try again.");
+        break;
+      }
+      case "fx-schedule-toggle":
+        state.scheduleOpen = !state.scheduleOpen;
+        break;
+      case "fx-schedule": {
+        const currentQuote = quote();
+        const target = asNumber(state.target);
+        if (!currentQuote || !Number.isFinite(target) || target <= 0) return;
+        const { from, to, debit: amount } = currentQuote;
+        const result = investor.scheduleConversion({ from, to, amount, target });
+        if (result.ok) {
+          state.scheduleOpen = false;
+          state.notice = T("Cotação-alvo registrada. A ordem aparece como programada.", "Target rate recorded. The order appears as scheduled.");
+        } else state.error = T("Revise o valor e a cotação-alvo e tente novamente.", "Review the amount and target rate and try again.");
+        break;
+      }
+      default: return;
     }
+    shell();
+    if (action === "fx-lock" && state.lock) $(`[data-action="fx-confirm"]`)?.focus();
   }
 
-  function onSubmit(e) {
-    if (e.target.id === "receipt-chat") {
-      e.preventDefault();
-      const q = e.target.elements.question.value.trim();
-      if (!q) return;
-      const explainFx = /spread|câmbio|cambio|exchange|d[oó]lar|dollar|fx/i.test(q) && !!state.sim;
-      state.chat.push({ role: "me", text: q }, { role: "lina", text: askReceipt(q) });
-      shell();
-      if (explainFx) explain("spread");
-    }
-  }
-  function beforeRender() {
-    linaGuide?.dispose();
-    linaGuide = null;
-    if (app.page !== "simulation") fxGuideOpen = false;
-  }
-  function afterRender() {
-    if (!state.sim) return;
-    linaGuide = mountLinaGuide({
-      result: state.sim,
-      spreadBps: FEE_SCHEDULE.spreadBps,
-      lang: app.lang,
-      format: fmt,
-      active: fxGuideOpen,
-      onActiveChange: value => { fxGuideOpen = value; }
-    });
-  }
-  function contextData() {
-    const result = state.sim;
-    return result ? { amount: result.inputBRL, shares: result.shares } : {};
-  }
-
-  return { render, onClick, onSubmit, beforeRender, afterRender, contextData };
+  return { render, onInput, onChange, onClick, contextData() {
+    const current = state.lock?.quote ?? quote();
+    return current && !investor.get().prefs.private ? { from: current.from, to: current.to, amount: current.debit } : {};
+  } };
 }

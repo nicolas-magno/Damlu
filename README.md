@@ -20,13 +20,9 @@ Abra `http://127.0.0.1:4173/` para conhecer a Damlu. Em **Login**, use um e-mail
 
 O botão **Pergunte à Lina** fica no canto inferior de todas as telas e abre chat ou chamada de voz sobre a área atual. Para reconstruir o SDK da Vapi após atualizar dependências, execute `npm run build:voice`.
 
-No simulador (`#simulation`), calcule um cenário e use **Explicar câmbio**
-ao lado do câmbio efetivo, ou pergunte à Lina por que o dólar ficou mais caro.
-Ela mostra a diferença calculada entre a cotação base e a efetiva no recibo.
-O botão **Ouvir explicação** usa a síntese de voz do navegador. A cena Rive
-editável, as poses originais e o comando de exportação do `lina.riv` estão em
-[`lina-rive/README.md`](lina-rive/README.md). Sem o arquivo exportado, a
-interface usa as poses originais como alternativa.
+Em **Investir → Câmbio**, edite o valor enviado ou recebido para ver o efeito
+da cotação, do spread, do IOF e da tarifa fictícia. Confira a revisão antes de
+confirmar a conversão. O painel usa a moeda de referência selecionada na conta.
 
 O botão “Fale com a Lina” inicia a chamada diretamente pelo SDK Web da Vapi. A chamada usa a voz feminina Clara (Vapi V2), apresentação da Lina e perguntas educativas ajustadas ao perfil e ao idioma. Falas finais do usuário transcritas pela Vapi atualizam as métricas por conceito; falas da Lina não pontuam. A conversa ao vivo, a captura da transcrição e a interrupção ainda precisam ser verificadas na conta e nos dispositivos escolhidos. A avaliação automática é indicativa e pode errar. O fluxo Pix/cota usa cobrança, emissão e resgate fictícios persistidos localmente. O mercado em `#market` executa uma simulação local de transferências e ofertas; o contrato equivalente foi testado em EVM local. Veja [docs/MERCADO.md](docs/MERCADO.md). Não movimenta dinheiro nem cria cotas reais.
 
@@ -53,3 +49,12 @@ A Lina acompanha as telas em português e inglês. Clique na fala para fechá-la
 - **Pergunte à Lina** — O assistente global recebe os dados do cenário atual nas telas de cotas, simulação e mercado. O botão **Ouvir** lê a última resposta em navegadores com síntese de voz.
 
 A jornada Pix requer o servidor local (npm run serve). As operações e os valores são fictícios.
+
+## Conta global na branch feat/damlu-investor-ux
+
+- O painel reúne Portfólio, Investir, Carteira, Extrato e impostos, Planejar e proteger e Aprender. O menu da conta dá acesso a privacidade, modo Pro e laboratório de cenários.
+- No fluxo principal, o Pix credita saldo fictício em BRL. A conta demonstra conversão, compra, venda e resgate, com reflexo no portfólio, na Carteira e no extrato. O laboratório preserva o fluxo de emissão direta de cotas, cujo resgate é feito pelo recibo.
+- Depósitos e resgates de emissão direta vêm do serviço local. Preferências, rascunhos de etapas e movimentações locais de câmbio e de mercado ficam no navegador da conta ativa. Os campos livres do cadastro ficam na sessão da aba. Use dados de identificação fictícios.
+- A conversão programada registra uma cotação-alvo educacional. As referências de câmbio e as séries de preços são simuladas. Ordens locais são concluídas durante a demonstração, e os prazos exibidos na ficha descrevem o cenário.
+- A Central Fiscal exporta os dados registrados em CSV e JSON e oferece impressão em PDF. Os relatórios da demonstração não servem para declaração fiscal.
+- A Lina reúne orientação de tela e chat em um só componente. A ajuda local funciona com o painel offline em relação aos provedores de IA. Chamadas por voz dependem da configuração da Vapi.

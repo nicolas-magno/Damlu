@@ -3,6 +3,7 @@ export function createPanelMenu() {
   let collapsed = false;
   let drawerOpen = false;
   let shell;
+  let drawerTrigger;
 
   function update() {
     if (!shell) return;
@@ -22,7 +23,7 @@ export function createPanelMenu() {
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && drawerOpen) {
       closeDrawer();
-      shell.querySelector(".panel-toggle").focus();
+      (drawerTrigger?.getClientRects().length ? drawerTrigger : shell.querySelector(".panel-toggle")).focus();
     }
   });
 
@@ -37,8 +38,15 @@ export function createPanelMenu() {
     };
     shell.querySelector(".panel-shade").onclick = () => {
       closeDrawer();
-      shell.querySelector(".panel-toggle").focus();
+      (drawerTrigger?.getClientRects().length ? drawerTrigger : shell.querySelector(".panel-toggle")).focus();
     };
   }
-  return { bind };
+  function openDrawer(trigger) {
+    if (!mobile.matches || !shell) return;
+    drawerTrigger = trigger;
+    drawerOpen = true;
+    update();
+    (shell.querySelector(".nav-btn.active") ?? shell.querySelector(".nav-btn"))?.focus();
+  }
+  return { bind, openDrawer, closeDrawer };
 }

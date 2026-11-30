@@ -15,3 +15,10 @@ test('sensitive account screens omit visible text from the chat prompt', () => {
     assert.doesNotMatch(buildLinaAppPrompt('pt', page, 'ana@example.test'), /ana@example.test/);
   }
 });
+
+test('offline Lina routes a question without inventing rates or financial outcomes', async () => {
+  const {localLinaAnswer}=await import('../dist/groq-chat.js');
+  assert.match(localLinaAnswer('Onde faço um depósito?', 'home','pt'), /Investir.*Depositar/);
+  assert.match(localLinaAnswer('How do I redeem?', 'assets','en'), /Explore assets/);
+  assert.match(localLinaAnswer('Qual o valor exato do imposto em 2032?', 'home','pt'), /Dados fictícios|consultar uma pessoa|Extrato/);
+});

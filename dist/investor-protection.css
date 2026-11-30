@@ -1,0 +1,83 @@
+.protection-section {
+  margin-block: 1.125rem;
+}
+
+.protection-section > summary,
+.policy-question > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.policy-question {
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--line, #d4dce4);
+}
+
+.trade-review dl {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) 2fr;
+  gap: 0.75rem 1rem;
+  margin-block: 1rem;
+}
+
+.trade-review dt {
+  font-weight: 650;
+}
+
+.trade-review dd {
+  margin: 0;
+}
+
+[data-market-form="buy"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+[data-market-form="buy"] input {
+  inline-size: 5rem;
+}
+
+.allocation-meter meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 1rem;
+  accent-color: var(--accent, #19724c);
+}
+
+.guardian-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  list-style-position: inside;
+  padding: 0;
+}
+
+.guardian-grid li {
+  padding: 0.75rem;
+  border: 1px solid var(--line, #d4dce4);
+  border-radius: 0.6rem;
+}
+
+.guardian-grid b {
+  display: table;
+  margin-block-start: 0.5rem;
+}
+
+#token-account-evidence pre,
+#trust-preview code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 560px) {
+  .trade-review dl {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  .trade-review dd {
+    margin-block-end: 0.75rem;
+  }
+}

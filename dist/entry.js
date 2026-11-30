@@ -13,6 +13,7 @@ async function route() {
   const publicPage = page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
   if (publicPage) {
     if (panelLoaded) return location.reload();
+    root.removeAttribute("aria-busy");
     root.className = "public-site";
     root.innerHTML = publicPage.render();
     publicPage.bind(root);
@@ -22,20 +23,26 @@ async function route() {
   }
   if (panelLoaded) return;
   destination = page;
+  root.setAttribute("aria-busy", "true");
+  root.innerHTML = '<main class="entry-loading surface"><p role="status">Carregando a conta global…</p><div class="entry-skeleton" aria-hidden="true"></div></main>';
   try {
     const session = await fetch("/api/session", { cache: "no-store" });
     if (hash !== location.hash) return;
-    if (!session.ok || !(await session.json()).profile) {
+    const result = session.ok ? await session.json() : null;
+    if (!result?.profile) {
       location.replace("#login");
       return;
     }
     if (hash !== location.hash) return;
     root.className = "";
     panelLoaded = true;
-    await import("./app.js");
+    const { startInvestorApp } = await import("./app.js");
+    startInvestorApp(result.profile);
+    root.removeAttribute("aria-busy");
   } catch {
     if (hash !== location.hash) return;
     panelLoaded = false;
+    root.removeAttribute("aria-busy");
     root.innerHTML = '<main class="login-box surface"><h1>Painel indisponível</h1><p>Confira se o servidor da Damlu está em execução e recarregue a página.</p><a href="./">Voltar ao início</a></main>';
   }
 }
