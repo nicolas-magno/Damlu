@@ -1,0 +1,88 @@
+import { createHmac, randomBytes } from 'node:crypto';
+import { isIP } from 'node:net';
+
+export class SlidingWindowCounter {
+  constructor({ windowMs = 60_000, maxKeys = 5000, now = Date.now } = {}) {
+    this.windowMs = windowMs;
+    this.maxKeys = maxKeys;
+    this.now = now;
+    this.entries = new Map();
+    this.lastSweep = -Infinity;
+  }
+
+  sample(key, { limit, count = true } = {}) {
+    const now = this.now();
+    const bucket = Math.floor(now / this.windowMs);
+    const phase = now % this.windowMs;
+    if (bucket !== this.lastSweep) {
+      this.lastSweep = bucket;
+      for (const [id, entry] of this.entries) if (bucket - entry.bucket > 1) this.entries.delete(id);
+    }
+    let entry = this.entries.get(key);
+    if (!entry) {
+      if (!count) return { allowed: true, retryAfter: 0 };
+      if (this.entries.size >= this.maxKeys) return { allowed: false, retryAfter: Math.ceil(this.windowMs / 1000) };
+      entry = { bucket, current: 0, previous: 0 };
+      this.entries.set(key, entry);
+    }
+    if (entry.bucket !== bucket) {
+      entry.previous = bucket - entry.bucket === 1 ? entry.current : 0;
+      entry.current = 0;
+      entry.bucket = bucket;
+    }
+    const estimate = entry.current + entry.previous * (1 - phase / this.windowMs);
+    // A full current bucket must move into the previous bucket before it can decay.
+    const wait = entry.current >= limit
+      ? this.windowMs - phase + Math.max(0, (entry.current - limit + 1) / entry.current) * this.windowMs
+      : (estimate - limit + 1) / Math.max(1, entry.previous) * this.windowMs;
+    if (estimate >= limit) return { allowed: false, retryAfter: Math.max(1, Math.ceil(wait / 1000)) };
+    if (count) entry.current++;
+    return { allowed: true, retryAfter: 0 };
+  }
+}
+
+const identityKey = randomBytes(32);
+export const clientTag = ip => createHmac('sha256', identityKey).update(ip).digest('hex').slice(0, 16);
+
+export function clientAddress(req, trustedProxy) {
+  const address = req.socket.remoteAddress || 'unknown';
+  if (!trustedProxy || address !== trustedProxy) return address;
+  const header = req.headers['x-forwarded-for'];
+  const forwarded = typeof header === 'string' && header.split(',').at(-1)?.trim();
+  return isIP(forwarded) ? forwarded : address;
+}
+
+export function sqlSignal(raw) {
+  const capped = raw.slice(0, 2048);
+  let text;
+  try { text = decodeURIComponent(capped.replaceAll('+', ' ')); } catch { text = capped; }
+  // High-confidence signals for telemetry. Application queries must still bind parameters.
+  return /\bunion\s+(?:all\s+)?select\b|;\s*(?:drop|alter|truncate)\s+table\b/i.test(text);
+}
+
+export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => {} } = {}) {
+  const counters = new SlidingWindowCounter({ now });
+  const scans = new SlidingWindowCounter({ now });
+  function inspect(req, url) {
+    const ip = clientAddress(req, trustedProxy);
+    const tag = clientTag(ip);
+    const path = url.pathname;
+    const scope = path === '/api/health' ? 'health' : path.startsWith('/api/auth/') ? 'auth' :
+      path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
+    const signal = sqlSignal(path + url.search);
+    const scan = scans.sample(ip, { limit: 15, count: false });
+    const quota = counters.sample(ip + ':' + scope, { limit: { health: 120, auth: 10, assistant: 24, api: 90, static: 240 }[scope] });
+    if (signal || !quota.allowed || !scan.allowed && scope !== 'health') {
+      const category = signal ? 'sql_pattern' : !scan.allowed && scope !== 'health' ? 'scan' : scope === 'auth' ? 'brute_force' : 'rate_limit';
+      const retryAfter = signal ? 60 : category === 'scan' ? scan.retryAfter : quota.retryAfter;
+      emit({ event: 'http_security', category, client: tag, scope, httpStatus: 429, at: now() });
+      return { client: tag, ip, retryAfter };
+    }
+    return { client: tag, ip, scope, retryAfter: 0 };
+  }
+  function record(result, status) {
+    if (status !== 404 || result.scope === 'health') return;
+    scans.sample(result.ip, { limit: 15 });
+  }
+  return { inspect, record };
+}
