@@ -7,7 +7,14 @@ import { checkInvestorJourney } from './investor-browser.mjs';
 
 const port = Number(process.env.LANDING_TEST_PORT || 4179);
 const server = process.env.LANDING_URL ? null : spawn(process.execPath, ['server/server.mjs'], {
-  env: { ...process.env, PORT: String(port), DAMLU_DATA_FILE: resolve('/tmp', `damlu-landing-${process.pid}.json`), PIX_WEBHOOK_SECRET: 'demo-browser-test-only-local' },
+  env: {
+    ...process.env,
+    PORT: String(port),
+    DAMLU_DATA_FILE: resolve('/tmp', `damlu-landing-${process.pid}.json`),
+    PIX_WEBHOOK_SECRET: 'demo-browser-test-only-local',
+    // Multiple fresh browser contexts load all their assets from the same local IP.
+    DAMLU_API_RATE_WINDOW_MS: '1000'
+  },
   stdio: 'inherit'
 });
 const base = process.env.LANDING_URL || `http://127.0.0.1:${port}/`;
