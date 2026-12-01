@@ -992,6 +992,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
       const size = linaScreenSize;
       return (dx / (size * 0.43)) ** 2 + (dy / size) ** 2 < 1;
     },
+    exit() {
+      exiting = true;
+    },
     dispose() {
       lostContext = true;
       cancelAnimationFrame(raf);

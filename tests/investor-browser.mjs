@@ -8,6 +8,7 @@ export async function checkInvestorJourney(page, base) {
   };
 
   await visit('education');
+  await page.locator('[data-lesson="0"]').click();
   await page.locator('#lesson-answer').fill('Uma fatia. <exemplo>');
   await page.locator('[data-action="check-lesson"]').click();
   await page.locator('[data-action="to-post"]').click();
