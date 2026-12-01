@@ -43,6 +43,18 @@ export function resolveSafeAnchor(preferredSpot = 'corner') {
   return 'guide';
 }
 
+export function renderLinaHelp({ id, question, answer, href }, { T, esc, image }) {
+  return `<details id="lina-help-${esc(id)}" class="result">
+    <summary>Lina · ${esc(question)}</summary>
+    <div class="lina-panel"><img src="${esc(image("explicando"))}" alt="">
+      <div><p>${esc(answer)}</p>
+        <a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${T("Consultar fonte", "View source")} ↗</a>
+        <button class="btn outline" type="button" data-action="open-lina-voice">${T("Conversar por voz", "Talk by voice")}</button>
+      </div>
+    </div>
+  </details>`;
+}
+
 export class LinaPresenceController {
   constructor(language, updateWidget) {
     this.language = language;

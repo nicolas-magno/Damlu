@@ -334,12 +334,19 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       : animation === "speaking" ? T("Lina está falando", "Lina is speaking")
       : animation === "thinking" ? T("Lina está pensando", "Lina is thinking")
       : T("Lina está ouvindo", "Lina is listening");
+    const canMute = state.voiceStatus === "live" && typeof vapiClient?.setMuted === "function" && typeof vapiClient?.isMuted === "function";
     updateFragment(overlay, `<div class="voice-panel" data-animation="${animation}">
       <h2 id="lina-voice-title" class="sr-only">${T("Conversa com a Lina", "Talk with Lina")}</h2>
       <div class="lina-portrait" data-preserve-dom aria-hidden="true"><img src="${image("ola")}" alt=""></div>
       <span class="voice-status-badge" role="status">${label}</span>
       <p class="voice-transcript">${esc(state.voiceTranscript || T("Aguardando fala…", "Waiting for speech…"))}</p>
+      ${canMute ? `<button class="btn outline" type="button" id="mute-voice-overlay" aria-pressed="${vapiClient.isMuted()}">${T("Silenciar microfone", "Mute microphone")}</button>` : ""}
       <button class="btn outline" type="button" id="stop-voice-overlay">${T("Encerrar chamada", "End call")}</button></div>`);
+    const mute = overlay.querySelector("#mute-voice-overlay");
+    if (mute) mute.onclick = () => {
+      vapiClient.setMuted(!vapiClient.isMuted());
+      mute.setAttribute("aria-pressed", String(vapiClient.isMuted()));
+    };
     overlay.querySelector("#stop-voice-overlay").onclick = stopVapi;
     if (first) overlay.showModal();
   }

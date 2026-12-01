@@ -1,7 +1,7 @@
 import { evmAddress, verifyShares } from '../sepolia-client.js';
 import { projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification } from "../prototype.js";
 
-export function createTokenPage({ app, $, T, image, heading, esc, shell, investor, fmtMoney = value => value }) {
+export function createTokenPage({ app, $, T, image, heading, esc, shell, investor, linaHelp, fmtMoney = value => value }) {
   const state = {
     wallet: "alpha",
     tokenData: null,
@@ -19,6 +19,19 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   let lookup;
   let request = 0;
 
+  const ownership = [
+    "A titularidade registra a quem a cota pertence, a custódia indica onde ela é mantida e o lastro exige comprovação separada.",
+    "Ownership records who owns the share, custody indicates where it is held, and reserves require separate evidence."
+  ];
+
+  function eventEvidence({ source, network, balanceBefore, balanceAfter, explorerUrl }) {
+    return `<p class="source token-event-source">${T("Fonte", "Source")} · ${esc(source)} · ${T("Rede", "Network")} · ${esc(network)}</p>
+      <p>${balanceBefore == null || balanceAfter == null ? T("Saldo antes e depois indisponível.", "Before and after balances unavailable.")
+        : `${T("Saldo antes → depois", "Balance before → after")} · ${esc(balanceBefore)} → ${esc(balanceAfter)}`}</p>
+      ${explorerUrl ? `<a href="${esc(explorerUrl)}" target="_blank" rel="noopener noreferrer">${T("Ver transação no Etherscan", "View transaction on Etherscan")} ↗</a>`
+        : `<span class="tiny">${T("Sem link público para este evento.", "No public link for this event.")}</span>`}`;
+  }
+
   function renderVerifier() {
     const descriptions = {
       issue: T("Emissão", "Issuance"), transfer: T("Transferência", "Transfer"), redeem: T("Resgate", "Redemption"),
@@ -27,6 +40,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     return `<section class="surface invest-stack"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
       <ol class="button-row">${stages.map(([pt, en], index) => `<li><button class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>${index < stages.length - 1 ? ' <span aria-hidden="true">→</span>' : ""}</li>`).join("")}</ol>
       <p aria-live="polite">${T(...stages[stage].slice(2))}</p>
+      <p>${T("Fonte: contrato de cotas em Sepolia, consultado via RPC público.", "Source: the Sepolia shares contract, queried via public RPC.")} ${T(...ownership)}</p>
       <form id="token-sepolia-lookup" class="invest-stack">
         <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
           <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
@@ -38,9 +52,12 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
         <div><dt>${T("Soma dos eventos", "Event sum")}</dt><dd>${esc(lookup.data.indexedBalance)}</dd></div>
         <div><dt>${T("Reconciliação", "Reconciliation")} · ${T("bloco", "block")} ${lookup.data.block}</dt>
           <dd>${lookup.data.matches ? T("Saldos conferem", "Balances match") : T("Divergência encontrada", "Discrepancy found")}</dd></div>
-        </dl><ul class="line-list">${lookup.data.events.map(event => `<li><span>${descriptions[event.type]} · ${T("bloco", "block")} ${event.block}${event.amount !== "0" ? " · " + esc(event.amount) : ""}</span>
-        ${event.explorerUrl ? `<a href="${esc(event.explorerUrl)}" target="_blank" rel="noopener noreferrer">Etherscan ↗</a>` : ""}</li>`).join("")}</ul>
+        </dl><ul class="line-list">${lookup.data.events.map(event => `<li><div><strong>${descriptions[event.type]} · ${T("bloco", "block")} ${event.block}${event.amount !== "0" ? " · " + esc(event.amount) : ""}</strong>
+        ${eventEvidence(event)}</div></li>`).join("")}</ul>
         ${lookup.data.events.length ? "" : `<p>${T("Nenhum evento para este endereço.", "No events for this address.")}</p>`}` : ""}
+      ${linaHelp?.({ id: "token", question: T("O que minha cota comprova?", "What does my share record prove?"),
+        answer: T(...ownership), href: lookup?.data?.contract
+          ? "https://sepolia.etherscan.io/address/" + lookup.data.contract : "./fixtures/eventos-cotas-ficticios.json" }) ?? ""}
     </section>`;
   }
 
@@ -70,21 +87,28 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   function renderExamples() {
     const all = state.tokenData?.wallets || {};
     const events = all[state.wallet] || [];
-    const final = events.filter((e) => e.type !== "blocked");
+    const final = events.filter(e => e.type !== "blocked").sort((a, b) => a.date.localeCompare(b.date));
+    const snapshots = new Map();
     let projected = { balance: 0, pending: 0 };
     try {
-      projected = projectTokenEvents(final);
+      projected = projectTokenEvents(final, (id, before, after) => snapshots.set(id, { before, after }));
     } catch {
       projected = { balance: 0, pending: 0, error: true };
     }
     const timeline = describeTokenEvents(events, app.lang);
     const selected = events.find(event => event.id === state.selectedId);
+    let confirmed = 0;
     const entries = timeline.map((event, index) => {
       const verify = tokenEventNeedsVerification(event, timeline[index - 1]);
+      const snapshot = snapshots.get(event.id);
+      const balanceBefore = snapshot?.before ?? confirmed;
+      confirmed = snapshot?.after ?? confirmed;
       return `<li><small>${esc(event.date)} · ${esc(event.id)}</small>
         <button class="btn light" data-action="token-narrate" data-event="${esc(event.id)}" aria-pressed="${event.id === state.selectedId}">${esc(event.text)}</button>
         ${verify ? `<span class="pill bridge-verify">${T("⚠ Verificar", "⚠ Verify")}</span>` : ""}
-        <span class="pill ${event.final ? "" : "orange"}">${event.final ? T("Confirmado no cenário", "Confirmed in scenario") : T("Pendente", "Pending")}</span></li>`;
+        <span class="pill ${event.final ? "" : "orange"}">${event.final ? T("Confirmado no cenário", "Confirmed in scenario") : T("Pendente", "Pending")}</span>
+        ${eventEvidence({ source: T("Fixture fictícia local", "Local fictional fixture"), network: T("Simulação local", "Local simulation"),
+          balanceBefore: projected.error ? null : balanceBefore, balanceAfter: projected.error ? null : confirmed })}</li>`;
     }).join("");
     return `${heading(T("COTAS E REGISTROS", "SHARES AND RECORDS"), T("A história da sua cota.", "Your share, explained."),
       T("Veja eventos traduzidos para linguagem simples e confira quando uma informação ainda não foi confirmada.",
@@ -107,7 +131,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
         <p class="tiny">${T("O evento mostra o movimento da cota. Direitos, pagamento e lastro exigem outras fontes.", "An event shows share movement. Rights, payment and reserves require other sources.")}</p></div></div>
         <div class="result warn"><strong>${T("Origem dos registros", "Record source")}</strong>
           <p>${T("Esta linha do tempo usa eventos sintéticos locais. Em produção, os eventos viriam do contrato publicado em Sepolia.", "This timeline uses local synthetic events. In production, the events would come from the contract published on Sepolia.")}</p>
-          <a href="https://sepolia.etherscan.io/" target="_blank" rel="noopener">Sepolia Etherscan</a> · ${T("Explorador sem conexão com esta demo", "Explorer is not connected to this demo")}
+          <a href="./fixtures/eventos-cotas-ficticios.json">${T("Abrir fonte local", "Open local source")}</a>
         </div>
         <div class="button-row"><button class="btn outline" data-action="token-evidence" ${selected ? "" : "disabled"}>${T("Ver evidência técnica", "View technical evidence")}</button></div>
         <dialog class="bridge-dialog" id="token-evidence" aria-labelledby="token-evidence-title">
@@ -115,6 +139,10 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
           <pre>${selected ? esc(JSON.stringify(selected, null, 2)) : ""}</pre>
           <form method="dialog"><button class="btn outline">${T("Fechar", "Close")}</button></form>
         </dialog>
+        ${linaHelp?.({ id: "token-local", question: T("Por que o saldo não mudou?", "Why did the balance stay the same?"),
+          answer: T("A transferência bloqueada e o evento pendente mantêm o saldo confirmado. Confira o histórico da carteira fictícia.",
+            "The blocked transfer and pending event leave the confirmed balance unchanged. Check the fictional wallet history."),
+          href: "./fixtures/eventos-cotas-ficticios.json" }) ?? ""}
         <div class="callout" style="margin-top:18px">${T("Uma transferência bloqueada aparece na linha do tempo, mas não diminui o saldo. Eventos pendentes também não alteram o saldo confirmado.", "A blocked transfer appears in the timeline but does not reduce balance. Pending events do not change confirmed balance.")}</div>
       </div></div>`;
   }

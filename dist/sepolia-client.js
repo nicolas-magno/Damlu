@@ -56,15 +56,25 @@ async function contractUint(contract, selector, arg, block) {
   return BigInt(value);
 }
 
-export function reconcileShareEvents(wallet, events, chainBalance) {
+function shareLedger(wallet, events) {
   const own = wallet.toLowerCase();
   const unique = new Map(events.map(event => [event.txHash + ':' + event.logIndex, event]));
+  const ordered = [...unique.values()].sort((a, b) => a.block - b.block || a.logIndex - b.logIndex);
   let total = 0n;
-  for (const event of unique.values()) {
+  let consistent = true;
+  const entries = ordered.map(event => {
+    const balanceBefore = total.toString();
     const units = BigInt(event.amount);
     if (event.to?.toLowerCase() === own) total += units;
     if (event.from?.toLowerCase() === own) total -= units;
-  }
+    if (total < 0n) consistent = false;
+    return { ...event, balanceBefore, balanceAfter: total.toString() };
+  });
+  return { total, entries, consistent };
+}
+
+export function reconcileShareEvents(wallet, events, chainBalance) {
+  const { total } = shareLedger(wallet, events);
   return { balance: chainBalance.toString(), indexedBalance: total.toString(), matches: total === BigInt(chainBalance) };
 }
 
@@ -111,13 +121,18 @@ async function indexShares(wallet, deployment) {
     events.push(...await addressLogs(contract, wallet, first, Math.min(tip, first + chunkSize - 1)));
   }
   const balance = await contractUint(contract, 'balanceOf', wallet, block.number);
-  const reconciliation = reconcileShareEvents(wallet, events, balance);
-  if (reconciliation.matches) {
+  const { total, entries, consistent } = shareLedger(wallet, events);
+  const matches = consistent && total === balance;
+  if (matches) {
     lastIndexed.delete(key);
     lastIndexed.set(key, { tip, hash: block.hash, events });
     if (lastIndexed.size > 20) lastIndexed.delete(lastIndexed.keys().next().value);
   } else lastIndexed.delete(key);
-  return { contract, block: tip, events: [...events].sort((a, b) => b.block - a.block || b.logIndex - a.logIndex), ...reconciliation };
+  return {
+    contract, block: tip, balance: balance.toString(), indexedBalance: total.toString(), matches,
+    events: entries.map(event => ({ ...event, source: contract, network: 'Sepolia',
+      balanceBefore: matches ? event.balanceBefore : null, balanceAfter: matches ? event.balanceAfter : null }))
+  };
 }
 
 export async function verifyShares(address) {
@@ -139,31 +154,72 @@ export async function readMarketReserve(asset) {
     supply: supply.toString(), custody: custody.toString(), validUntil: Number(validUntil), block: Number(block.number) };
 }
 
-export async function sendMarketTransfer({ asset, destination, quantity }, ethereum = globalThis.ethereum) {
+function marketRejection(error, account) {
+  const data = error?.data?.originalError?.data ?? error?.data?.data ?? error?.data;
+  if (typeof data !== 'string' || !/^0x[0-9a-f]+$/i.test(data)) throw new Error('RPC');
+  const calledWallet = '0x' + data.slice(34, 74).toLowerCase();
+  const selector = data.slice(0, 10).toLowerCase();
+  const reason = {
+    '0x0ca968d8': calledWallet === account.toLowerCase() ? 'SENDER_NOT_APPROVED' : 'RECIPIENT_NOT_APPROVED',
+    '0xac0649f2': 'JURISDICTION',
+    '0x5802090c': 'LOCKUP',
+    '0xb64662a5': 'CONCENTRATION',
+    '0x336ceab7': 'BALANCE',
+    '0xb4fa3fb3': 'INVALID_TRANSFER'
+  }[selector];
+  if (!reason || reason === 'INVALID_TRANSFER') throw new Error(reason ?? 'TRANSFER_BLOCKED');
+  const details = { ok: false, reasons: [reason] };
+  if (reason === 'LOCKUP' && data.length === 138) {
+    const unlockAt = Number(BigInt('0x' + data.slice(74)));
+    details.daysRemaining = Math.max(0, Math.ceil((unlockAt - Date.now() / 1000) / 86400));
+  }
+  return details;
+}
+
+export async function connectMarketWallet(ethereum = globalThis.ethereum) {
   if (!ethereum) throw new Error('NO_WALLET');
+  const [account] = await ethereum.request({ method: 'eth_requestAccounts', params: [] });
+  if (!evmAddress.test(account)) throw new Error('NO_ACCOUNT');
+  if (BigInt(await ethereum.request({ method: 'eth_chainId' })) !== CHAIN_ID) {
+    await ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex(CHAIN_ID) }] });
+  }
+  if (BigInt(await ethereum.request({ method: 'eth_chainId' })) !== CHAIN_ID) throw new Error('WRONG_NETWORK');
+}
+
+export async function reviewMarketTransfer({ asset, destination, quantity }, ethereum = globalThis.ethereum) {
   if (!evmAddress.test(destination) || ![1, 2, 3].includes(asset) || !Number.isSafeInteger(quantity) || quantity < 1) {
     throw new Error('INVALID_TRANSFER');
   }
   const market = await publicDeployment('DamluMarket');
   if (!market || !evmAddress.test(market.address)) throw new Error('NOT_DEPLOYED');
+  if (!ethereum) throw new Error('NO_WALLET');
   const request = (method, params) => ethereum.request({ method, params });
-  const [account] = await request('eth_requestAccounts', []);
-  if (!evmAddress.test(account)) throw new Error('NO_WALLET');
-  if (BigInt(await request('eth_chainId', [])) !== CHAIN_ID) {
-    await request('wallet_switchEthereumChain', [{ chainId: hex(CHAIN_ID) }]);
-  }
+  const [account] = await request('eth_accounts', []);
+  if (!evmAddress.test(account)) throw new Error('NO_ACCOUNT');
   if (BigInt(await request('eth_chainId', [])) !== CHAIN_ID) throw new Error('WRONG_NETWORK');
   const marketId = await request('eth_call', [{ to: market.address, data: SELECTORS.marketId }, 'latest']);
   if (marketId !== TOPICS.marketId) throw new Error('NOT_DEPLOYED');
   const transaction = { from: account, to: market.address,
     data: SELECTORS.marketTransfer + word(hex(asset)) + word(destination) + word(hex(quantity)) };
   try {
-    // The same permission rules run on the contract when the signed transfer is mined.
     await request('eth_call', [transaction, 'latest']);
-  } catch {
-    throw new Error('TRANSFER_BLOCKED');
+  } catch (error) {
+    return marketRejection(error, account);
   }
-  const hash = await request('eth_sendTransaction', [transaction]);
+  const [gas, gasPrice] = await Promise.all([
+    request('eth_estimateGas', [transaction]), request('eth_gasPrice', [])
+  ]);
+  return { ok: true, transaction, estimatedFeeWei: (BigInt(gas) * BigInt(gasPrice)).toString() };
+}
+
+export async function sendMarketTransfer({ asset, destination, quantity, reviewedAccount }, ethereum = globalThis.ethereum) {
+  const review = await reviewMarketTransfer({ asset, destination, quantity }, ethereum);
+  if (!review.ok) throw Object.assign(new Error('TRANSFER_BLOCKED'), { rejection: review });
+  if (reviewedAccount && review.transaction.from.toLowerCase() !== reviewedAccount.toLowerCase()) throw new Error('ACCOUNT_CHANGED');
+  const [account] = await ethereum.request({ method: 'eth_accounts', params: [] });
+  if (account?.toLowerCase() !== review.transaction.from.toLowerCase()) throw new Error('ACCOUNT_CHANGED');
+  if (BigInt(await ethereum.request({ method: 'eth_chainId', params: [] })) !== CHAIN_ID) throw new Error('WRONG_NETWORK');
+  const hash = await ethereum.request({ method: 'eth_sendTransaction', params: [review.transaction] });
   const explorerUrl = transactionLink(hash);
   if (!explorerUrl) throw new Error('RPC');
   return { hash, explorerUrl };

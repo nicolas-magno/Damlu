@@ -1,5 +1,5 @@
 import { createPanelMenu } from "./features/panel-menu.js";
-import { installLinaPresence, installLinaPortrait } from "./lina-presence.js";
+import { installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
 import { updateFragment } from "./render-fragment.js";
 
@@ -108,7 +108,8 @@ export function startInvestorApp(profile) {
     paintFlash();
   }
 
-  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget };
+  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget,
+    linaHelp: topic => renderLinaHelp(topic, { T, esc, image }) };
   const education = createEducationPage(context);
   const statement = createStatementPage(context);
   const market = createMarketPage(context);
@@ -426,6 +427,12 @@ export function startInvestorApp(profile) {
       event.preventDefault();
       event.stopPropagation();
       search.close();
+    } else if (event.target.closest?.('details[id^="lina-help-"][open]')) {
+      const help = event.target.closest('details[id^="lina-help-"][open]');
+      event.preventDefault();
+      event.stopPropagation();
+      help.open = false;
+      help.querySelector("summary").focus();
     } else if ($("#jury-route")?.open) {
       event.preventDefault();
       event.stopPropagation();

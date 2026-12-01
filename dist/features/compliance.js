@@ -30,7 +30,7 @@ export function renderPolicyMarkdown(markdown, esc) {
   }).join("");
 }
 
-export function createCompliancePage({ app, $, T, heading, esc, shell }) {
+export function createCompliancePage({ app, $, T, heading, esc, shell, linaHelp }) {
   const state = { question: "", answer: null, query: "", selected: "", docs: POLICY_DOCUMENTS, loading: false, protocol: null, checklist: {}, kyc: null };
   let loaded = false;
 
@@ -41,9 +41,11 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
   }
 
   const formatted = result => ({
+    sources: result.sources,
     text:[...result.claims, result.abstention].filter(Boolean).join(" "),
     source:result.sources.map(citeSource).join(", "),
-    kind:result.status === "ok" ? "answer" : result.status === "injection_blocked" ? "injection_attempt" : "insufficient"
+    kind: result.status === "injection_blocked" ? "injection_attempt" : result.status === "ok" && result.sources.length && !result.abstention
+      ? "answer" : "insufficient"
   });
 
   function renderChecklist() {
@@ -53,6 +55,26 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
         ${KYC_ITEMS.map(item => `<label><input type="checkbox" name="${item.key}" ${state.checklist[item.key] ? "checked" : ""}> ${T(item.pt, item.en)}</label>`).join("")}
       </div><button class="btn outline" type="submit">${T("Comparar com a Política KYC", "Compare with KYC policy")}</button></form>
       ${state.kyc ? `<div class="result" role="status"><p>${esc(state.kyc.text)}</p><small>${esc(state.kyc.source)}</small></div>` : ""}</section>`;
+  }
+
+  function renderEvidence(answer) {
+    const sources = answer.sources ?? [];
+    const evidence = sources.map(source => {
+      const doc = state.docs.find(item => item.id === source.documentId);
+      if (!doc) return "";
+      const lines = doc.body?.split(/\r?\n/) ?? [];
+      const excerpt = lines.find(line => line.startsWith(source.item + ". "));
+      const validity = lines.find(line => line.startsWith("Vigência didática:"))?.match(/\d{4}-\d{2}-\d{2}/g);
+      const validityLabel = validity?.length === 2
+        ? validity.join(" – ")
+        : validity?.length ? T("Desde ", "Since ") + validity[0] : T("Vigência indisponível", "Validity unavailable");
+      return `<li><div><a href="./fixtures/${esc(doc.id)}.md" target="_blank" rel="noopener noreferrer">${esc(T(doc.pt, doc.en))}</a>
+        <p>${T("Versão", "Version")} ${esc(source.version)} · §${esc(source.item)} · ${esc(validityLabel)}</p>
+        ${excerpt ? `<blockquote lang="pt-BR">${renderPolicyMarkdown(excerpt, esc)}</blockquote>` : ""}</div></li>`;
+    }).filter(Boolean).join("");
+    return evidence ? `<ul class="line-list">${evidence}</ul>`
+      : answer.source ? `<small class="source">${esc(answer.source)}</small>`
+        : `<p class="tiny">${T("Sem versão ou vigência aplicável. A base fictícia não contém fonte para esta parte da consulta.", "No applicable version or validity period. The fictional library has no source for this part of the question.")}</p>`;
   }
 
   function renderEscalation(answer) {
@@ -65,6 +87,10 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
   function render() {
     const doc = state.docs.find(item => item.id === state.selected);
     const answer = state.answer;
+    const helpSource = answer?.sources?.find(source => POLICY_DOCUMENTS.some(doc => doc.id === source.documentId));
+    const help = linaHelp?.({ id: "compliance", question: T("Quando o atendimento humano entra?", "When does human review step in?"),
+      answer: T("Se a fonte não cobrir toda a pergunta, confira a parte respondida e encaminhe o restante com um protocolo.", "If the source cannot cover the whole question, review the supported part and send the rest to a human reviewer."),
+      href: helpSource ? `./fixtures/${helpSource.documentId}.md` : "./fixtures/faq-aprovado.md" }) ?? "";
     const questions = T([
       "Quando posso solicitar resgate?", "Qual é a taxa de conversão?", "Quais documentos são pedidos?", "Posso transferir a cota?", "O rendimento é garantido?"
     ], [
@@ -74,7 +100,10 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
       <div class="split"><section class="surface"><h2>${T("Dúvidas frequentes", "Frequently asked questions")}</h2>
       ${questions.map(question => { const a = answerPolicy(question, app.lang); return `<details class="policy-question"><summary>${esc(question)}</summary><p>${esc(a.text)}</p><small>${esc(a.source)}</small></details>`; }).join("")}</section>
       <section class="surface"><h2>${T("Pergunte sobre as regras", "Ask about the rules")}</h2><form class="chat-form" id="policy-chat"><input name="question" aria-label="${T("Pergunta sobre regras", "Policy question")}" placeholder="${T("Posso transferir a cota?", "Can I transfer a share?")}" value="${esc(state.question)}" required><button class="btn" type="submit">${T("Perguntar", "Ask")}</button></form>
-      ${answer ? `<div role="status" class="result ${answer.kind === "insufficient" ? "warn" : ""}"><p>${esc(answer.text)}</p>${answer.source ? `<small class="source">${esc(answer.source)}</small>` : `<span class="pill policy-no-source">${T("Sem fonte", "No source")}</span>`}${renderEscalation(answer)}</div>` : ""}</section></div>${renderChecklist()}
+      ${answer ? `<div class="result ${answer.kind === "insufficient" ? "warn" : ""}">
+        <p><strong>${T("Pergunta", "Question")}</strong> · ${esc(answer.question)}</p>
+        <p id="policy-answer" tabindex="-1" role="status">${esc(answer.text)}</p>
+        ${renderEvidence(answer)}${renderEscalation(answer)}</div>` : ""}${help}</section></div>${renderChecklist()}
       <section class="surface protection-section"><h2>${T("Documentos do cenário", "Scenario documents")}</h2><div class="field"><label for="policy-query">${T("Buscar por título ou conteúdo", "Search titles or content")}</label><input id="policy-query" type="search" value="${esc(state.query)}"></div>
       <div id="policy-results">${results()}</div>
       ${doc ? `<article class="result" lang="pt-BR" id="policy-document" tabindex="-1">${doc.body ? renderPolicyMarkdown(doc.body, esc) : `<p role="status">${state.loading ? T("Carregando documento…", "Loading document…") : T("Documento indisponível. Tente novamente.", "Document unavailable. Try again.")}</p><button class="btn outline" data-action="policy-retry">${T("Tentar novamente", "Try again")}</button>`}</article>` : ""}</section>`;
@@ -131,6 +160,8 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
     const id = ++requestId;
     const question = state.question;
     state.protocol = null;
+    state.answer = null;
+    shell();
     try {
       const result = await requestAssistant({screen:"compliance",question,locale:app.lang});
       if (requestId !== id) return;
@@ -139,7 +170,11 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
       if (requestId !== id) return;
       state.answer = answerPolicy(question, app.lang);
     }
-    shell();
+    state.answer.question = question;
+    if (app.page === "compliance") {
+      shell();
+      if (document.activeElement === document.body || document.activeElement?.form?.id === "policy-chat") $("#policy-answer")?.focus();
+    }
   }
 
   async function onEnter() {

@@ -82,7 +82,7 @@ export function renderMarket({m,notice,T,heading,fmt,esc}){
   </section>`;
 }
 
-export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book, review, offer, notice, pro = false, privacy = false }) {
+export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book, review, blocked, offer, notice, pro = false, privacy = false }) {
   const money = (value, currency) => esc(fmtMoney(value, currency));
   const quote = (order, side) => {
     const gross = order.price * order.quantity;
@@ -104,8 +104,11 @@ export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book
         <dt>${isBuy ? T("O que estou comprando?", "What am I buying?") : T("O que estou vendendo?", "What am I selling?")}</dt><dd>${units(review.quantity)} × ${esc(review.name)} · ${money(review.price, review.currency)} ${T("por cota", "per share")}</dd>
         <dt>${T("Quando liquida?", "When does it settle?")}</dt><dd>${isListing ? T("Após o aceite da proposta simulada, se houver.", "After acceptance of a simulated bid, if available.") : T("Imediatamente após confirmar, neste ambiente simulado.", "Immediately after confirmation in this simulated environment.")}</dd>
         <dt>${T("Quais são os riscos e as taxas?", "What are the risks and fees?")}</dt><dd>${T("Taxa simulada de 1%", "Simulated 1% fee")} · ${money(review.fee, review.currency)}. ${isListing ? T("O preço e a liquidez podem mudar antes do aceite.", "Prices and liquidity may change before acceptance.") : T("A negociação simulada está sujeita a saldo e disponibilidade.", "The simulated trade is subject to balance and availability.")}</dd>
+        <dt>${T("O que pode impedir a ordem?", "What can block the order?")}</dt><dd ${blocked ? 'id="market-order-block" class="warn"' : ""}>${blocked ? esc(blocked) : isBuy
+          ? T("A compra depende de saldo para o total e cotas disponíveis na oferta.", "The purchase requires enough balance for the total and available shares.")
+          : T("A venda depende de cotas livres de carência e de uma oferta disponível.", "The sale requires shares past lockup and an available offer.")}</dd>
       </dl>
-      <div class="button-row"><button class="btn" data-action="investor-market-confirm">${isListing ? T("Publicar oferta de", "List an offer for") : isBuy ? T("Comprar por", "Buy for") : T("Vender e receber", "Sell and receive")} ${quote(review, review.side)}</button>
+      <div class="button-row"><button class="btn" data-action="investor-market-confirm" ${blocked ? 'disabled aria-describedby="market-order-block"' : ""}>${isListing ? T("Publicar oferta de", "List an offer for") : isBuy ? T("Comprar por", "Buy for") : T("Vender e receber", "Sell and receive")} ${quote(review, review.side)}</button>
       <button class="btn outline" data-action="investor-market-back">${T("Voltar", "Go back")}</button></div>
     </section>` : ""}
     <div class="grid two protection-section">

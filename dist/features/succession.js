@@ -11,7 +11,7 @@ const guardianGuide = [
   "The 2-of-3 model prevents anyone from acting alone. A guardian can be replaced with the approval of the other two."
 ];
 
-export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ }) {
+export function createSuccessionPage({ app, T, heading, esc, shell, investor, $, linaHelp }) {
   const state = { families: [], id: "", loadError: false, config: { countries: {} }, configError: '' };
   const current = () => state.families.find(family => family.id === state.id);
   const note = () => T("SIMULAÇÃO FICTÍCIA", "FICTIONAL SIMULATION");
@@ -39,9 +39,51 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
   const check = family => validateSuccession({
     beneficiaries: family.beneficiarios,
     holderCountry: family.pais,
-    guardians: family.replaced ? ["g1", "g2", "g3"] : ["g1", "g2"],
+    guardians: guardianVotes(family),
     disputed: family.status === "disputed"
   });
+
+  const guardianIds = ["g1", "g2", "g3"];
+  const guardianVotes = family => guardianIds.filter(id => family.approvals?.includes(id));
+  const opinion = family => evaluateJurisdictions({
+    holderCountry: family.pais, structureCountry: family.jurisdicaoEstrutura,
+    beneficiaries: family.beneficiarios, documents: family.documents ?? []
+  }, state.config);
+
+  function progress(family) {
+    const notified = Date.parse(family.notifiedAt);
+    const remaining = Number.isFinite(notified) ? Math.max(0, 30 - Math.floor((Date.now() - notified) / 86400000)) : 30;
+    const verified = ["death", "identity", "biometric"].every(key => family.checklist?.[key]);
+    const quorum = guardianVotes(family).length >= 2;
+    const suspended = ["revoked", "disputed"].includes(family.status);
+    let condition = "";
+    let owner = T("Beneficiário", "Beneficiary");
+    if (family.status === "revoked") {
+      condition = T("O titular revogou o plano.", "The holder revoked the plan.");
+      owner = T("Titular", "Holder");
+    } else if (family.status === "disputed") {
+      condition = T("Contestação em aberto. A revisão humana precisa encerrar a contestação para prosseguir.", "A dispute is open. A human reviewer must resolve it before the case can proceed.");
+      owner = T("Revisão humana", "Human reviewer");
+    } else if (!check(family).percentagesValid) {
+      condition = T("Os percentuais precisam somar 100%.", "The allocations must total 100%.");
+      owner = T("Titular", "Holder");
+    } else if (family.step >= 1 && !verified) {
+      condition = T("Complete o checklist de habilitação.", "Complete the eligibility checklist.");
+    } else if (family.step >= 1 && !quorum) {
+      condition = T("Registre a aprovação de dois guardiões distintos.", "Record approval from two distinct guardians.");
+      owner = T("Guardiões", "Guardians");
+    } else if (family.step >= 2 && remaining > 0) {
+      condition = T(`Aguarde os ${remaining} dias restantes de contestação.`, `Wait for the remaining ${remaining} days of the dispute period.`);
+      owner = T("Equipe da estrutura", "Structure team");
+    } else if (family.step >= 2 && opinion(family).status !== "Aprovado") {
+      condition = T("Confira o parecer por jurisdição. A equipe precisa revisar as exigências antes de registrar a escolha.", "Check the jurisdiction opinion. The team must review the requirements before recording the choice.");
+      owner = T("Revisão humana", "Human reviewer");
+    } else if (family.step < 0) {
+      owner = family.status === "review"
+        ? T("Revisão humana", "Human reviewer") : T("Equipe da estrutura", "Structure team");
+    }
+    return { suspended, condition, owner, remaining, quorum };
+  }
 
   function render() {
     const title = heading(T("SUCESSÃO", "SUCCESSION"), T("Um plano que pode ser conferido.", "A plan people can verify."),
@@ -51,13 +93,13 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
       ? T("Não foi possível carregar os cenários de sucessão.", "Could not load the succession scenarios.")
       : T("Carregando famílias fictícias…", "Loading fictional families…")) + '</p>';
     const rule = check(family);
-    const jurisdiction = evaluateJurisdictions({ holderCountry: family.pais, structureCountry: family.jurisdicaoEstrutura, beneficiaries: family.beneficiarios, documents: family.documents ?? [] }, state.config);
+    const jurisdiction = opinion(family);
+    const flow = progress(family);
+    const { remaining } = flow;
     const amounts = successionAmounts(investor?.get().positions ?? []);
     const money = (value, code) => new Intl.NumberFormat(T('pt-BR','en-US'), { style: 'currency', currency: code }).format(value);
-    const elapsed = family.notifiedAt ? Math.floor((Date.now() - Date.parse(family.notifiedAt)) / 86400000) : 0;
-    const remaining = Math.max(0, 30 - elapsed);
     const checklist = family.checklist ?? {};
-    const approvals = family.approvals ?? [];
+    const approvals = guardianVotes(family);
     const total = percent(family);
     const status = {
       draft: T("Rascunho", "Draft"),
@@ -71,6 +113,8 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
       family.replaced ? T("Guardião substituto (simulado)", "Replacement guardian (simulated)") : T("Terceiro de confiança (simulado)", "Trusted third party (simulated)")
     ];
     const rules = T(family.regrasJurisdicao, family.regrasJurisdicaoEn);
+    const disabled = flow.condition ? 'disabled aria-describedby="succession-flow-condition"' : "";
+    const reviewBlocked = flow.suspended || !rule.percentagesValid || family.status === "review";
     return `${title}<div class="split"><div class="surface">
       <div class="field"><label for="succession-family">${T("Família fictícia", "Fictional family")}</label>
       <select id="succession-family">${state.families.map(item =>
@@ -79,42 +123,55 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
       <p>${T("Jurisdição da estrutura", "Structure jurisdiction")} · ${esc(family.jurisdicaoEstrutura)}</p>
       ${family.beneficiarios.map(person => `<div class="field"><label for="benef-${esc(person.id)}">${esc(person.nome)} · ${esc(person.pais)} · %
         ${person.menor ? `<span class="pill bridge-verify">${T("⚠ Menor — processo diferenciado", "⚠ Minor — separate process")}</span>` : ""}</label>
-        <input id="benef-${esc(person.id)}" data-beneficiary="${esc(person.id)}" type="number" min="0" max="100" step="1" value="${esc(person.percentual)}"><button class="btn outline" data-action="succession-remove" data-id="${esc(person.id)}">${T('Remover beneficiário','Remove beneficiary')}</button></div>`).join("")}
-      <div class="field"><label for="succession-new-name">${T('Novo beneficiário','New beneficiary')}</label><input id="succession-new-name" maxlength="80" placeholder="Nome fictício"><label for="succession-new-country">${T('País','Country')}</label><input id="succession-new-country" maxlength="2" placeholder="BR"><button class="btn outline" data-action="succession-add">${T('Adicionar','Add')}</button></div>
-      <div class="field"><label for="succession-instructions">${T('Instruções específicas do titular','Holder instructions')}</label><textarea id="succession-instructions" maxlength="1000">${esc(family.instructions ?? '')}</textarea><button class="btn outline" data-action="succession-instructions">${T('Registrar instruções','Save instructions')}</button></div>
+        <input id="benef-${esc(person.id)}" data-beneficiary="${esc(person.id)}" ${flow.suspended ? "disabled" : ""} type="number" min="0" max="100" step="1" value="${esc(person.percentual)}"><button class="btn outline" data-action="succession-remove" ${flow.suspended ? "disabled" : ""} data-id="${esc(person.id)}">${T('Remover beneficiário','Remove beneficiary')}</button></div>`).join("")}
+      <div class="field"><label for="succession-new-name">${T('Novo beneficiário','New beneficiary')}</label><input id="succession-new-name" maxlength="80" placeholder="Nome fictício"><label for="succession-new-country">${T('País','Country')}</label><input id="succession-new-country" maxlength="2" placeholder="BR"><button class="btn outline" data-action="succession-add" ${flow.suspended ? "disabled" : ""}>${T('Adicionar','Add')}</button></div>
+      <div class="field"><label for="succession-instructions">${T('Instruções específicas do titular','Holder instructions')}</label><textarea id="succession-instructions" maxlength="1000">${esc(family.instructions ?? '')}</textarea><button class="btn outline" data-action="succession-instructions" ${flow.suspended ? "disabled" : ""}>${T('Registrar instruções','Save instructions')}</button></div>
       <button class="btn outline" data-action="succession-revoke" ${family.status === 'revoked' ? 'disabled' : ''}>${T('Revogar plano','Revoke plan')}</button>
       <div id="succession-allocation" class="result allocation-meter ${rule.percentagesValid ? "" : "warn"}">${renderAllocation(total, rule.percentagesValid)}</div>
-      <div class="button-row"><button class="btn" id="succession-review" data-action="succession-review" ${rule.percentagesValid && !rule.disputed && family.status !== "review" && family.status !== 'revoked' ? "" : "disabled"}>${T("Enviar para revisão simulada", "Send to simulated review")}</button>
-      <button class="btn outline" data-action="succession-dispute">${T("Simular contestação", "Simulate dispute")}</button></div>
+      <div class="button-row"><button class="btn" id="succession-review" data-action="succession-review" ${reviewBlocked ? 'disabled aria-describedby="succession-condition"' : ""}>${T("Registrar para revisão", "Record for review")}</button>
+      <button class="btn outline" data-action="succession-dispute" ${flow.suspended ? "disabled" : ""}>${T("Simular contestação", "Simulate dispute")}</button>
+      ${rule.disputed ? `<button class="btn outline" data-action="succession-resolve">${T("Simular encerramento pela revisão humana", "Simulate resolution by human reviewer")}</button>` : ""}</div>
+      <p id="succession-condition" role="status">${esc(flow.suspended || !rule.percentagesValid ? flow.condition : family.status === "review"
+        ? T("A revisão humana recebeu o plano.", "The human reviewer received the plan.") : T("Registre para enviar o plano à revisão humana.", "Record the plan to send it for human review."))}</p>
       </div><div class="surface"><h2>${T("Estado do caso", "Case status")}</h2><span class="pill orange">${status[family.status]}</span>
+      <h3>${T("Papéis neste caso", "Roles in this case")}</h3>
+      <dl class="invest-facts">
+        <div><dt>${T("Titular", "Holder")}</dt><dd>${esc(family.titular)}</dd></div>
+        <div><dt>${T("Beneficiários", "Beneficiaries")}</dt><dd>${esc(family.beneficiarios.map(person => person.nome).join(", ") || "—")}</dd></div>
+        <div><dt>${T("Guardiões", "Guardians")}</dt><dd>${esc(names.join(", "))}</dd></div>
+        <div><dt>${T("Quórum", "Quorum")}</dt><dd>${approvals.length}/3 · ${T("2 aprovações necessárias", "2 approvals required")}</dd></div>
+        <div><dt>${T("Próximo responsável", "Next responsible party")}</dt><dd>${esc(flow.owner)}</dd></div>
+      </dl>
+      ${linaHelp?.({ id: "succession", question: T("Quem pode avançar o caso?", "Who can move the case forward?"),
+        answer: flow.condition || T(...guardianGuide), href: "./fixtures/regras-jurisdicoes.json" }) ?? ""}
       ${rule.jurisdictionConflict ? `<p>${T("Jurisdições diferentes podem exigir processos paralelos.", "Different jurisdictions may require parallel proceedings.")}</p>` : ""}
       <h3>${T("Regras ilustrativas por jurisdição", "Illustrative jurisdiction rules")}</h3>
       <p class="eyebrow">${note()}</p>
       <ul class="line-list">${Object.entries(rules).map(([country, text]) => `<li><b>${esc(country)}</b><span>${esc(text)}</span></li>`).join("")}</ul>
       <h3>${T('Parecer multi-jurisdição','Multi-jurisdiction opinion')}</h3><p><strong>${esc(jurisdiction.status)}</strong> · ${esc(jurisdiction.countries.join(', '))}</p><ul>${jurisdiction.findings.map(item => `<li>${esc(item.country)}: ${esc(item.status)} — ${esc(item.reason)}</li>`).join('')}</ul>
-      <label for="succession-document">${T('Registrar documento de cenário (PAÍS:documento)','Record scenario document (COUNTRY:document)')}</label><input id="succession-document" placeholder="BR:inventario"><button class="btn outline" data-action="succession-document-add">${T('Registrar evidência','Record evidence')}</button>
-      <label for="succession-rule-json">${T('Adicionar país por JSON','Add country by JSON')}</label><textarea id="succession-rule-json" placeholder='{"code":"AR","directReceipt":true,"documents":["inventario"],"reason":"Revisão humana."}'></textarea><button class="btn outline" data-action="succession-rule-add">${T('Adicionar regra','Add rule')}</button><p role="status">${esc(state.configError)}</p>
+      <label for="succession-document">${T('Registrar documento de cenário (PAÍS:documento)','Record scenario document (COUNTRY:document)')}</label><input id="succession-document" placeholder="BR:inventario"><button class="btn outline" data-action="succession-document-add" ${flow.suspended ? "disabled" : ""}>${T('Registrar evidência','Record evidence')}</button>
+      <label for="succession-rule-json">${T('Adicionar país por JSON','Add country by JSON')}</label><textarea id="succession-rule-json" placeholder='{"code":"AR","directReceipt":true,"documents":["inventario"],"reason":"Revisão humana."}'></textarea><button class="btn outline" data-action="succession-rule-add" ${flow.suspended ? "disabled" : ""}>${T('Adicionar regra','Add rule')}</button><p role="status">${esc(state.configError)}</p>
       <div class="callout">${T("Nenhum efeito patrimonial nesta simulação", "This simulation has no financial effect")}</div>
       </div></div>
       <section class="surface" style="margin-top:18px"><h2>${T("Beneficiário desconhecia a posição", "Beneficiary was unaware of the position")}</h2>
-      <button class="btn outline" data-action="succession-notify">${T("Simular: beneficiário não sabia do investimento", "Simulate: beneficiary was unaware of the investment")}</button>
-      ${family.step >= 0 && rule.disputed ? `<p>${T("O caso está contestado. A simulação registra apenas a preferência do beneficiário.", "The case is disputed. The simulation records the beneficiary’s preference only.")}</p>` : ""}
+      <button class="btn outline" data-action="succession-notify" ${flow.suspended ? "disabled" : ""}>${T("Simular: beneficiário não sabia do investimento", "Simulate: beneficiary was unaware of the investment")}</button>
       ${family.step >= 0 ? `<ol class="timeline">${steps.slice(0, family.step + 1).map(([pt, en]) => `<li>${T(pt, en)}</li>`).join("")}</ol>
       <p>${T('Prazo de contestação','Contest period')}: ${remaining} ${T('dias restantes de 30','days remaining of 30')}</p>
-      ${remaining > 0 ? `<button class="btn outline" data-action="succession-advance-time">${T('Simular fim dos 30 dias','Simulate end of 30 days')}</button>` : ''}
-      <fieldset><legend>${T('Checklist de habilitação','Eligibility checklist')}</legend>${[['death',T('Atestado de óbito','Death certificate')],['identity',T('Documento de identidade','Identity document')],['biometric',T('Biometria facial simulada','Simulated face biometrics')]].map(([key,label]) => `<label><input type="checkbox" data-checklist="${key}" ${checklist[key] ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
-      <p>${T('Aprovações individuais dos guardiões','Individual guardian approvals')}: ${approvals.length}/3 · ${approvals.length >= 2 ? T('quórum atingido','quorum reached') : T('quórum pendente','quorum pending')}</p><div class="button-row">${['g1','g2','g3'].map((id,i) => `<button class="btn outline" data-action="succession-approve-guardian" data-id="${id}" ${approvals.includes(id) ? 'disabled' : ''}>${T('Aprovar guardião','Approve guardian')} ${i+1}</button>`).join('')}</div>
+      ${remaining > 0 ? `<button class="btn outline" data-action="succession-advance-time" ${flow.suspended ? "disabled" : ""}>${T('Simular fim dos 30 dias','Simulate end of 30 days')}</button>` : ''}
+      <fieldset ${flow.suspended ? "disabled" : ""}><legend>${T('Checklist de habilitação','Eligibility checklist')}</legend>${[['death',T('Atestado de óbito','Death certificate')],['identity',T('Documento de identidade','Identity document')],['biometric',T('Biometria facial simulada','Simulated face biometrics')]].map(([key,label]) => `<label><input type="checkbox" data-checklist="${key}" ${checklist[key] ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>
+      <p>${T('Aprovações individuais dos guardiões','Individual guardian approvals')}: ${approvals.length}/3 · ${flow.quorum ? T('quórum atingido','quorum reached') : T('quórum pendente','quorum pending')}</p><div class="button-row">${guardianIds.map((id,i) => `<button class="btn outline" data-action="succession-approve-guardian" data-id="${id}" ${flow.suspended || approvals.includes(id) ? 'disabled' : ''}>${T('Aprovar como','Approve as')} ${names[i]}</button>`).join('')}</div>
       <p class="eyebrow">${note()}</p>
-      <div class="button-row">${family.step < steps.length - 1 ? `<button class="btn" data-action="succession-next" ${family.step === 1 && (!Object.values(checklist).filter(Boolean).length || !checklist.death || !checklist.identity || !checklist.biometric || approvals.length < 2) ? 'disabled' : ''}>${T("Próxima etapa", "Next step")}</button>`
-      : `<button class="btn outline" data-action="succession-port" ${remaining > 0 ? 'disabled' : ''}>${T("Portabilidade", "Portability")}</button><button class="btn outline" data-action="succession-redeem" ${remaining > 0 ? 'disabled' : ''}>${T("Resgate (com penalidade)", "Redemption (with penalty)")}</button>`}</div>` : ""}
+      ${flow.condition ? `<p id="succession-flow-condition" role="status">${esc(flow.condition)}</p>` : ""}
+      <div class="button-row">${family.step < steps.length - 1 ? `<button class="btn" data-action="succession-next" ${disabled}>${T("Próxima etapa", "Next step")}</button>`
+      : `<button class="btn outline" data-action="succession-port" ${disabled}>${T("Portabilidade", "Portability")}</button><button class="btn outline" data-action="succession-redeem" ${disabled}>${T("Resgate (com penalidade)", "Redemption (with penalty)")}</button>`}</div>` : ""}
       <div class="result"><strong>${T('Comparação financeira da posição atual','Current holding financial comparison')}</strong><p>${amounts.shares} ${T('cotas','shares')} · ${money(amounts.usd,'USD')} · ${money(amounts.brl,'BRL')}</p><p>${T('Portabilidade: penalidade 0%','Portability: 0% penalty')} · ${money(amounts.usd,'USD')} / ${money(amounts.brl,'BRL')}</p><p>${T('Resgate: penalidade 2%','Redemption: 2% penalty')} = −${money(amounts.penaltyUSD,'USD')} / −${money(amounts.penaltyBRL,'BRL')}; ${T('líquido','net')} ${money(amounts.redemptionUSD,'USD')} / ${money(amounts.redemptionBRL,'BRL')}</p><p>1 USD = 5 BRL (${T('taxa fictícia','fictional rate')})</p><a href="#market" data-page="market">${T('Encaminhar ao mercado secundário','Go to secondary market')}</a></div>
       ${family.decision ? `<div class="result" role="status"><strong>${T(...family.decision)}</strong><p>${T("Nenhum efeito patrimonial nesta simulação", "This simulation has no financial effect")}</p><p>${T("A escolha fica registrada como preferência do beneficiário.", "The choice is recorded as the beneficiary’s preference.")}</p></div>` : ""}</section>
       <section class="surface" style="margin-top:18px"><h2>${T("Guardiões", "Guardians")}</h2>
       <p><strong>${T("2 de 3 aprovações necessárias", "2 of 3 approvals required")}</strong></p>
-      <ol class="guardian-grid">${names.map((name, i) => `<li><span>${name}</span><b class="pill ${i < 2 || family.replaced ? "" : "orange"}">${i < 2 || family.replaced ? T("Ativo", "Active") : T("Pendente", "Pending")}</b></li>`).join("")}</ol>
+      <ol class="guardian-grid">${names.map((name, i) => `<li><span>${name}</span><b class="pill ${approvals.includes(guardianIds[i]) ? "" : "orange"}">${approvals.includes(guardianIds[i]) ? T("Aprovou", "Approved") : T("Aprovação pendente", "Approval pending")}</b></li>`).join("")}</ol>
       <p>${T(...guardianGuide)}</p>
       <button class="btn outline" data-action="succession-guardians">${T("Explicar o modelo 2 de 3", "Explain the 2-of-3 model")}</button>
-      <button class="btn outline" data-action="succession-replace" ${family.replaced ? "disabled" : ""}>${T("Simular substituição com aprovação dos dois guardiões ativos", "Simulate replacement with both active guardians' approval")}</button></section>
+      <button class="btn outline" data-action="succession-replace" ${family.replaced || flow.suspended ? "disabled" : ""}>${T("Simular substituição com aprovação dos dois guardiões ativos", "Simulate replacement with both active guardians' approval")}</button></section>
       <section class="surface" style="margin-top:18px"><h2>${T("Histórico de alterações", "Change history")}</h2>
       ${family.history.length ? `<ol class="timeline">${family.history.map(event =>
         `<li><time datetime="${esc(event.time)}">${new Date(event.time).toLocaleString(T("pt-BR", "en-US"))}</time><b>${esc(T(event.pt, event.en))}</b> · ${esc(event.actor ?? 'Titular')} · ${esc(event.rule ?? 'Plano fictício')}</li>`).join("")}</ol>`
@@ -134,6 +191,9 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
   function onClick(el) {
     const family = current();
     if (!family) return;
+    const flow = progress(family);
+    const action = el.dataset.action;
+    if (flow.suspended && !["succession-resolve", "succession-guardians", "succession-revoke"].includes(action)) return;
     family.guide = "";
     switch (el.dataset.action) {
       case 'succession-add': {
@@ -188,11 +248,17 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
         family.notifiedAt = new Date(Date.now() - 30 * 86400000).toISOString();
         record(family, 'Prazo de 30 dias encerrado na simulação.', 'The 30-day period ended in the simulation.', 'Sistema', 'Prazo de contestação'); break;
       case "succession-review":
-        if (!check(family).percentagesValid || ['disputed','revoked'].includes(family.status)) return;
+        if (family.status === "review" || !check(family).percentagesValid || ['disputed','revoked'].includes(family.status)) return;
         family.status = "review";
         record(family, "Plano enviado para revisão fictícia.", "Plan sent for fictional review.");
         break;
+      case "succession-resolve":
+        if (family.status !== "disputed") return;
+        family.status = "review";
+        record(family, "Contestação encerrada em revisão simulada.", "Dispute resolved in simulated review.", "Revisão humana", "Contestação");
+        break;
       case "succession-dispute":
+        family.decision = null;
         family.status = "disputed";
         record(family, "Contestação simulada. Execução suspensa.", "Simulated dispute. Execution paused.");
         break;
@@ -206,14 +272,13 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
         record(family, 'Óbito notificado; habilitação iniciada.', 'Death notified; eligibility started.', 'Sistema', 'Prazo de 30 dias');
         break;
       case "succession-next":
-        if (family.step < 0 || family.step >= steps.length - 1) return;
-        if (family.step === 1 && (!(family.checklist?.death && family.checklist?.identity && family.checklist?.biometric) || (family.approvals?.length ?? 0) < 2)) return;
+        if (flow.condition || family.step < 0 || family.step >= steps.length - 1) return;
         family.step++;
         family.guide = "flow";
         break;
       case "succession-port":
       case "succession-redeem":
-        if (family.step !== steps.length - 1 || family.status === 'revoked' || family.status === 'disputed' || !family.notifiedAt || Date.now() - Date.parse(family.notifiedAt) < 30 * 86400000 || evaluateJurisdictions({ holderCountry: family.pais, structureCountry: family.jurisdicaoEstrutura, beneficiaries: family.beneficiarios }, state.config).status === 'Negado') return;
+        if (flow.condition || family.step !== steps.length - 1) return;
         family.decision = el.dataset.action === "succession-port"
           ? ["Portabilidade escolhida", "Portability selected"]
           : ["Resgate escolhido com penalidade fictícia de 2%", "Redemption selected with a fictional 2% penalty"];
@@ -260,14 +325,14 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $ 
       return;
     }
     const family = current();
-    if (target.dataset.checklist && family && family.status !== 'revoked') {
+    if (target.dataset.checklist && family && !progress(family).suspended) {
       family.checklist ??= {};
       family.checklist[target.dataset.checklist] = target.checked;
       record(family, `Checklist ${target.dataset.checklist}: ${target.checked ? 'confirmado' : 'removido'}.`, `Checklist ${target.dataset.checklist}: ${target.checked ? 'confirmed' : 'removed'}.`, 'Herdeiro', 'Habilitação');
       persist(); shell(); return;
     }
     const person = family?.beneficiarios.find(item => item.id === target.dataset.beneficiary);
-    if (!person || family.status === 'revoked') return;
+    if (!person || progress(family).suspended) return;
     const old = person.percentual;
     const value = Number.isFinite(target.valueAsNumber) ? target.valueAsNumber : null;
     if (old === value) return;

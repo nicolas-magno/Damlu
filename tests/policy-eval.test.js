@@ -76,3 +76,20 @@ test('metadados auditáveis e triagem excluem texto e agrupam somente a janela r
   assert.equal(alert.limits,3);
   assert.match(alert.message,/abstenções.*instruções.*429/);
 });
+
+test('a consulta composta mantém a fonte do trecho respondido e encaminha a dúvida restante', () => {
+  const result = localComplianceTurn({
+    question: 'Quando posso solicitar resgate? Quanto vou pagar de imposto de renda?', locale: 'pt'
+  });
+  assert.equal(result.status, 'insufficient_evidence');
+  assert.match(result.claims[0], /30 dias/);
+  assert.deepEqual(result.sources, [{ documentId: 'regulamento-v2', version: '2.0', item: '7.2' }]);
+  assert.match(result.abstention, /imposto de renda/);
+});
+
+test('a consulta local com data explícita não atribui a regra atual ao histórico', () => {
+  const result = answerPolicy('Qual era a carência em 2026-02-01?', 'pt');
+  assert.equal(result.kind, 'insufficient');
+  assert.equal(result.source, null);
+  assert.match(result.text, /vigência solicitada/);
+});
