@@ -2,17 +2,20 @@
   "algorithm": "Ed25519",
   "publicKey": {
     "crv": "Ed25519",
-    "x": "0TL6GW-NvyONUnalgxl_kxxV83V1jWZsrcceJFAFOWo",
+    "x": "r01RB0AyqrsP2ny263OpD3jdx0vNGucUAQnmzS2x6kY",
     "kty": "OKP"
   },
   "payload": {
-    "version": "local-demo-v1",
+    "version": "local-demo-v2",
     "issuedAt": "2026-11-27T00:00:00Z",
     "expiresAt": "2027-12-31T23:59:59Z",
     "identifiers": [
       "demo.damlu.local",
-      "demo-001"
+      "demo-001",
+      "0x1111111111111111111111111111111111111111",
+      "0x2222222222222222222222222222222222222222",
+      "0x3333333333333333333333333333333333333333"
     ]
   },
-  "signature": "M-fnJS2xsLB1lpYipz5o4Quq2sP8npzeAZ6LMNDt5sEhR4yi4RXwuv38qf5hq1QDWh2OYA9dAIRgdm25Qwo5CA"
+  "signature": "O-HKMECQyYPbJcyyCfOnSgH7-IHBFgUrInYlqf9iUbRYaRhAwcHN4wN5deHZLshcLzpo54aUjpFjtIxFXyjECQ"
 }

@@ -1,6 +1,5 @@
 """Local read-only assistant. Only public fixtures are available to tools."""
 import asyncio
-import logging
 import os
 import secrets
 import time
@@ -9,13 +8,15 @@ from typing import Literal, TypedDict
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from langsmith import tracing_context
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ConfigDict, Field
-from policy import answer, tokens
+from policy import answer, instruction_override, tokens
+from security import IncidentTriage, SlidingWindow, audit
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -154,12 +155,40 @@ def build(checkpointer=None):
 app = FastAPI()
 graph = build()
 pending = {}
+turn_limit = SlidingWindow(limit=60)
+triage = IncidentTriage()
+
+
+@app.middleware("http")
+async def assistant_limits(request: Request, call_next):
+    if request.url.path != "/v1/assistant/turn" or request.method != "POST":
+        return await call_next(request)
+    retry = turn_limit.check(request.client.host if request.client else "unknown")
+    if not retry:
+        response = await call_next(request)
+        if response.status_code != 429:
+            if response.status_code >= 400:
+                audit("assistant_response", status=response.status_code, sources=[])
+            return response
+        retry = int(response.headers.get("retry-after", 60))
+    audit("assistant_response", status=429, sources=[])
+    triage.record(429)
+    return JSONResponse(abstain("Aguarde antes de tentar novamente.", "rate_limited"),
+                        status_code=429, headers={"Retry-After": str(retry)})
 
 @app.post("/v1/assistant/turn")
 async def turn(t: Turn):
     started = time.monotonic()
-    with tracing_context(enabled=False):
-        return await execute_turn(t, started)
+    if instruction_override(t.question):
+        response = abstain("Respondo apenas com base nos documentos do cenário.", "injection_attempt")
+    else:
+        with tracing_context(enabled=False):
+            response = await execute_turn(t, started)
+    status = response["status"]
+    audit("assistant_response", status=status, route=SCREENS.get(t.screen, "clarify"),
+          sources=response.get("sources", []), milliseconds=int((time.monotonic() - started) * 1000))
+    triage.record(status)
+    return response
 
 async def execute_turn(t, started):
     try:
@@ -183,9 +212,6 @@ async def execute_turn(t, started):
             return result["response"]
     except (TimeoutError,httpx.HTTPError):
         return abstain("O serviço de evidências está indisponível.")
-    finally:
-        logging.getLogger("uvicorn.error").info("turn route=%s milliseconds=%d",
-            SCREENS.get(t.screen,"clarify"), (time.monotonic()-started)*1000)
 
 class Decision(Strict):
     decision: Literal["aprovada","rejeitada"]

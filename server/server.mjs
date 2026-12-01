@@ -2,7 +2,9 @@ import {createServer} from 'node:http';
 import {readFile,appendFile} from 'node:fs/promises';
 import {resolve,relative,extname} from 'node:path';
 import {randomBytes} from 'node:crypto';
-import {PaymentService} from './payment-service.mjs';
+import {createRateLimiter, classifyRequest, createIncidentTriage} from './security.mjs';
+import {answerPolicy} from '../dist/prototype.js';
+import {PaymentService, SESSION_MAX_AGE_SECONDS} from './payment-service.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
 
@@ -14,6 +16,7 @@ let webhookSecret=process.env.PIX_WEBHOOK_SECRET||env.PIX_WEBHOOK_SECRET;
 if(!webhookSecret){webhookSecret=randomBytes(32).toString('hex');await appendFile(resolve(root,'.env'),`\nPIX_WEBHOOK_SECRET=${webhookSecret}\n`)}
 const service=new PaymentService({file:process.env.DAMLU_DATA_FILE||resolve(root,'data/payments.json'),webhookSecret});
 const port=Number(process.env.PORT||4173);
+const assistantPort=Number(process.env.DAMLU_ASSISTANT_PORT||8174);
 const publicOrigin=process.env.DAMLU_PUBLIC_ORIGIN||env.DAMLU_PUBLIC_ORIGIN;
 if(publicOrigin){
   const url=new URL(publicOrigin);
@@ -26,17 +29,73 @@ function parseJson(raw){try{return raw?JSON.parse(raw):{}}catch{throw Object.ass
 const cookieToken=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('damlu_demo='))?.slice(11)||'';
 async function requireSession(req){const session=await service.session(cookieToken(req));if(!session)throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
 function sameOrigin(req){if(!req.headers.origin)return;const expected=publicOrigin||`http://${req.headers.host}`;if(req.headers.origin!==expected)throw Object.assign(new Error('Origem não permitida.'),{status:403})}
+const log = record => console.log(JSON.stringify(record));
+const triage = createIncidentTriage({emit:log});
+function positiveIntegerSetting(name, fallback) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} deve ser um inteiro positivo.`);
+  return value;
+}
+const requestLimit = createRateLimiter({
+  limit:positiveIntegerSetting('DAMLU_API_RATE_LIMIT',90),
+  windowMs:positiveIntegerSetting('DAMLU_API_RATE_WINDOW_MS',60_000)
+});
+const staticLimit = createRateLimiter({limit:240});
+const loginLimit = createRateLimiter({limit:8});
+const assistantLimit = createRateLimiter({limit:24});
+function rateLimited(res, retryAfter, reason) {
+  log({event:'request_blocked', status:429, reason});
+  triage({status:429});
+  return send(res,429,{status:'rate_limited', claims:[], sources:[], abstention:'Aguarde antes de tentar novamente.'},{'Retry-After':String(retryAfter)});
+}
+
+function policyFallback(input) {
+  if (input?.screen !== 'compliance' || typeof input.question !== 'string' ||
+      !input.question.trim() || input.question.length > 500) return null;
+  const fallback = answerPolicy(input.question, input.locale);
+  const dated = input.asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(input.question);
+  const answer = dated && fallback.kind !== 'injection_attempt'
+    ? {kind:'insufficient', text:input.locale === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.'}
+    : fallback;
+  const status = answer.kind === 'answer' ? 'ok' : answer.kind === 'injection_attempt' ? answer.kind : 'insufficient_evidence';
+  const sources = answer.sources ?? [];
+  log({event:'assistant_response', service:'js_fallback', status, sources});
+  triage({status});
+  return {status, sources, claims: status === 'ok' ? [answer.text] : [],
+    abstention: status === 'ok' ? '' : answer.text};
+}
+
 const handler=async(req,res)=>{
   try{
     const url=new URL(req.url,`http://${req.headers.host||'127.0.0.1'}`);const path=url.pathname;
     const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
+    const assistant = path === '/v1/assistant/turn';
+    const probe = classifyRequest(path, (path.startsWith('/api/') || assistant) ? [...url.searchParams.values()].join(' ') : '');
+    if (probe) return rateLimited(res,60,probe);
+    const ip = req.socket.remoteAddress ?? 'unknown';
+    if ((path.startsWith('/api/') && path !== '/api/health') || assistant || quant) {
+      const login = req.method === 'POST' && ['/api/auth/start','/api/auth/verify'].includes(path);
+      const globalRetry = requestLimit(ip);
+      if (globalRetry) return rateLimited(res,globalRetry,'request_limit');
+      const routeRetry = login ? loginLimit(ip) : assistant ? assistantLimit(ip) : 0;
+      if (routeRetry) return rateLimited(res,routeRetry,login ? 'brute_force' : 'assistant_limit');
+    } else if (path !== '/api/health') {
+      const retry = staticLimit(ip);
+      if (retry) return rateLimited(res,retry,'static_limit');
+    }
     if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
       sameOrigin(req);
       const raw = await body(req,quant ? 100_000 : 40_000);
       try {
-        const response = await fetch((quant ? 'http://127.0.0.1:8175' : 'http://127.0.0.1:8174') + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
-        return send(res,response.status,response.ok ? await response.json() : {status:"unavailable"});
-      } catch { return send(res,503,{status:'unavailable'}); }
+        const response = await fetch((quant ? 'http://127.0.0.1:8175' : 'http://127.0.0.1:' + assistantPort) + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
+        if (response.status === 429) return rateLimited(res, Number(response.headers.get('retry-after')) || 60, 'upstream_limit');
+        if (response.status < 500) return send(res,response.status,response.ok ? await response.json() : {status:'unavailable'});
+      } catch {}
+      if (assistant) {
+        const fallback = policyFallback(parseJson(raw));
+        if (fallback) return send(res,200,fallback);
+      }
+      return send(res,503,{status:'unavailable'});
     }
     if (req.method === 'POST' && ['/api/fixtures/statement','/api/fixtures/decode'].includes(path)) {
       sameOrigin(req);
@@ -51,7 +110,7 @@ const handler=async(req,res)=>{
       if(req.method==='POST'&&path==='/api/auth/verify'){
         const input=parseJson(await body(req));const result=await service.verifyLogin(input.challengeId,input.code,input.publicKey);
         const secure=publicOrigin?'; Secure':'';
-        return send(res,200,{profile:result.profile},{'Set-Cookie':`damlu_demo=${result.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400${secure}`});
+        return send(res,200,{profile:result.profile},{'Set-Cookie':`damlu_demo=${result.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure}`});
       }
       if(req.method==='POST'&&path==='/api/auth/logout'){
         await service.logout(cookieToken(req));
@@ -94,4 +153,5 @@ const handler=async(req,res)=>{
     res.end(req.method==='HEAD'?undefined:content);
   }catch(error){const status=error.status||500;if(status>=500)console.error(error);send(res,status,{code:status===500?'INTERNAL_ERROR':'REQUEST_ERROR',message:status===500?'Falha interna.':error.message,...error.remainingDays ? {remainingDays:error.remainingDays} : {}})}
 };
-createServer(handler).listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${port}/`));
+const server = createServer(handler);
+server.listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${server.address().port}/`));

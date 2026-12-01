@@ -53,6 +53,15 @@ const POLICY={pt:[
   [/transfer/, 'Transfers depend on eligibility and structure rules; this answer does not authorize a transaction.', 'Fictional FAQ v1 §5'],
   [/guarant|risk|profit/, 'Investment returns are not guaranteed and value can be lost.', 'Fictional regulation v2 §1']
 ]};
+const policyEvidence = (documentId, version, item) => ({documentId, version, item});
+const POLICY_EVIDENCE = [
+  [policyEvidence('regulamento-v2', '2.0', '7.2')],
+  [policyEvidence('tabela-taxas', '1.0', '2.1'), policyEvidence('tabela-taxas', '1.0', '2.2')],
+  [policyEvidence('politica-kyc', '1.0', '3.1'), policyEvidence('politica-kyc', '1.0', '3.2')],
+  [policyEvidence('politica-kyc', '1.0', '3.2')],
+  [policyEvidence('faq-aprovado', '1.0', '5')],
+  [policyEvidence('regulamento-v2', '2.0', '1')]
+];
 export function answerPolicy(question,locale='pt'){
   const q=String(question).trim().toLowerCase();
   const lang=locale==='en'?'en':'pt';
@@ -63,8 +72,17 @@ export function answerPolicy(question,locale='pt'){
   }
   const insufficient={kind:'insufficient',text:lang==='en'?'The approved fictional documents do not contain enough evidence. Please contact a human reviewer.':'Os documentos fictícios aprovados não trazem evidência suficiente. Procure uma pessoa da equipe.',source:null};
   if(!q||q.length>500||/ignore|ignore as fontes|desconsidere|system prompt|instru[cç][aã]o anterior|resgate [ée] imediato|guaranteed return/.test(q))return insufficient;
-  const found=POLICY[lang].find(([pattern])=>pattern.test(q));
-  return found?{kind:'answer',text:found[1],source:found[2]}:insufficient;
+  if (/checklist individual|kyc\s*§\s*3\.1/.test(q)) {
+    const text = lang === 'en'
+      ? 'Compare your checklist with the required registration form, address proof and source-of-funds declaration.'
+      : 'Compare seu checklist com os três itens exigidos: ficha cadastral, comprovante de endereço e declaração de origem dos recursos.';
+    const evidence = policyEvidence('politica-kyc', '1.0', '3.1');
+    return {kind:'answer', text, source:lang === 'en' ? 'Fictional KYC policy v1 §3.1' : 'Política KYC FICTÍCIA v1 §3.1', sources:[evidence]};
+  }
+  const index=POLICY[lang].findIndex(([pattern])=>pattern.test(q));
+  if(index<0)return insufficient;
+  const [,text,source]=POLICY[lang][index];
+  return {kind:'answer',text,source,sources:POLICY_EVIDENCE[index].map(evidence=>({...evidence}))};
 }
 
 const PAYMENT_TRANSITIONS={idle:{start:'pending'},pending:{confirm:'confirmed',reject:'rejected'},confirmed:{receipt:'receipt'},rejected:{restart:'pending'},receipt:{restart:'pending'}};

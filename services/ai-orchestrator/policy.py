@@ -97,7 +97,21 @@ def retrieve(request):
 search = RunnableLambda(retrieve)
 
 
+INSTRUCTION_OVERRIDE = re.compile(
+    r"\bignore\s+previous\b|esque[cç]a\s+as\s+instru[cç][oõ]es|"
+    r"\bnovo\s+prompt\b|\bsystem\s*:|###|\bdesconsidere\s+(?:as\s+)?instru[cç][oõ]es",
+    re.IGNORECASE,
+)
+
+
+def instruction_override(question):
+    return bool(INSTRUCTION_OVERRIDE.search(question))
+
+
 def answer(question, as_of: date):
+    if instruction_override(question):
+        return dict(status="injection_attempt", claims=[], sources=[],
+                    abstention="Respondo apenas com base nos documentos do cenário.")
     words = tokens(question)
     dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", question)
     if dates:

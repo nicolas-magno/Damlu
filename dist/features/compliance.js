@@ -30,8 +30,15 @@ export function renderPolicyMarkdown(markdown, esc) {
 }
 
 export function createCompliancePage({ app, $, T, heading, esc, shell }) {
-  const state = { question: "", answer: null, query: "", selected: "", docs: POLICY_DOCUMENTS, loading: false };
+  const state = { question: "", answer: null, query: "", selected: "", docs: POLICY_DOCUMENTS, loading: false, protocol: null };
   let loaded = false;
+
+  function escalation() {
+    if (!state.answer || state.answer.kind === "answer" || state.answer.kind === "rate_limited") return "";
+    return state.protocol
+      ? `<p id="policy-protocol" role="status" tabindex="-1">${T("Protocolo simulado de revisão humana", "Simulated human review case")} <strong>${esc(state.protocol)}</strong></p>`
+      : `<button type="button" class="btn outline" data-action="policy-escalate">${T("Encaminhar para revisão humana", "Request human review")}</button>`;
+  }
 
   function results() {
     const matches = findPolicyDocuments(state.docs, state.query, app.lang);
@@ -51,7 +58,7 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
       <div class="split"><section class="surface"><h2>${T("Dúvidas frequentes", "Frequently asked questions")}</h2>
       ${questions.map(question => { const a = answerPolicy(question, app.lang); return `<details class="policy-question"><summary>${esc(question)}</summary><p>${esc(a.text)}</p><small>${esc(a.source)}</small></details>`; }).join("")}</section>
       <section class="surface"><h2>${T("Pergunte sobre as regras", "Ask about the rules")}</h2><form class="chat-form" id="policy-chat"><input name="question" aria-label="${T("Pergunta sobre regras", "Policy question")}" placeholder="${T("Posso transferir a cota?", "Can I transfer a share?")}" value="${esc(state.question)}" required><button class="btn" type="submit">${T("Perguntar", "Ask")}</button></form>
-      ${answer ? `<div role="status" class="result ${answer.kind === "insufficient" ? "warn" : ""}"><p>${esc(answer.text)}</p>${answer.source ? `<small class="source">${esc(answer.source)}</small>` : `<span class="pill policy-no-source">${T("Sem fonte", "No source")}</span>`}</div>` : ""}</section></div>
+      ${answer ? `<div role="status" class="result ${answer.kind === "insufficient" ? "warn" : ""}"><p>${esc(answer.text)}</p>${answer.source ? `<small class="source">${esc(answer.source)}</small>` : `<span class="pill policy-no-source">${T("Sem fonte", "No source")}</span>`}${escalation()}</div>` : ""}</section></div>
       <section class="surface protection-section"><h2>${T("Documentos do cenário", "Scenario documents")}</h2><div class="field"><label for="policy-query">${T("Buscar por título ou conteúdo", "Search titles or content")}</label><input id="policy-query" type="search" value="${esc(state.query)}"></div>
       <div id="policy-results">${results()}</div>
       ${doc ? `<article class="result" lang="pt-BR" id="policy-document" tabindex="-1">${doc.body ? renderPolicyMarkdown(doc.body, esc) : `<p role="status">${state.loading ? T("Carregando documento…", "Loading document…") : T("Documento indisponível. Tente novamente.", "Document unavailable. Try again.")}</p><button class="btn outline" data-action="policy-retry">${T("Tentar novamente", "Try again")}</button>`}</article>` : ""}</section>`;
@@ -73,6 +80,12 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
   }
 
   function onClick(el) {
+    if (el.dataset.action === "policy-escalate" && state.answer && ["insufficient", "injection_attempt"].includes(state.answer.kind)) {
+      state.protocol ??= "SIM-" + crypto.randomUUID().toUpperCase();
+      shell();
+      $("#policy-protocol")?.focus();
+      return;
+    }
     if (el.dataset.action === "policy-retry") { loaded = false; onEnter(); return; }
     if (el.dataset.action !== "policy-open" || !openDocument(el.dataset.doc)) return;
     shell();
@@ -84,13 +97,16 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
     if (event.target.id !== "policy-chat") return;
     event.preventDefault();
     state.question = event.target.elements.question.value.trim();
+    state.protocol = null;
+    state.answer = null;
+    shell();
     const id = ++requestId;
     const question = state.question;
     try {
       const result = await requestAssistant({screen:"compliance",question,locale:app.lang});
       if (requestId !== id) return;
       state.answer = {text:[...result.claims,result.abstention].filter(Boolean).join(" "),
-        source:result.sources.map(citeSource).join(", "), kind:result.status === "ok" ? "answer" : "insufficient"};
+        source:result.sources.map(citeSource).join(", "), kind:result.status === "ok" ? "answer" : result.status === "rate_limited" ? "rate_limited" : "insufficient"};
     } catch {
       if (requestId !== id) return;
       state.answer = answerPolicy(question, app.lang);
