@@ -7,10 +7,10 @@ import {webcrypto} from 'node:crypto';
 import {PaymentService} from '../server/payment-service.mjs';
 import {pixIssuancePayload} from "../dist/pix-journey.js";
 
-async function setup(t){
+async function setup(t, overrides = {}){
   const dir=await mkdtemp(join(tmpdir(),'damlu-payment-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   let time=Date.parse('2026-11-27T12:00:00Z');
-  const options={file:join(dir,'db.json'),webhookSecret:'test-secret-at-least-24-characters',clock:()=>time};
+  const options={file:join(dir,'db.json'),webhookSecret:'test-secret-at-least-24-characters',clock:()=>time,...overrides};
   const service=new PaymentService(options);
   const keys=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
   const publicKey=await webcrypto.subtle.exportKey('jwk',keys.publicKey);
@@ -151,4 +151,45 @@ test('logout invalidates the session and account switching isolates wallet order
   assert.equal((await service.listOrders(await service.session(own.token)))[0].id,order.id);
   await service.logout(own.token);
   assert.equal(await service.session(own.token),null);
+});
+
+test('Sepolia settlement never credits as local after a restart or a changed contract', async t => {
+  const txHash = "0x" + "1".repeat(64);
+  const contractAddress = "0x" + "2".repeat(40);
+  const walletAddress = "0x" + "3".repeat(40);
+  let calls = 0;
+  let redeemCalls = 0;
+  let network = true;
+  const settlement = async () => network ? { contractAddress, async settle(op) {
+    if (!op.redeem && ++calls === 1 || op.redeem && ++redeemCalls === 1) throw new Error('waiting for inclusion');
+    return { network: 'SEPOLIA', txHash, transactionId: txHash, walletAddress, confirmations: 2,
+      explorerUrl: 'https://sepolia.etherscan.io/tx/' + txHash, confirmedAt: '2026-11-27T12:00:10Z' };
+  }} : null;
+  const { service, session, order, options, keys, advance } = await setup(t, { settlement });
+  const first = await service.demoEvent(session, order.id, 'confirmed');
+  assert.equal(first.status, 'REQUIRES_REVIEW');
+  assert.equal(first.receipt, null);
+  network = false;
+  const restarted = new PaymentService(options);
+  assert.equal((await restarted.reconcile(session, order.id)).receipt, null);
+  const changed = new PaymentService({ ...options, settlement: async () => ({ contractAddress: walletAddress }) });
+  assert.equal((await changed.reconcile(session, order.id)).receipt, null);
+  network = true;
+  const final = await restarted.reconcile(session, order.id);
+  assert.equal(final.receipt.explorerUrl, 'https://sepolia.etherscan.io/tx/' + txHash);
+  assert.equal(final.receipt.walletAddress, walletAddress);
+
+  const intent = await restarted.prepareRedemption(session, order.id, 20);
+  const sign = async item => Buffer.from(await webcrypto.subtle.sign({ name:'ECDSA', hash:'SHA-256' },
+    keys.privateKey, Buffer.from(item.payload))).toString('base64url');
+  const signature = await sign(intent);
+  await assert.rejects(restarted.confirmRedemption(session, intent.id, signature), { status: 502 });
+  assert.equal((await restarted.listRedemptions(session))[0].status, 'REDEMPTION_PENDING');
+  const competing = await restarted.prepareRedemption(session, order.id, order.shares);
+  await assert.rejects(restarted.confirmRedemption(session, competing.id, await sign(competing)), { status: 422 });
+  advance(6 * 60_000);
+  const redemption = await restarted.confirmRedemption(session, intent.id, signature);
+  assert.equal(redemption.network, 'SEPOLIA');
+  assert.equal((await restarted.confirmRedemption(session, intent.id, signature)).transactionId, txHash);
+  assert.equal(redeemCalls, 2);
 });

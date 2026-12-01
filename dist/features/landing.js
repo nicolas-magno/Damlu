@@ -22,7 +22,7 @@ const chapterRail = [
   ['final', '05', 'Convite']
 ];
 
-export function createLandingPage() {
+export function createLandingPage(openSimulation) {
   function render() {
     return `<div class="cinematic-landing" id="top">
       <div class="cinematic-stage" role="img" aria-label="Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas">
@@ -39,7 +39,6 @@ export function createLandingPage() {
         <a class="cinematic-brand" href="./" aria-label="Damlu, início"><img src="./favicon.svg" alt="">damlu<span>.</span></a>
         <button class="cinematic-menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="cinematic-links"><span class="menu-icon" aria-hidden="true"><span></span></span></button>
         <nav id="cinematic-links" aria-label="Navegação principal">${scrollLink('historia', 'Experiência')}${scrollLink('transparencia', 'Transparência')}${scrollLink('lina', 'Lina')}</nav>
-        <button type="button" class="cinematic-effects" aria-pressed="false">Efeitos 3D</button>
         <a class="cinematic-account" href="#login">Acessar conta <span aria-hidden="true">↗</span></a>
       </header>
 
@@ -72,7 +71,7 @@ export function createLandingPage() {
           </div>
           <div class="chapter-bottom">
             <p>Reais, dólares e euros no mesmo percurso. As conexões no globo ilustram possibilidades didáticas, não transações ou cotações reais.</p>
-            <a class="chapter-text-link" href="#simulation">Entenda o câmbio <span aria-hidden="true">↗</span></a>
+            <a class="chapter-text-link" href="#login" data-simulation-login>Entenda o câmbio <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
@@ -92,7 +91,7 @@ export function createLandingPage() {
           </div>
           <div class="chapter-bottom">
             <p>Antes de confirmar, veja cotação, IOF, spread, tarifas e valor final reproduzível no recibo da simulação.</p>
-            <a class="chapter-text-link" href="#simulation">Abrir simulador <span aria-hidden="true">↗</span></a>
+            <a class="chapter-text-link" href="#login" data-simulation-login>Abrir simulador <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
@@ -134,7 +133,6 @@ export function createLandingPage() {
     const menu = page.querySelector('.cinematic-menu');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const stage = page.querySelector('.cinematic-stage');
-    const toggle = page.querySelector('.cinematic-effects');
     const pointButtons = [...page.querySelectorAll('[data-point]')];
     const pointStatus = page.querySelector('.globe-connections [role="status"]');
     const hoverCard = page.querySelector('.globe-hover-card');
@@ -143,14 +141,11 @@ export function createLandingPage() {
     const hoverDesc = page.querySelector('.globe-hover-desc');
     const stepCards = [...page.querySelectorAll('[data-cost-step]')];
 
-    let effectsWanted = sessionStorage.getItem('damlu-effects') !== 'off';
-    const effectsOn = () => effectsWanted && !reduced.matches;
     let pointIndex = -1;
     let scene = null;
     let disposed = false;
     let scrollFrame = 0;
     let routeTimer = 0;
-    let generation = 0;
 
     function choosePoint(index) {
       if (index < 0 || index >= connections.length || pointIndex === index) return;
@@ -220,7 +215,7 @@ export function createLandingPage() {
           heading.tabIndex = -1;
           heading.focus({ preventScroll: true });
         }
-        target?.scrollIntoView({ behavior: effectsOn() ? 'smooth' : 'instant' });
+        target?.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth' });
       })
     );
 
@@ -228,16 +223,15 @@ export function createLandingPage() {
       link.addEventListener('click', event => {
         event.preventDefault();
         const target = link.getAttribute('href');
-        if (!effectsOn()) {
-          location.hash = target;
+        const navigate = () => link.hasAttribute('data-simulation-login') ? openSimulation() : (location.hash = target);
+        if (reduced.matches || !scene) {
+          navigate();
           return;
         }
         page.classList.add('is-exiting');
         scene?.exit();
         clearTimeout(routeTimer);
-        routeTimer = setTimeout(() => {
-          location.hash = target;
-        }, 260);
+        routeTimer = setTimeout(navigate, 260);
       })
     );
 
@@ -275,22 +269,10 @@ export function createLandingPage() {
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
 
-    async function updateEffects() {
-      const request = ++generation;
-      const enabled = effectsOn();
-      toggle.disabled = reduced.matches;
-      toggle.setAttribute('aria-pressed', String(enabled));
-      page.dataset.effects = enabled ? 'on' : 'off';
-      if (!enabled) {
-        if (hoverCard) hoverCard.hidden = true;
-        scene?.dispose();
-        scene = null;
-        return;
-      }
-      if (scene) return;
+    async function startScene() {
       try {
         const { mountLandingScene } = await import('../landing-scene.js');
-        if (disposed || generation !== request) return;
+        if (disposed) return;
         stage.classList.remove('scene-unavailable');
         scene = mountLandingScene(page.querySelector('.cinematic-canvas'), {
           onPoint: choosePoint,
@@ -300,19 +282,12 @@ export function createLandingPage() {
         scene?.setProgress(getProgress());
         scene?.setPoint(pointIndex);
       } catch {
-        stage.classList.add('scene-unavailable');
+        if (!disposed) stage.classList.add('scene-unavailable');
       }
     }
 
-    toggle.addEventListener('click', () => {
-      effectsWanted = !effectsWanted;
-      sessionStorage.setItem('damlu-effects', effectsWanted ? 'on' : 'off');
-      updateEffects();
-    });
-
-    reduced.addEventListener('change', updateEffects);
     update();
-    updateEffects();
+    startScene();
 
     return () => {
       disposed = true;
@@ -320,7 +295,6 @@ export function createLandingPage() {
       clearTimeout(routeTimer);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
-      reduced.removeEventListener('change', updateEffects);
       page.removeEventListener('keydown', onKey);
       scene?.dispose();
     };

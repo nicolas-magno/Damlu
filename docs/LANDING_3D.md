@@ -70,10 +70,10 @@ No painel (`dist/app.js`, `dist/lina-presence.js`, `dist/features/education.js`,
 
 ## 4. Desempenho, Acessibilidade e Validação
 
-- **Acessibilidade**: Respeita `prefers-reduced-motion: reduce`, oferece botão `Efeitos 3D` na landing e controles `Pausar animação` / `Ocultar Lina` no painel, mantém títulos, etapas e conexões do globo 100% operáveis por teclado e leitores de tela, e nunca inicia microfone ou síntese de voz sem clique explícito.
+- **Acessibilidade**: Usa navegação imediata com `prefers-reduced-motion: reduce`, mantém a cena 3D ativa quando há WebGL e oferece controles `Pausar animação` / `Ocultar Lina` no painel, mantém títulos, etapas e conexões do globo 100% operáveis por teclado e leitores de tela, e nunca inicia microfone ou síntese de voz sem clique explícito.
 - **Limites gráficos**: Framebuffer da landing limitado a `1,65 MP`, DPR do retrato limitado a `1,5`, suspensão imediata em abas ocultas (`visibilitychange` + `IntersectionObserver`) e descarte explícito de geometrias, texturas, materiais e contexto WebGL ao desmontar ou ocultar, com fallback automático para WebP estático se WebGL falhar.
 - **Comandos de verificação**:
   - `npm test` — compila contratos e executa os 96 testes automatizados do domínio, políticas, contratos e contexto da Lina.
-  - `npm run test:landing` — valida em Chrome headless (`desktop` 1440×900, `tablet` 768×1024, `mobile` 390×844) os 5 capítulos, reversão de scroll, seleção de hubs, toggle de efeitos, tour bilíngue completo PT/EN, navegação entre telas com `<canvas>` persistente, pausa/ocultação, indisponibilidade de voz, eventos de chamada Vapi e fallbacks `reduced-motion` e sem WebGL.
+  - `npm run test:landing` — valida em Chrome headless (`desktop` 1440×900, `tablet` 768×1024, `mobile` 390×844) os 5 capítulos, reversão de scroll, seleção de hubs, gate do simulador, tour bilíngue completo PT/EN, navegação entre telas com `<canvas>` persistente, pausa/ocultação, indisponibilidade de voz, eventos de chamada Vapi e animação padrão com `reduced-motion` e fallback sem WebGL.
 
 As capturas atualizadas de validação da landing e de quatro telas do painel estão em [artifacts/lina-preview](../artifacts/lina-preview).

@@ -9,22 +9,25 @@ export function validateReserveSnapshot(input,{chainId,contractAddress,now=Math.
     if(!Number.isInteger(item.asset)||item.asset<0||item.asset>3||ids.has(item.asset)||!Number.isSafeInteger(item.custodyUnits)||item.custodyUnits<0)throw new Error('Ativo ou quantidade de custódia inválida.');
     ids.add(item.asset);
   }
-  return input.assets.sort((a,b)=>a.asset-b.asset);
+  return [...input.assets].sort((a,b)=>a.asset-b.asset);
 }
 
-export async function publishReserveSnapshot(contract,input,{chainId,contractAddress,now=Math.floor(Date.now()/1000),confirmations=2}){
+export async function publishReserveSnapshot(contract,input,{chainId,contractAddress,now=Math.floor(Date.now()/1000),confirmations=2,
+  confirm = async (item, validUntil, sourceHash) => {
+    const tx = await contract.attest(item.asset, item.custodyUnits, validUntil, sourceHash);
+    return tx.wait(confirmations);
+  }}){
   const assets=validateReserveSnapshot(input,{chainId,contractAddress,now});
   const sourceHash=id(JSON.stringify({chainId,contractAddress:getAddress(contractAddress),validUntil:input.validUntil,assets}));
   const results=[];
   for(const item of assets){
-    const supply=await contract.totalSupply(item.asset);
-    const tx=await contract.attest(item.asset,item.custodyUnits,input.validUntil,sourceHash);
-    const receipt=await tx.wait(confirmations);
+    const receipt=await confirm(item,input.validUntil,sourceHash);
     if(receipt?.status!==1)throw new Error('Atestação sem confirmação.');
-    const paused=await contract.mintPaused(item.asset);
+    const blockTag=receipt.blockNumber;
+    const [supply,paused]=await Promise.all([contract.totalSupply(item.asset,{blockTag}),contract.mintPaused(item.asset,{blockTag})]);
     const expectedPaused=BigInt(item.custodyUnits)<supply;
     if(paused!==expectedPaused)throw new Error('Divergência entre posição, emissão e estado de pausa.');
-    results.push({asset:item.asset,custodyUnits:item.custodyUnits,supply:supply.toString(),mintPaused:paused,sourceHash,txHash:tx.hash});
+    results.push({asset:item.asset,custodyUnits:item.custodyUnits,supply:supply.toString(),mintPaused:paused,sourceHash,txHash:receipt.hash});
   }
   return results;
 }

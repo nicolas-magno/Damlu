@@ -26,11 +26,43 @@ Em **Investir → Câmbio**, edite o valor enviado ou recebido para ver o efeito
 da cotação, do spread, do IOF e da tarifa fictícia. Confira a revisão antes de
 confirmar a conversão. O painel usa a moeda de referência selecionada na conta.
 
-O botão “Fale com a Lina” inicia a chamada diretamente pelo SDK Web da Vapi. A chamada usa a voz feminina Clara (Vapi V2), apresentação da Lina e perguntas educativas ajustadas ao perfil e ao idioma. Falas finais do usuário transcritas pela Vapi atualizam as métricas por conceito; falas da Lina não pontuam. A conversa ao vivo, a captura da transcrição e a interrupção ainda precisam ser verificadas na conta e nos dispositivos escolhidos. A avaliação automática é indicativa e pode errar. O fluxo Pix/cota usa cobrança, emissão e resgate fictícios persistidos localmente. O mercado em `#market` executa uma simulação local de transferências e ofertas; o contrato equivalente foi testado em EVM local. Veja [docs/MERCADO.md](docs/MERCADO.md). Não movimenta dinheiro nem cria cotas reais.
+O botão “Fale com a Lina” inicia a chamada diretamente pelo SDK Web da Vapi. A chamada usa a voz feminina Clara (Vapi V2), apresentação da Lina e perguntas educativas ajustadas ao perfil e ao idioma. Falas finais do usuário transcritas pela Vapi atualizam as métricas por conceito; falas da Lina não pontuam. A conversa ao vivo, a captura da transcrição e a interrupção ainda precisam ser verificadas na conta e nos dispositivos escolhidos. A avaliação automática é indicativa e pode errar. O Pix usa cobrança fictícia e registra emissão e resgate no cenário local ou em Sepolia quando configurado. Em `#market`, pratique transferências e ofertas com unidades fictícias e acompanhe o lastro atestado em Sepolia. Veja [docs/MERCADO.md](docs/MERCADO.md).
 
 ## Verificação
 
-`npm test` executa testes de cálculo financeiro, extratos, aprendizagem, políticas, regras, assinatura e contratos em EVM local. A matriz em [docs/COBERTURA.md](docs/COBERTURA.md) distingue o que está implementado do que exige rede de teste, serviço externo ou teste com pessoas. `npm run compile:contract` compila os contratos. Para implantar o mercado pela carteira operadora sem exportar chave privada, use `/testnet-setup.html` no navegador com MetaMask; a operação depende da assinatura do titular e ainda não foi executada. Após a implantação, `/testnet-market.html` permite aprovar carteiras e negociar moedas fictícias diretamente no contrato de Sepolia. `npm run deploy:testnet` é um script separado do contrato de cotas e exige chave local do implantador em `.env`. Documentos de origem estão em [docs/contexto](docs/contexto).
+`npm test` cobre regras, assinaturas, o fallback Node, a reconciliação de saldos e contratos em EVM local. Para testar a landing, instale o Chromium do Playwright com `npx playwright-core install chromium` ou indique o executável com `CHROME_BIN`, depois execute `npm run test:landing`. A matriz em [docs/COBERTURA.md](docs/COBERTURA.md) descreve a cobertura dos desafios.
+
+## Sepolia
+
+Preencha `TESTNET_CHAIN_ID=11155111`, `TESTNET_RPC_URL` e `TESTNET_DEPLOYER_PRIVATE_KEY` no `.env`. Use somente carteiras isoladas com ETH de teste. Se configurar `TESTNET_OPERATOR_ADDRESS`, use o endereço da chave de implantação. Guarde os arquivos de retomada em `data/.sepolia-*.json` localmente e execute um fluxo de escrita por vez.
+
+```bash
+npm run deploy:testnet
+npm run operate:testnet
+npm run operate:testnet -- publish-price 5000
+npm run attest:reserves -- data/reserves.json
+```
+
+O roteiro completo usa também `TESTNET_DEMO_BUYER_PRIVATE_KEY`. Para publicar um snapshot avulso, configure `TESTNET_ATTESTOR_PRIVATE_KEY` e informe um JSON com as quatro posições e a validade conforme [docs/MERCADO.md](docs/MERCADO.md). O manifesto público `dist/fixtures/sepolia-deployments.json` recebe endereços, blocos, hashes e links confirmados. O comando `publish-price 5000` registra R$ 50,00 fictícios por cota para o dia UTC do bloco.
+
+| Contrato ou ação | Evidência gerada pelo roteiro | Estado deste checkout |
+| --- | --- | --- |
+| `DamluShares` | Implantação, `mintOnce` e transferência de cotas | Aguardando assinatura de teste |
+| `DamluMarket` | Implantação, `attest`, P2P, `record-blocked` com status revertido, oferta, proposta, `acceptBid` e pausa automática | Aguardando assinaturas de teste |
+| `DamluShareOracle` | Implantação e publicação do valor diário em centavos de BRL | Aguardando assinatura de teste |
+
+Configure `TESTNET_PUBLIC_RPC_URL` com um endpoint **público** de Sepolia que permita CORS, blocos finalizados e consulta a logs. A tela **Verifique sua cota** compara `balanceOf` e eventos no mesmo bloco finalizado. **Prova de Lastro** consulta o contrato de mercado periodicamente. A página `/testnet-market.html` opera o contrato implantado via MetaMask. Para contratos preexistentes, informe `TESTNET_SHARES_CONTRACT` e `TESTNET_SHARES_DEPLOYMENT_BLOCK` ou `TESTNET_MARKET_CONTRACT` e regenere a configuração.
+
+Para a ponte Pix, compile e implante a versão desta branch de `DamluShares`. Configure `TESTNET_PIX_ENABLED=true`, `TESTNET_PIX_PRIVATE_KEY` com a chave do proprietário de teste e `TESTNET_PIX_WALLET_SEED` com pelo menos 32 caracteres aleatórios e persistentes. A operação aprova endereços custodiados de teste, usa `mintOnce` / `redeemOnce` e exige duas confirmações e o evento correspondente antes do recibo. O limite diário do navegador é configurável e reinicia em UTC. A passkey autoriza operações neste navegador, com assinatura P‑256 para a API. Use `http://localhost:4173` ou HTTPS com um domínio para cadastrar a passkey. Dois dos três códigos de guardião permitem redefinir a passkey no navegador onde a carteira foi criada. O patrocínio de gás é uma simulação. Documentação do protocolo e acesso à rede. [WebAuthn](https://www.w3.org/TR/webauthn-3/), [ethers](https://docs.ethers.org/v6/single-page/).
+
+## Créditos
+
+- Contribuidores do repositório identificados no histórico Git. Nicolas Magno, Ryan Augusto, Lucaords e Mantovaniii.
+- Materiais e contexto do Hacklab Glina 2026. [Documentos do projeto](docs/contexto).
+
+## Declaração de Ferramentas e Uso de IA
+
+Para esta entrega, o Codex foi usado para editar o código e a documentação, escrever testes, consultar documentação técnica e executar verificações locais. A Lina usa o assistente local determinístico e aceita um orquestrador opcional em Python. O SDK Vapi fornece o recurso opcional de voz com a voz Clara. As contribuições de IA desta entrega foram verificadas com testes automatizados. A execução em Sepolia depende das carteiras de teste da equipe. Referência. [Dossiê do Hacklab, §6.2](docs/contexto/HACKLAB_GLINA_2026_DOSSIE.md#62-uso-de-inteligência-artificial).
 
 ## O que mudou na branch feat/lina-ux-layer
 
@@ -47,7 +79,7 @@ A Lina acompanha as telas em português e inglês. Clique na fala para fechá-la
 - **Minha cota (D05)** — A Lina traduz emissão, transferência, bloqueio e resgate. A linha do tempo destaca bloqueios e intervalos superiores a 60 dias e oferece a evidência JSON de cada evento sintético.
 - **Sucessão (D06)** — As famílias Silva e Santos permitem editar percentuais, conferir regras fictícias por jurisdição, revisar mudanças da sessão e simular a decisão de um beneficiário e a substituição de um guardião no modelo 2 de 3.
 - **Pix à cota (D08)** — O cronômetro começa na geração do código de acesso e termina no recibo. A autorização exibe a quantidade e o valor fictícios antes de assinar a emissão com P-256. A Lina orienta sobre reconciliação, webhook repetido e carência de 30 dias para resgate.
-- **Mercado (D09)** — Cada tentativa comercial fica no histórico. As recusas mostram o motivo e uma ação sugerida. A referência do preço em euros mostra o exemplo fictício de 2% de spread e 5% de penalidade, quando aplicável. A liquidação continua usando o cálculo da proposta em reais.
+- **Mercado (D09)** — Cada tentativa comercial fica no histórico. As recusas mostram o motivo e uma ação sugerida. A referência do preço em euros mostra o exemplo fictício de 1% de spread e 2% de penalidade, quando aplicável. A liquidação continua usando o cálculo da proposta em reais.
 - **Pergunte à Lina** — O assistente global recebe os dados do cenário atual nas telas de cotas, simulação e mercado. O botão **Ouvir** lê a última resposta em navegadores com síntese de voz.
 
 A jornada Pix requer o servidor local (npm run serve). As operações e os valores são fictícios.
@@ -55,7 +87,7 @@ A jornada Pix requer o servidor local (npm run serve). As operações e os valor
 ## Conta global na branch feat/damlu-investor-ux
 
 - O painel reúne Portfólio, Investir, Carteira, Extrato e impostos, Planejar e proteger e Aprender. O menu da conta dá acesso a privacidade, modo Pro e laboratório de cenários.
-- No fluxo principal, o Pix credita saldo fictício em BRL. A conta demonstra conversão, compra, venda e resgate, com reflexo no portfólio, na Carteira e no extrato. O laboratório preserva o fluxo de emissão direta de cotas, cujo resgate é feito pelo recibo.
+- No fluxo principal, o Pix permite emitir cotas direto ou creditar saldo fictício em BRL. O resgate de cotas emitidas pelo Pix começa no recibo.
 - Depósitos e resgates de emissão direta vêm do serviço local. Preferências, rascunhos de etapas e movimentações locais de câmbio e de mercado ficam no navegador da conta ativa. Os campos livres do cadastro ficam na sessão da aba. Use dados de identificação fictícios.
 - A conversão programada registra uma cotação-alvo educacional. As referências de câmbio e as séries de preços são simuladas. Ordens locais são concluídas durante a demonstração, e os prazos exibidos na ficha descrevem o cenário.
 - A Central Fiscal exporta os dados registrados em CSV e JSON e oferece impressão em PDF. Os relatórios da demonstração não servem para declaração fiscal.
@@ -63,7 +95,7 @@ A jornada Pix requer o servidor local (npm run serve). As operações e os valor
 
 ## Serviços opcionais da Lina
 
-Execute `npm run serve` para servir a interface e o Core na porta 4173. O navegador envia texto somente para a mesma origem. O Core encaminha turnos a FastAPI em loopback (8174) e cálculos a Julia (8175). Mantenha os três processos em terminais separados. A instalação estática usa os recursos locais do MVP.
+Execute `npm run serve` para servir a interface e o Core na porta 4173. O navegador envia texto somente para a mesma origem. O Core encaminha turnos a FastAPI em loopback (8174) e cálculos a Julia (8175) quando disponíveis. O servidor Node responde com os modelos determinísticos e o assistente local durante a inicialização padrão ou na ausência desses serviços.
 
 ### Assistente de leitura
 

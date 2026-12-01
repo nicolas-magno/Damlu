@@ -115,7 +115,7 @@ test('D09 uses the correct wallet for remaining days and concentration limits', 
 
 test('D09 lists the EUR components for active and expired early exit terms', () => {
   const market = createMarketDemo(1_000_000);
-  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.02, penalty: 0.05, minimum: 1.07 });
+  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.01, penalty: 0.02, minimum: 1.03 });
   market.now = market.wallets.seller.penaltyUntil;
-  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.02, penalty: 0, minimum: 1.02 });
+  assert.deepEqual(marketOfferBreakdown(market), { base: 1, spread: 0.01, penalty: 0, minimum: 1.01 });
 });

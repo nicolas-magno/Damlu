@@ -2,6 +2,7 @@
   "name": "hackathon-damlu",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "prepare:config": "node scripts/build-config.mjs",
@@ -17,6 +18,7 @@
     "serve:static": "python3 -m http.server 4173 --directory dist",
     "compile:contract": "node scripts/compile-contract.mjs",
     "deploy:testnet": "npm run compile:contract && node scripts/deploy-testnet.mjs",
+    "operate:testnet": "node scripts/operate-testnet.mjs",
     "attest:reserves": "node scripts/attest-reserves.mjs"
   },
   "dependencies": {

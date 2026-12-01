@@ -1,6 +1,7 @@
 import {createHash,createHmac,randomBytes,randomUUID,randomInt,timingSafeEqual,webcrypto} from 'node:crypto';
 import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {dirname} from 'node:path';
+import {configuredSepoliaSettlement} from './sepolia-payment.mjs';
 import {simulate} from '../dist/domain.js';
 import {pixIssuancePayload, pixRedemptionDays} from '../dist/pix-journey.js';
 
@@ -27,9 +28,9 @@ export class JsonStore {
 }
 
 export class PaymentService {
-  constructor({file,webhookSecret,clock=()=>Date.now()}){
+  constructor({file,webhookSecret,clock=()=>Date.now(), settlement=configuredSepoliaSettlement}){
     if(!webhookSecret||webhookSecret.length<24)throw new Error('PIX_WEBHOOK_SECRET must have at least 24 characters');
-    this.store=new JsonStore(file);this.secret=webhookSecret;this.clock=clock;
+    this.store=new JsonStore(file);this.secret=webhookSecret;this.clock=clock;this.settlement=settlement;
   }
   async startLogin(email){
     const value=String(email||'').trim().toLowerCase();
@@ -105,8 +106,10 @@ export class PaymentService {
   async listRedemptions(session) {
     if (!session) throw httpError(401, 'Entre na demonstração.');
     const db = await this.store.read();
-    return Object.values(db.redemptions).filter(item => db.orders[item.orderId]?.walletId === session.walletId)
+    const settled = Object.values(db.redemptions).filter(item => db.orders[item.orderId]?.walletId === session.walletId)
       .sort((a,b) => a.settledAt.localeCompare(b.settledAt));
+    const pending = Object.values(db.redemptionIntents).filter(item => item.walletId === session.walletId && item.status === 'REDEMPTION_PENDING');
+    return [...settled, ...pending];
   }
   async getOrder(session,id){const db=await this.store.read();const order=db.orders[id];if(!session||!order||order.walletId!==session.walletId)throw httpError(404,'Ordem não encontrada.');return order}
   signWebhook(raw,timestamp){return createHmac('sha256',this.secret).update(`${timestamp}.`).update(raw).digest('hex')}
@@ -116,7 +119,7 @@ export class PaymentService {
     if(!/^[a-f0-9]{64}$/i.test(supplied)||!timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(supplied,'hex')))throw httpError(401,'Assinatura do webhook inválida.');
     let event;try{event=JSON.parse(raw)}catch{throw httpError(400,'JSON inválido.')} 
     if(!event||!isSafeEventId(event.eventId)||!/^DEMO-[A-F0-9]{8}$/.test(event.txid)||!['confirmed','rejected','pending'].includes(event.status)||!Number.isInteger(event.amountCents)||event.currency!=='BRL')throw httpError(422,'Evento Pix fictício inválido.');
-    return this.store.transact(db=>{
+    const recorded = await this.store.transact(async db=>{
       const order=Object.values(db.orders).find(item=>item.txid===event.txid);
       if(!order)throw httpError(404,'Cobrança não encontrada.');
       if(db.events[event.eventId])return {order,duplicate:true};
@@ -133,12 +136,35 @@ export class PaymentService {
         order.paymentId=event.eventId;
         this.transition(db,order,'PAYMENT_CONFIRMED');
       }
-      this.mint(db,order,networkAvailable);
+      if (order.kind !== 'deposit' && networkAvailable && !order.settlementNetwork) await this.selectSettlement(order);
       return {order,duplicate:false};
     });
+    if (event.status !== 'confirmed' || recorded.order.status === 'RECEIPT_READY') return recorded;
+    const order = await this.store.transact(async db => {
+      const current = db.orders[recorded.order.id];
+      await this.mint(db, current, networkAvailable);
+      return current;
+    });
+    return { order, duplicate:recorded.duplicate };
+  }
+  async selectSettlement(order) {
+    try {
+      const settlement = await this.settlement();
+      order.settlementNetwork = settlement ? 'SEPOLIA' : 'SIMULATED_LOCAL';
+      order.settlementContract = settlement?.contractAddress ?? null;
+    } catch {
+      order.settlementNetwork = 'SEPOLIA';
+    }
+  }
+  async requireSepolia(order) {
+    const settlement = await this.settlement();
+    if (!settlement || order.settlementContract && order.settlementContract !== settlement.contractAddress) {
+      throw new Error('Contrato Pix Sepolia indisponível ou alterado.');
+    }
+    return settlement;
   }
   transition(db,order,status){order.status=status;order.timeline.push({at:nowIso(),state:status});log(db,'order_state',order.id,{state:status})}
-  mint(db,order,networkAvailable=true){
+  async mint(db,order,networkAvailable=true){
     if(order.status==='RECEIPT_READY')return;
     if(!['PAYMENT_CONFIRMED','REQUIRES_REVIEW','MINT_PENDING','SUBMITTED','CONFIRMED'].includes(order.status))return;
     if(!db.chainOps[order.id]&&!networkAvailable){this.transition(db,order,'REQUIRES_REVIEW');return}
@@ -152,8 +178,17 @@ export class PaymentService {
     }
     if(order.status==='PAYMENT_CONFIRMED'||order.status==='REQUIRES_REVIEW')this.transition(db,order,'MINT_PENDING');
     if(!db.chainOps[order.id]){
-      const transactionId='SIM-'+sha(`${order.id}:${order.walletId}:${order.shares}`).slice(0,32);
-      db.chainOps[order.id]={transactionId,walletId:order.walletId,shares:order.shares,confirmedAt:new Date(this.clock()).toISOString()};
+      try {
+        const settlement = order.settlementNetwork === 'SEPOLIA' ? await this.requireSepolia(order) : null;
+        const transactionId = 'SIM-' + sha(`${order.id}:${order.walletId}:${order.shares}`).slice(0,32);
+        db.chainOps[order.id] = settlement
+          ? await settlement.settle({ walletId:order.walletId, operation:order.id, quantity:order.shares })
+          : { transactionId, walletId:order.walletId, shares:order.shares, confirmedAt:new Date(this.clock()).toISOString() };
+      } catch {
+        order.settlementNetwork ??= 'SEPOLIA';
+        this.transition(db,order,'REQUIRES_REVIEW');
+        return;
+      }
       this.transition(db,order,'SUBMITTED');
     }
     if(order.status!=='CONFIRMED')this.transition(db,order,'CONFIRMED');
@@ -162,12 +197,24 @@ export class PaymentService {
   makeReceipt(db, order, op) {
     order.transactionId = op.transactionId;
     const elapsedMilliseconds = Math.max(0, this.clock() - Date.parse(order.journeyStartedAt || order.createdAt));
-    order.receipt={id:'REC-'+order.id.slice(0,8).toUpperCase(),paymentId:order.paymentId,kind:order.kind ?? 'issuance',amountCents:order.amountCents,currency:'BRL',shares:order.shares,network:'SIMULATED_LOCAL',transactionId:op.transactionId,walletId:order.walletId,confirmedAt:op.confirmedAt,elapsedMilliseconds,elapsedSeconds:Math.round(elapsedMilliseconds / 1000)};
+    order.receipt={id:'REC-'+order.id.slice(0,8).toUpperCase(),paymentId:order.paymentId,kind:order.kind ?? 'issuance',amountCents:order.amountCents,currency:'BRL',shares:order.shares,network:op.network ?? 'SIMULATED_LOCAL',transactionId:op.transactionId,...(op.txHash ? {txHash:op.txHash,explorerUrl:op.explorerUrl,walletAddress:op.walletAddress,confirmations:op.confirmations} : {}),walletId:order.walletId,confirmedAt:op.confirmedAt,elapsedMilliseconds,elapsedSeconds:Math.round(elapsedMilliseconds / 1000)};
     this.transition(db,order,'RECEIPT_READY');
   }
   async reconcile(session,id){
     if(!session)throw httpError(401,'Entre na demonstração.');
-    return this.store.transact(db=>{const order=db.orders[id];if(!order||order.walletId!==session.walletId)throw httpError(404,'Ordem não encontrada.');this.mint(db,order,true);return order});
+    const order = await this.store.transact(async db => {
+      const order = db.orders[id];
+      if (!order || order.walletId !== session.walletId) throw httpError(404,'Ordem não encontrada.');
+      if (!order.settlementNetwork && order.kind !== 'deposit' && ['PAYMENT_CONFIRMED','REQUIRES_REVIEW','MINT_PENDING','SUBMITTED','CONFIRMED'].includes(order.status)) {
+        await this.selectSettlement(order);
+      }
+      return order;
+    });
+    return this.store.transact(async db => {
+      const current = db.orders[order.id];
+      await this.mint(db,current,true);
+      return current;
+    });
   }
   async confirmDemoPayment(session, id, scenario, consent) {
     const order = await this.getOrder(session, id);
@@ -218,15 +265,35 @@ export class PaymentService {
     const key=await webcrypto.subtle.importKey('jwk',session.publicKey,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
     const valid=await webcrypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,signature,Buffer.from(intent.payload));
     if(!valid)throw httpError(401,'Assinatura do titular inválida.');
-    return this.store.transact(current=>{
+    const prepared = await this.store.transact(current=>{
       const item=current.redemptionIntents[intentId];
       if(item.status==='SETTLED')return current.redemptions[intentId];
-      if(Date.parse(item.expiresAt)<this.clock())throw httpError(422,'Autorização vencida.');
+      if(item.status!=='REDEMPTION_PENDING' && Date.parse(item.expiresAt)<this.clock())throw httpError(422,'Autorização vencida.');
       const order=current.orders[item.orderId];
       const redeemed=Object.values(current.redemptions).filter(r=>r.orderId===item.orderId&&r.status==='SETTLED').reduce((sum,r)=>sum+r.shares,0);
-      if(item.shares>order.shares-redeemed)throw httpError(422,'Saldo de cotas insuficiente.');
-      const redemption={id:intentId,orderId:item.orderId,shares:item.shares,status:'SETTLED',network:'SIMULATED_LOCAL',transactionId:'SIM-R-'+sha(item.payload).slice(0,32),payoutStatus:'SIMULATED_AFTER_CONFIRMATION',settledAt:nowIso()};
+      const reserved = Object.values(current.redemptionIntents).filter(r => r.id !== intentId && r.orderId === item.orderId && r.status === 'REDEMPTION_PENDING').reduce((sum, r) => sum + r.shares, 0);
+      if(item.shares>order.shares-redeemed-reserved)throw httpError(422,'Saldo de cotas insuficiente.');
+      item.status = 'REDEMPTION_PENDING';
+      return item;
+    });
+    if (prepared.status === 'SETTLED') return prepared;
+    const result = await this.store.transact(async current => {
+      const item = current.redemptionIntents[intentId];
+      if (item.status === 'SETTLED') return current.redemptions[intentId];
+      const order = current.orders[item.orderId];
+      let onChain = null;
+      if (order.receipt.network === 'SEPOLIA') {
+        try {
+          const settlement = await this.requireSepolia(order);
+          onChain = await settlement.settle({ walletId:session.walletId, operation:intentId, quantity:item.shares, redeem:true });
+        } catch {
+          return { id:intentId, status:item.status };
+        }
+      }
+      const redemption={id:intentId,orderId:item.orderId,shares:item.shares,status:'SETTLED',network:'SIMULATED_LOCAL',transactionId:'SIM-R-'+sha(item.payload).slice(0,32),payoutStatus:'SIMULATED_AFTER_CONFIRMATION',settledAt:nowIso(),...onChain};
       current.redemptions[intentId]=redemption;item.status='SETTLED';log(current,'redemption_settled',intentId,{orderId:item.orderId});return redemption;
     });
+    if (result.status === 'REDEMPTION_PENDING') throw httpError(502, 'Resgate Sepolia aguarda confirmação. Repita com a mesma autorização.');
+    return result;
   }
 }

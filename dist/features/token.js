@@ -1,3 +1,4 @@
+import { evmAddress, verifyShares } from '../sepolia-client.js';
 import { projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification } from "../prototype.js";
 
 export function createTokenPage({ app, $, T, image, heading, esc, shell, investor, fmtMoney = value => value }) {
@@ -6,6 +7,65 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     tokenData: null,
     selectedId: null
   };
+
+  const stages = [
+    ["Emissão", "Issuance", "O contrato cria cotas após a confirmação da operação.", "The contract creates shares after operation confirmation."],
+    ["Custódia", "Custody", "O endereço da carteira mantém o saldo consultado na rede.", "The wallet address holds the balance shown on-chain."],
+    ["Transferência ou bloqueio", "Transfer or block", "Só carteiras aprovadas podem transferir. Uma operação rejeitada não muda o saldo.", "Only approved wallets can transfer. A rejected operation leaves the balance unchanged."],
+    ["Resgate", "Redemption", "As cotas resgatadas saem do saldo e são queimadas.", "Redeemed shares leave the balance and are burned."]
+  ];
+  let stage = 0;
+  let address = "";
+  let lookup;
+  let request = 0;
+
+  function renderVerifier() {
+    const descriptions = {
+      issue: T("Emissão", "Issuance"), transfer: T("Transferência", "Transfer"), redeem: T("Resgate", "Redemption"),
+      blocked: T("Carteira bloqueada", "Wallet blocked"), approved: T("Carteira aprovada", "Wallet approved")
+    };
+    return `<section class="surface invest-stack"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
+      <ol class="button-row">${stages.map(([pt, en], index) => `<li><button class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>${index < stages.length - 1 ? ' <span aria-hidden="true">→</span>' : ""}</li>`).join("")}</ol>
+      <p aria-live="polite">${T(...stages[stage].slice(2))}</p>
+      <form id="token-sepolia-lookup" class="invest-stack">
+        <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
+          <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
+        <button class="btn" ${lookup?.pending ? "disabled" : ""}>${T("Consultar saldo e eventos", "Look up balance and events")}</button>
+      </form>
+      <div role="status">${lookup?.message || ""}</div>
+      ${lookup?.data ? `<dl class="invest-facts">
+        <div><dt>balanceOf</dt><dd>${esc(lookup.data.balance)}</dd></div>
+        <div><dt>${T("Soma dos eventos", "Event sum")}</dt><dd>${esc(lookup.data.indexedBalance)}</dd></div>
+        <div><dt>${T("Reconciliação", "Reconciliation")} · ${T("bloco", "block")} ${lookup.data.block}</dt>
+          <dd>${lookup.data.matches ? T("Saldos conferem", "Balances match") : T("Divergência encontrada", "Discrepancy found")}</dd></div>
+        </dl><ul class="line-list">${lookup.data.events.map(event => `<li><span>${descriptions[event.type]} · ${T("bloco", "block")} ${event.block}${event.amount !== "0" ? " · " + esc(event.amount) : ""}</span>
+        ${event.explorerUrl ? `<a href="${esc(event.explorerUrl)}" target="_blank" rel="noopener noreferrer">Etherscan ↗</a>` : ""}</li>`).join("")}</ul>
+        ${lookup.data.events.length ? "" : `<p>${T("Nenhum evento para este endereço.", "No events for this address.")}</p>`}` : ""}
+    </section>`;
+  }
+
+  async function onSubmit(event) {
+    if (event.target.id !== "token-sepolia-lookup") return;
+    event.preventDefault();
+    address = event.target.elements.wallet.value.trim();
+    const current = ++request;
+    if (!evmAddress.test(address)) {
+      lookup = { message: T("Informe um endereço 0x com 40 dígitos hexadecimais.", "Enter a 0x address with 40 hexadecimal digits.") };
+      shell();
+      return;
+    }
+    lookup = { pending: true, message: T("Consultando Sepolia…", "Reading Sepolia…") };
+    shell();
+    try {
+      const data = await verifyShares(address);
+      if (current === request) lookup = { data };
+    } catch (error) {
+      if (current === request) lookup = { message: ["NOT_DEPLOYED", "NO_RPC"].includes(error.message)
+        ? T("Configure o contrato de cotas e o RPC público de Sepolia para consultar a rede.", "Configure the shares contract and public Sepolia RPC to query the network.")
+        : T("A leitura de Sepolia está indisponível. Tente novamente.", "Sepolia reads are unavailable. Try again.") };
+    }
+    if (current === request && app.page === "token") shell();
+  }
 
   function renderExamples() {
     const all = state.tokenData?.wallets || {};
@@ -78,6 +138,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     const pending = portfolio.orders.filter(order => ["issuance", "buy", "sell", "redemption", "market"].includes(order.kind) && ["pending", "processing", "review", "open"].includes(order.status));
     const lockedPositions = positions.filter(position => position.quantity > (position.availableQuantity ?? position.quantity));
     return `${heading(T("CARTEIRA", "WALLET"), T("Minhas posições e custódia", "My holdings and custody"), T("Veja as cotas confirmadas, o que aguarda liquidação e os comprovantes da conta simulada.", "Review confirmed shares, activity awaiting settlement, and receipts from your simulated account."), "bracos-cruzados")}
+      ${renderVerifier()}
       <section class="surface"><h2>${T("Posições confirmadas", "Confirmed holdings")}</h2>
       ${positions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
       <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${amount(position.quantity * position.price, position.currency)}</td></tr>`).join("")}</tbody></table></div>` :
@@ -106,6 +167,11 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   }
 
   function onClick(el) {
+    if (el.dataset.action === "token-stage") {
+      stage = Number(el.dataset.stage);
+      shell();
+      $(`[data-stage="${stage}"]`)?.focus();
+    }
     if (el.dataset.action === "token-account-receipt") {
       receiptId = el.dataset.receipt;
       shell();
@@ -148,6 +214,6 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     }).catch(() => {
     });
   }
-  return { render, renderSandbox, onClick, onChange, loadEvents, afterRender,
+  return { render, renderSandbox, onClick, onChange, onSubmit, loadEvents, afterRender,
     contextData: () => ({ events: investor ? shareMovements(investor.get()).length : state.tokenData?.wallets?.[state.wallet]?.length ?? 0 }) };
 }
