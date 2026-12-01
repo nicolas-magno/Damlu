@@ -121,7 +121,7 @@ try {
       await page.getByText(/demonstração educativa com valores/).waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Câmbio', exact: true}).click();
       await page.getByRole('link', {name: 'Abrir tela · Câmbio'}).press('Enter');
-      await page.waitForURL('**/#simulation');
+      await page.waitForURL('**/#simulation/cambio');
       await page.getByRole('button', {name: 'Fechar conversa'}).click();
       assert.equal(await page.locator('.lina-portrait canvas').getAttribute('data-qa'), 'persistent');
       await page.screenshot({path: `${out}/painel-cambio.png`});
