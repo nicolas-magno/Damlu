@@ -1,5 +1,5 @@
 import { createPanelMenu } from "./features/panel-menu.js";
-import { installLinaPresence } from "./lina-presence.js";
+import { installLinaPresence, installLinaPortrait } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
 import { updateFragment } from "./render-fragment.js";
 
@@ -86,8 +86,8 @@ export function startInvestorApp(profile) {
   const fmt = (value, currency = "BRL") => preparedPrefs.private ? "••••" : fmtRaw(value, currency);
   const nfmt = value => preparedPrefs.private ? "••••" : new Intl.NumberFormat(locale()).format(value);
 
-  function heading(kicker, title, description, pose = "explicando") {
-    return `<header class="page-header investor-page-header"><div><p class="eyebrow">${kicker}</p><h1 tabindex="-1">${title}</h1><p>${description}</p></div><img class="page-lina" src="${image(pose)}" alt=""></header>`;
+  function heading(kicker, title, description) {
+    return `<header class="page-header investor-page-header"><div><p class="eyebrow">${kicker}</p><h1 tabindex="-1">${title}</h1><p>${description}</p></div></header>`;
   }
 
   function paintFlash() {
@@ -104,7 +104,7 @@ export function startInvestorApp(profile) {
     paintFlash();
   }
 
-  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate };
+  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget };
   const education = createEducationPage(context);
   const statement = createStatementPage(context);
   const market = createMarketPage(context);
@@ -132,9 +132,13 @@ export function startInvestorApp(profile) {
   };
   const panelMenu = createPanelMenu();
 
+  let syncPortrait;
   function paintWidget() {
     const root = $("#lina-root");
-    if (root) updateFragment(root, education.renderWidget(window.__lina?.hint, getArea(state.page)?.names ? T(...getArea(state.page).names) : ""));
+    if (root) {
+      updateFragment(root, education.renderWidget(window.__lina?.hint, getArea(state.page)?.names ? T(...getArea(state.page).names) : ""));
+      syncPortrait?.();
+    }
   }
   installLinaPresence(() => state.lang, paintWidget);
 
@@ -183,6 +187,7 @@ export function startInvestorApp(profile) {
     <dialog id="investor-account" class="bridge-dialog investor-dialog" aria-labelledby="investor-account-title"></dialog>
     <dialog id="investor-notices" class="bridge-dialog investor-dialog" aria-labelledby="investor-notices-title"></dialog>
     <dialog id="investor-search" class="bridge-dialog investor-dialog" aria-labelledby="investor-search-title"></dialog>`);
+    syncPortrait = installLinaPortrait($("#lina-root"));
     panelMenu.bind($(".app-shell"));
     for (const dialog of document.querySelectorAll(".investor-dialog")) {
       dialog.addEventListener("close", () => {
@@ -310,7 +315,7 @@ export function startInvestorApp(profile) {
     if (first) { $("#app").replaceChildren(); mount(); }
     if (moved) {
       activeRoute = route;
-      window.__lina.dismiss();
+      if (!window.__lina.consumeTourStep?.()) window.__lina.dismiss();
       panelMenu.closeDrawer();
     }
     paintedLanguage = state.lang;
@@ -367,6 +372,10 @@ export function startInvestorApp(profile) {
     if (!control) return;
     if (control.dataset.page) {
       event.preventDefault();
+      if (control.classList.contains("lina-tour-link")) {
+        const areaInfo = education.getAreaGuide?.(control.dataset.page);
+        if (areaInfo) window.__lina.prepareTourStep?.(areaInfo[3], areaInfo[4]);
+      }
       navigate(control.dataset.page, control.dataset.assetSide, control.dataset.selection);
       return;
     }
@@ -384,7 +393,7 @@ export function startInvestorApp(profile) {
     else if (action === "investor-logout") logout(control);
     else if (action === "clear-flash") { flash.shift(); paintFlash(); }
     else if (action === "lina-dismiss-context") window.__lina.dismiss();
-    else if (control.closest("#lina-widget") || action === "open-lina-voice") education.onClick(control);
+    else if (control.closest("#lina-widget, #lina-dock") || action === "open-lina-voice") education.onClick(control);
     else screens[state.page].onClick?.(control);
   });
 
