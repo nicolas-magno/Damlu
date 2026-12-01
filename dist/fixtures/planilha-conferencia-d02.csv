@@ -1,0 +1,4 @@
+cenario,brl_bruto,iof_bps,iof_brl,brl_apos_iof,cotacao_brl_por_usd,spread_bps,cotacao_efetiva_brl_por_usd,usd_antes_tarifa,tarifa_usd,usd_liquidos,preco_cota_usd,cotas_inteiras,usd_aplicados,saldo_residual_usd
+A,10200,100,102,10098,5,200,5.1,1980,10,1970,10,197,1970,0
+B,10200,100,102,10098,5.5,200,5.61,1800,10,1790,10,179,1790,0
+C,10200,100,102,10098,5,200,5.1,1980,0,1980,10,198,1980,0

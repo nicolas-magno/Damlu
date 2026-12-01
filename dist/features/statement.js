@@ -7,8 +7,14 @@ const components = [
   ["fee", "Taxas", "Fees"],
   ["contribution", "Aportes", "Deposits"],
   ["withdrawal", "Retiradas", "Withdrawals"],
-  ["redemption", "Resgates para o saldo", "Redemptions into cash"]
+  ["redemption", "Resgates", "Redemptions"]
 ];
+
+const demoSources = { asset: 1, fx: 2, fee: 5, contribution: 3, redemption: 4 };
+const movementKinds = {
+  asset: ["asset-effect", "dividend"], fx: ["fx-effect"], fee: ["fee", "withholding-tax"],
+  contribution: ["deposit", "issuance"], withdrawal: ["withdrawal"], redemption: ["sell", "redeem", "redemption"]
+};
 
 const emptyRow = (period) => ({
   period, asset: 0, fx: 0, fee: 0, contribution: 0, withdrawal: 0, redemption: 0, performance: 0, entries: []
@@ -31,7 +37,7 @@ function csvValue(value) {
 
 export function createStatementPage({ app, T, fmtMoney, image, esc, shell, investor, nfmt }) {
   const demoStatements = makeStatements();
-  const ui = { tab: "performance", demo: "", period: "", question: "", asked: "", year: new Date().getFullYear() };
+  const ui = { tab: "performance", demo: "ana", period: "", source: "", question: "", asked: "", year: new Date().getFullYear() };
   const locale = () => app.lang === "en" ? "en-US" : "pt-BR";
   const month = (period) => new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" })
     .format(new Date(`${period}-01T00:00:00Z`));
@@ -40,24 +46,25 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
   const money = (value, currency, signed = false) => (signed && !investor.get().prefs.private && value > 0 ? "+" : "") + fmtMoney(value, currency);
 
   function statementData(state) {
-    const { currency, sandbox } = state.prefs;
-    if (sandbox && ui.demo) {
+    const { currency } = state.prefs;
+    if (ui.demo) {
       const fixture = demoStatements[ui.demo];
       const rows = fixture.map(row => {
         const format = (value) => convert(value / 100, "BRL", currency);
         const values = {
           asset: row.assetCents, fx: row.fxCents, fee: -row.feeCents,
-          contribution: row.contributionCents, withdrawal: -row.withdrawalCents, redemption: 0
+          contribution: row.contributionCents, withdrawal: 0, redemption: -row.withdrawalCents
         };
-        const provenance = { asset: 1, fx: 2, fee: 5, contribution: 3, withdrawal: 4 };
         return {
           period: row.period,
           opening: format(row.openingCents), closing: format(row.closingCents),
+          closingBRL: row.closingCents / 100, closingUSD: row.closingUSDCents / 100,
+          netBRL: (row.closingCents - row.openingCents - row.contributionCents + row.withdrawalCents) / 100,
           ...Object.fromEntries(Object.entries(values).map(([key, cents]) => [key, format(cents)])),
           performance: format(values.asset + values.fx + values.fee),
           entries: [
             { id: row.sources[0], label: T("Saldo inicial", "Opening balance"), amount: row.openingCents / 100, currency: "BRL" },
-            ...components.filter(([key]) => key in provenance).map(([key, pt, en]) => ({ id: row.sources[provenance[key]], label: T(pt, en), amount: values[key] / 100, currency: "BRL" }))
+            ...components.filter(([key]) => key in demoSources).map(([key, pt, en]) => ({ id: row.sources[demoSources[key]], component: key, label: T(pt, en), amount: values[key] / 100, currency: "BRL" }))
           ]
         };
       });
@@ -70,8 +77,12 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const snapshots = snapshotsInOrder(state.snapshots ?? []);
     for (const row of rows) {
       const snapshot = snapshots.findLast(({ at }) => monthKey(at) <= row.period);
-      if (snapshot) row.closing = portfolioTotals(snapshot, currency, convert).total;
-      if (row.period === current) row.closing = portfolioTotals(state, currency, convert).total;
+      const balance = row.period === current ? state : snapshot;
+      row.netBRL = convert(row.performance, currency, "BRL");
+      if (!balance) continue;
+      row.closing = portfolioTotals(balance, currency, convert).total;
+      row.closingBRL = currency === "BRL" ? row.closing : portfolioTotals(balance, "BRL", convert).total;
+      row.closingUSD = currency === "USD" ? row.closing : portfolioTotals(balance, "USD", convert).total;
     }
     return { rows, fixture: null };
   }
@@ -137,15 +148,20 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     })[entry.kind] ?? T(entry.label, entry.labelEn || entry.label) ?? T("Movimentação", "Transaction");
   }
 
-  function sourcesTable(entries, currency) {
+  function matchesSource(entry, key, currency) {
+    if (entry.component) return entry.component === key;
+    return movementKinds[key]?.includes(entry.kind) || (key === "fee" && movementFee(entry, currency, convert) > 0);
+  }
+
+  function sourcesTable(entries, currency, activeComponent) {
     if (!entries.length) return `<p class="portfolio-empty">${T("Nenhuma movimentação registrada neste mês.", "There were no transactions this month.")}</p>`;
-    return `<div class="table-wrap"><table class="data-table"><thead><tr><th>${T("Registro", "Record")}</th><th>${T("Movimentação", "Transaction")}</th><th>${T("Valor", "Amount")}</th><th>${T("Taxas", "Fees")}</th></tr></thead><tbody>${entries.map(entry => {
+    return `<div class="table-wrap" tabindex="0" role="region" aria-label="${T("Registros do extrato", "Statement records")}"><table class="data-table"><thead><tr><th>${T("Registro", "Record")}</th><th>${T("Movimentação", "Transaction")}</th><th>${T("Valor", "Amount")}</th><th>${T("Taxas", "Fees")}</th></tr></thead><tbody>${entries.map(entry => {
       const amount = entry.kind === "conversion" && entry.from && entry.to
         ? `${money(-entry.debit, entry.from)} → ${money(entry.credit, entry.to)}`
         : money(convert(entry.amount, entry.currency, currency), currency, true);
       const cost = movementFee(entry, currency, convert);
       const fee = cost ? money(-cost, currency) : "—";
-      return `<tr><th scope="row" class="source">${esc(entry.id)}</th><td>${esc(movementName(entry))}</td><td>${amount}</td><td>${fee}</td></tr>`;
+      return `<tr${activeComponent && matchesSource(entry, activeComponent, currency) ? ' class="statement-source-highlight"' : ""}><th scope="row" class="source">${esc(entry.id)}</th><td>${esc(movementName(entry))}</td><td>${amount}</td><td>${fee}</td></tr>`;
     }).join("")}</tbody></table></div>`;
   }
 
@@ -188,12 +204,24 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const data = statementData(state);
     const { rows, fixture } = data;
     const row = selectedRow(rows);
-    const response = answer(data, row, prefs);
-    return `<div class="statement-filters">
+    const response = prefs.private ? null : answer(data, row, prefs);
+    return `<section class="surface portfolio-surface statement-overview">
+      <h2>${T("Patrimônio e variação do mês", "Portfolio value and monthly change")}</h2>
+      <div class="statement-fiscal-summary">
+        <div><span>BRL</span><strong>${row.closingBRL == null ? "—" : money(row.closingBRL, "BRL")}</strong></div>
+        <div><span>USD</span><strong>${row.closingUSD == null ? "—" : money(row.closingUSD, "USD")}</strong></div>
+        <div><span>${T("Variação líquida do mês (sem aportes e resgates)", "Net monthly change (excluding deposits and withdrawals)")}</span><strong>${money(row.netBRL, "BRL", true)}</strong></div>
+      </div>
+    </section>
+    <section class="surface portfolio-surface">
+      <h2>${T("Extratos fictícios de 12 meses", "12-month fictional statements")}</h2>
+      <div class="share-scenarios" role="group" aria-label="${T("Perfis fictícios", "Fictional profiles")}">
+        ${Object.entries(demoStatements).map(([id, items]) => `<button type="button" data-statement-demo="${id}" aria-pressed="${ui.demo === id}"><strong>${items[0].investor}</strong><span>${T("12 meses de exemplo", "12 example months")}</span></button>`).join("")}
+      </div>
+    </section>
+    <div class="statement-filters">
       <div class="field"><label for="statement-period">${T("Mês", "Month")}</label><select id="statement-period">${[...rows].reverse().map(item => `<option value="${item.period}" ${item === row ? "selected" : ""}>${month(item.period)}</option>`).join("")}</select></div>
-      ${prefs.sandbox ? `<div class="field"><label for="statement-demo">${T("Dados da simulação", "Simulation data")}</label><select id="statement-demo">
-        <option value="">${T("Minha conta", "My account")}</option>${Object.entries(demoStatements).map(([id, items]) => `<option value="${id}" ${ui.demo === id ? "selected" : ""}>${T("Exemplo", "Example")} · ${items[0].investor}</option>`).join("")}
-      </select></div>` : ""}
+      <button type="button" class="btn outline" data-statement-demo="" aria-pressed="${!ui.demo}">${T("Minha conta", "My account")}</button>
     </div>
     ${renderChart(rows, row, prefs)}
     ${fixture && !prefs.private && rows.indexOf(row)>0 ? `<damlu-scenario data-model="regime-hurst" data-seed="${["ana","bruno","clara"].indexOf(ui.demo)}" data-days="${21*(1+rows.indexOf(row))}"><button class="btn outline">${T("Analisar regime do câmbio fictício","Analyze fictional FX regime")}</button> <output></output></damlu-scenario>` : ""}
@@ -203,7 +231,9 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
         <button type="button" class="btn outline" data-action="listen-month" ${prefs.private || !globalThis.speechSynthesis ? "disabled" : ""}>${T("Ouvir resumo", "Listen to summary")}</button>
         <ul class="line-list statement-components">
           ${fixture ? `<li><span>${T("Saldo inicial", "Opening balance")}</span><b>${money(row.opening, prefs.currency)}</b></li>` : ""}
-          ${components.map(([key, pt, en]) => `<li><span>${T(pt, en)}</span><b>${money(row[key], prefs.currency, true)}</b></li>`).join("")}
+          ${components.filter(([key]) => !fixture || key in demoSources).map(([key, pt, en]) => `<li>
+            <button type="button" data-statement-source="${key}" aria-controls="statement-sources" aria-pressed="${ui.source === key}">${T(pt, en)} ↘</button>
+            <b>${money(row[key], prefs.currency, true)}</b></li>`).join("")}
           ${row.closing == null ? "" : `<li><span>${T("Patrimônio registrado", "Recorded portfolio value")}</span><b>${money(row.closing, prefs.currency)}</b></li>`}
         </ul>
       </section>
@@ -216,7 +246,9 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
         <div role="status" aria-live="polite">${response ? `<div class="result"><p>${esc(response.text)}</p>${response.sources.length ? `<details><summary>${T("Ver linhas de origem", "View source records")} (${response.sources.length})</summary>${sourcesTable(response.sources, prefs.currency)}</details>` : ""}</div>` : ""}</div>
       </section>
     </div>
-    <section class="surface portfolio-surface" id="statement-sources"><h2>${T("Linhas de origem", "Source records")} · ${month(row.period)}</h2>${sourcesTable(row.entries, prefs.currency)}</section>`;
+    <section class="surface portfolio-surface" id="statement-sources" aria-labelledby="statement-sources-title"><h2 id="statement-sources-title" tabindex="-1">${T("Linhas de origem", "Source records")} · ${month(row.period)}</h2>
+      <p role="status">${ui.source && !row.entries.some(entry => matchesSource(entry, ui.source, prefs.currency)) ? T("Nenhuma linha de origem para esta categoria no mês.", "No source records for this category this month.") : ""}</p>
+      ${sourcesTable(row.entries, prefs.currency, ui.source)}</section>`;
   }
 
   function renderFiscal(state) {
@@ -240,7 +272,7 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
   }
 
   function render() {
-    window.__damluStatementFixture = investor.get().prefs.sandbox && !investor.get().prefs.private && ui.demo
+    window.__damluStatementFixture = !investor.get().prefs.private && ui.demo && ui.tab === "performance"
       ? {profile:ui.demo, period:selectedRow(demoStatements[ui.demo]).period} : null;
     return `<div class="portfolio-view" id="investor-statement">
       <header class="portfolio-title"><h1 tabindex="-1">${T("Extrato e impostos", "Statement and taxes")}</h1><p>${T("Acompanhe as movimentações da sua conta e consulte o relatório fiscal.", "Review your account activity and tax report.")}</p></header>
@@ -274,12 +306,28 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
   }
 
   function onClick(element) {
-    const { statementTab, statementPeriod, statementAsk, statementExport, action } = element.dataset;
+    const { statementTab, statementPeriod, statementAsk, statementExport, statementDemo, statementSource, action } = element.dataset;
+    if (statementDemo !== undefined && (!statementDemo || Object.hasOwn(demoStatements, statementDemo))) {
+      ui.demo = statementDemo;
+      ui.tab = "performance";
+      ui.period = ui.question = ui.asked = ui.source = "";
+      shell();
+      return;
+    }
+    if (statementSource && Object.hasOwn(movementKinds, statementSource)) {
+      ui.source = statementSource;
+      shell();
+      const target = document.querySelector("#statement-sources-title");
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+      return;
+    }
     if (["performance", "fiscal"].includes(statementTab) && statementTab !== ui.tab) {
       ui.tab = statementTab;
       shell();
     } else if (statementPeriod) {
       ui.period = statementPeriod;
+      ui.source = "";
       shell();
     } else if (statementAsk) {
       ui.question = ui.asked = statementAsk;
@@ -298,9 +346,7 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
   function onChange({ target }) {
     if (target.id === "statement-period") {
       ui.period = target.value;
-    } else if (target.id === "statement-demo") {
-      ui.demo = target.value;
-      ui.period = ui.asked = "";
+      ui.source = "";
     } else if (target.id === "statement-year") {
       ui.year = Number(target.value);
     } else {
