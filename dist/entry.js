@@ -1,3 +1,4 @@
+import { translate as t } from "./language.js";
 import { createLandingPage } from "./features/landing.js";
 import { createLoginPage } from "./features/login.js";
 
@@ -41,8 +42,9 @@ async function route() {
   }
   if (panelLoaded) return;
   destination = page;
+  document.documentElement.lang = t("pt-BR", "en-US");
   root.setAttribute("aria-busy", "true");
-  root.innerHTML = '<main class="entry-loading surface"><p role="status">Carregando a conta global…</p><div class="entry-skeleton" aria-hidden="true"></div></main>';
+  root.innerHTML = `<main class="entry-loading surface"><p role="status">${t("Carregando a conta global…", "Loading your global account…")}</p><div class="entry-skeleton" aria-hidden="true"></div></main>`;
   try {
     const session = await fetch("/api/session", { cache: "no-store" });
     if (hash !== location.hash) return;
@@ -62,7 +64,7 @@ async function route() {
     if (hash !== location.hash) return;
     panelLoaded = false;
     root.removeAttribute("aria-busy");
-    root.innerHTML = '<main class="login-box surface"><h1>Painel indisponível</h1><p>Confira se o servidor da Damlu está em execução e recarregue a página.</p><a href="./">Voltar ao início</a></main>';
+    root.innerHTML = `<main class="login-box surface"><h1>${t("Painel indisponível", "Dashboard unavailable")}</h1><p>${t("Confira se o servidor da Damlu está em execução e recarregue a página.", "Check that the Damlu server is running and reload the page.")}</p><a href="./">${t("Voltar ao início", "Back to home")}</a></main>`;
   }
 }
 window.addEventListener("hashchange", route);

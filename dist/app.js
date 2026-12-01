@@ -1,3 +1,4 @@
+import { preferredLanguage } from "./language.js";
 import { linaTrailName } from "./education-copy.js";
 import { createPanelMenu } from "./features/panel-menu.js";
 import { bindLinaGuidance, installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
@@ -50,7 +51,7 @@ const image = pose => "./assets/lina-" + pose + ".webp";
 
 export function startInvestorApp(profile) {
   const investor = createInvestorStore(profile, { storage: window.localStorage });
-  const state = { page: "home", lang: localStorage.getItem("damlu-lang") === "en" ? "en" : "pt" };
+  const state = { page: "home", lang: preferredLanguage() };
   const T = (pt, en) => state.lang === "pt" ? pt : en;
   const locale = () => T("pt-BR", "en-US");
   let frame = null;

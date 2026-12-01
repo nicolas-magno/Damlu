@@ -1,3 +1,4 @@
+import { preferredLanguage } from "../language.js";
 import { linaTrailName } from "../education-copy.js";
 
 const scrollLink = (id, label, extra = '') => `<a href="#${id}" data-scroll="${id}" ${extra}>${label}</a>`;
@@ -29,7 +30,7 @@ export function createLandingPage(openSimulation) {
   ];
 
   function render() {
-    language = localStorage.getItem("damlu-lang") === "en" ? "en" : "pt";
+    language = preferredLanguage();
     return `<div class="cinematic-landing" id="top">
       <div class="cinematic-stage" role="img" aria-label="${t('Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas', '3D illustration of Lina, Earth and international connections')}">
         <div class="cinematic-fallback" aria-hidden="true"></div>

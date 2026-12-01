@@ -383,6 +383,14 @@ try {
   await page.getByRole('heading', { name: 'Your money without borders.' }).waitFor();
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await page.reload();
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
+  await page.getByLabel('Email').fill('demo@localhost');
+  await page.getByRole('button', { name: 'Sign in with email' }).click();
+  await page.getByRole('alert').filter({ hasText: 'Enter a valid fictional email address.' }).waitFor();
+  await page.getByRole('link', { name: 'damlu.' }).click();
   await page.getByRole('button', { name: 'Open menu' }).click();
   assert.equal(await page.getByRole('button', { name: 'EN', exact: true }).getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', { name: 'PT', exact: true }).click();
