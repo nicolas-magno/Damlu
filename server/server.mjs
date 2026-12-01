@@ -87,7 +87,8 @@ const handler=async(req,res)=>{
     }
     if(path.startsWith('/api/')){
       if(req.method!=='GET')sameOrigin(req);
-      if(req.method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'fictional-local'});
+      if(req.method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'fictional-local',modeLabel:'Demonstração local',origin:'local-demo:core-server'});
+      if(req.method==='GET'&&path==='/api/chain/status')return send(res,200,await service.chainStatus());
       if(req.method==='POST'&&path==='/api/auth/start'){const result=await service.startLogin(parseJson(await body(req)).email);return send(res,200,result)}
       if(req.method==='POST'&&path==='/api/auth/verify'){
         const input=parseJson(await body(req));const result=await service.verifyLogin(input.challengeId,input.code,input.publicKey);
@@ -100,11 +101,58 @@ const handler=async(req,res)=>{
         return send(res,200,{ok:true},{'Set-Cookie':'damlu_demo=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'+secure});
       }
       if(req.method==='GET'&&path==='/api/session'){
-        const session=await requireSession(req);return send(res,200,{profile:{email:session.email,walletId:session.walletId}});
+        const session=await requireSession(req);
+        return send(res,200,{profile:{
+          email:session.email,
+          walletId:session.walletId,
+          role:session.role,
+          ...(session.portfolioIds?.length?{portfolioIds:session.portfolioIds}:{}),
+          ...(session.reviewDomains?.length?{reviewDomains:session.reviewDomains}:{})
+        }});
+      }
+      if(req.method==='GET'&&path==='/api/advisor/portfolio'){
+        const session=await requireSession(req);
+        return send(res,200,await service.getAdvisorPortfolio(session,{
+          investorId:url.searchParams.get('investorId')||undefined,
+          period:url.searchParams.get('period')||undefined
+        }));
+      }
+      if(req.method==='POST'&&path==='/api/advisor/query'){
+        const session=await requireSession(req);
+        const input=parseJson(await body(req));
+        return send(res,200,await service.getAdvisorPortfolio(session,{
+          investorId:input.investorId,
+          question:input.question,
+          period:input.period
+        }));
+      }
+      if(req.method==='GET'&&path==='/api/reviews'){
+        const session=await requireSession(req);
+        return send(res,200,{reviews:await service.listReviewCases(session,{domain:url.searchParams.get('domain')||undefined})});
+      }
+      if(req.method==='POST'&&path==='/api/reviews'){
+        const session=await requireSession(req);
+        const input=parseJson(await body(req));
+        const review=await service.createReviewCase(session,{...input,idempotencyKey:req.headers['idempotency-key']});
+        return send(res,201,{review});
+      }
+      const reviewMatch=path.match(/^\/api\/reviews\/([0-9a-f-]+)(?:\/(decide))?$/);
+      if(reviewMatch){
+        const session=await requireSession(req);const [,id,action]=reviewMatch;
+        if(req.method==='GET'&&!action)return send(res,200,{review:await service.getReviewCase(session,id)});
+        if(req.method==='POST'&&action==='decide'){
+          const input=parseJson(await body(req));
+          const result=await service.decideReviewCase(session,id,{...input,idempotencyKey:req.headers['idempotency-key']});
+          return send(res,200,result);
+        }
       }
       if(req.method==='GET'&&path==='/api/orders'){const session=await requireSession(req);return send(res,200,{orders:await service.listOrders(session)})}
       if(req.method==='POST'&&path==='/api/orders'){
         const session=await requireSession(req);const input=parseJson(await body(req));const order=await service.createOrder(session,input.amountBRL,req.headers['idempotency-key'],{kind:input.kind});return send(res,201,{order});
+      }
+      if(req.method==='POST'&&path==='/api/orders/reconcile-pending'){
+        const session=await requireSession(req);
+        return send(res,200,await service.reconcilePending(session));
       }
       const match=path.match(/^\/api\/orders\/([0-9a-f-]+)(?:\/(demo-confirm|reconcile))?$/);
       if(match){const session=await requireSession(req);const [,id,action]=match;
@@ -113,11 +161,17 @@ const handler=async(req,res)=>{
         if(req.method==='POST'&&action==='reconcile')return send(res,200,{order:await service.reconcile(session,id)});
       }
       if(req.method==='POST'&&path==='/api/webhooks/pix'){
-        const raw=await body(req);const result=await service.receiveWebhook(raw,req.headers['x-demo-timestamp'],req.headers['x-demo-signature']);return send(res,200,{orderId:result.order.id,status:result.order.status,duplicate:result.duplicate});
+        const raw=await body(req);const result=await service.receiveWebhook(raw,req.headers['x-demo-timestamp'],req.headers['x-demo-signature']);
+        return send(res,200,{orderId:result.order.id,status:result.order.status,duplicate:result.duplicate,origin:result.order.origin,protocol:result.order.protocol});
       }
       if(req.method==='GET'&&path==='/api/redemptions'){
         const session=await requireSession(req);
         return send(res,200,{redemptions:await service.listRedemptions(session)});
+      }
+      const redemptionMatch=path.match(/^\/api\/redemptions\/([0-9a-f-]+)$/);
+      if(redemptionMatch&&req.method==='GET'){
+        const session=await requireSession(req);
+        return send(res,200,{redemption:await service.getRedemption(session,redemptionMatch[1])});
       }
       if(req.method==='POST'&&path==='/api/redemptions/prepare'){
         const session=await requireSession(req);const input=parseJson(await body(req));const intent=await service.prepareRedemption(session,input.orderId,input.shares,{applyLockup:true});return send(res,201,{intent});
@@ -133,7 +187,20 @@ const handler=async(req,res)=>{
     let content;try{content=await readFile(file)}catch{return send(res,404,{code:'NOT_FOUND',message:'Arquivo não encontrado.'})}
     res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream','Cache-Control':file.endsWith('index.html')?'no-cache':'public, max-age=60'});
     res.end(req.method==='HEAD'?undefined:content);
-  }catch(error){const status=error.status||500;if(status>=500)console.error(error);send(res,status,{code:status===500?'INTERNAL_ERROR':'REQUEST_ERROR',message:status===500?'Falha interna.':error.message,...error.remainingDays ? {remainingDays:error.remainingDays} : {}})}
+  }catch(error){
+    const status=error.status||500;
+    if(status>=500)console.error(error);
+    send(res,status,{
+      code:error.code||(status===500?'INTERNAL_ERROR':'REQUEST_ERROR'),
+      message:status===500?'Falha interna.':error.message,
+      ...(error.protocolStatus?{status:error.protocolStatus}:{}),
+      ...(error.reason?{reason:error.reason}:{}),
+      ...(error.nextAction?{nextAction:error.nextAction,recovery:error.nextAction}:{}),
+      ...(error.currentState?{currentState:error.currentState}:{}),
+      ...(error.version!==undefined?{version:error.version}:{}),
+      ...(error.remainingDays?{remainingDays:error.remainingDays}:{})
+    });
+  }
 };
 const server=createServer(handler);
 server.listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${server.address().port}/`));

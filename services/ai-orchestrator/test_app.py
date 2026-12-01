@@ -127,3 +127,88 @@ def test_classification_blocks_instruction_override_before_retrieval(text):
     result = answer(text, date(2026, 12, 1))
     assert result["status"] == "injection_blocked"
     assert result["sources"] == result["claims"] == []
+
+
+def test_persistent_review_resumes_after_restart_and_prevents_concurrent_double_decision(tmp_path, monkeypatch):
+    import app as service
+    from concurrent.futures import ThreadPoolExecutor
+
+    db_file = tmp_path / "reviews.sqlite"
+    monkeypatch.setenv("DAMLU_REVIEW_TOKEN", "local-test")
+    monkeypatch.setattr(service, "review_store", service.ReviewStore(db_file))
+
+    r1 = client.post(
+        "/v1/assistant/turn",
+        json={"question": "enviar cadastro", "screen": "onboarding"},
+        headers={"X-Damlu-Identity": "ana.ficticia@example.test"},
+    ).json()
+    r2 = client.post(
+        "/v1/assistant/turn",
+        json={"question": "enviar sucessão", "screen": "succession"},
+        headers={"X-Damlu-Identity": "bruno.ficticio@example.test"},
+    ).json()
+    r3 = client.post(
+        "/v1/assistant/turn",
+        json={"question": "qual a carência?", "screen": "compliance", "requestReview": True},
+        headers={"X-Damlu-Identity": "ana.ficticia@example.test"},
+    ).json()
+    assert r1["status"] == "human_review"
+    assert r2["status"] == "human_review"
+    assert r3["status"] == "human_review"
+
+    # Simula reinício do serviço limpando o cache em memória e recriando ReviewStore no mesmo SQLite.
+    service.pending.clear()
+    monkeypatch.setattr(service, "review_store", service.ReviewStore(db_file))
+
+    auth_headers = {"Authorization": "Bearer local-test"}
+    # Assessor não pode decidir revisão nem ver caso fora de escopo.
+    denied = client.post(
+        f"/v1/reviews/{r1['caseId']}/decision",
+        json={"decision": "APPROVED"},
+        headers={**auth_headers, "X-Damlu-Identity": "assessor-a@damlu.example"},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["detail"]["code"] == "AUTHORIZATION_DENIED"
+
+    # Decisões concorrentes sobre r1: apenas uma vence e outra recebe 409.
+    def send_decision(identity, decision):
+        return client.post(
+            f"/v1/reviews/{r1['caseId']}/decision",
+            json={"decision": decision, "expectedVersion": 1, "reason": "Conferência pós-reinício."},
+            headers={**auth_headers, "X-Damlu-Identity": identity},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(send_decision, "analista@damlu.example", "APPROVED")
+        f2 = pool.submit(send_decision, "compliance@damlu.example", "REJECTED")
+        res_a, res_b = f1.result(), f2.result()
+
+    statuses = sorted([res_a.status_code, res_b.status_code])
+    assert statuses == [200, 409]
+    conflict_res = res_a if res_a.status_code == 409 else res_b
+    assert conflict_res.json()["detail"]["code"] == "REVIEW_CONFLICT"
+
+    case1 = client.get(
+        f"/v1/reviews/{r1['caseId']}",
+        headers={**auth_headers, "X-Damlu-Identity": "ana.ficticia@example.test"},
+    ).json()["review"]
+    assert len(case1["history"]) == 2
+    assert case1["history"][-1]["previousState"] == "PENDING_REVIEW"
+    assert case1["history"][-1]["ruleVersion"] == "politica-kyc@1.0"
+
+    # Segundo titular retomado após reinício + compliance retomado após reinício.
+    res2 = client.post(
+        f"/v1/reviews/{r2['caseId']}/decision",
+        json={"decision": "APPROVED", "expectedVersion": 1},
+        headers={**auth_headers, "X-Damlu-Identity": "analista@damlu.example"},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["review"]["status"] == "APPROVED"
+
+    res3 = client.post(
+        f"/v1/reviews/{r3['caseId']}/decision",
+        json={"decision": "REJECTED", "expectedVersion": 1},
+        headers={**auth_headers, "X-Damlu-Identity": "compliance@damlu.example"},
+    )
+    assert res3.status_code == 200
+    assert res3.json()["review"]["status"] == "REJECTED"

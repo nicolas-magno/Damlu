@@ -32,10 +32,75 @@ export function checkRegisteredIdentifier(registry,value,{chainId}={}){
   const identifier=String(value||'').trim().toLowerCase();
   if(!identifier||identifier.length>240||/\s/.test(identifier))return {status:'unknown'};
   if(chainId !== undefined && /^0x[0-9a-f]{40}$/.test(identifier)){
-    const known=registry?.payload?.officialAddresses?.some(entry=>entry.chainId===chainId&&entry.address===identifier);
+    const entries = registry?.payload?.officialAddresses ?? registry?.payload?.chainAddresses ?? [];
+    const known=entries.some(entry=>entry.chainId===chainId&&entry.address===identifier);
     return {status:known?'known':'unknown'};
   }
   return {status:registry?.payload?.identifiers?.includes(identifier)?'known':'unknown'};
+}
+
+export function parseChannelIdentifier(value) {
+  const text = String(value ?? '').trim();
+  if (!text || text.length > 2048 || /\s/.test(text)) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    if (!/^https:\/\//i.test(text)) return null;
+    try {
+      const url = new URL(text);
+      if (url.username || url.password || url.port) return null;
+      return { identifier: url.hostname.toLowerCase(), scope: 'domain' };
+    } catch {
+      return null;
+    }
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(text)) return null;
+  if (/^0x[0-9a-f]{40}$/i.test(text)) return { identifier: text.toLowerCase(), scope: 'wallet' };
+  if (/^[^@<>\s]+@[a-z\d.-]+$/i.test(text)) return { identifier: text.toLowerCase(), scope: 'email' };
+  if (/^[a-z\d](?:[a-z\d.-]*[a-z\d])?$/i.test(text)) {
+    return { identifier: text.toLowerCase(), scope: text.includes('.') ? 'domain' : 'code' };
+  }
+  return null;
+}
+
+export async function verifyChannelSafely(registry, value, { chainId, now = Date.now() } = {}) {
+  const validRegistry = await verifySignedRegistry(registry, now);
+  if (!validRegistry) {
+    return {
+      status: 'unavailable',
+      identifier: null,
+      scope: null,
+      registryVersion: null,
+      reason: 'Registro assinado ausente, adulterado, vencido ou com chave divergente.',
+      nextAction: 'Não confie no resultado; atualize o registro assinado por fonte oficial.'
+    };
+  }
+  const parsed = parseChannelIdentifier(value);
+  if (!parsed) {
+    return {
+      status: 'unknown',
+      identifier: null,
+      scope: null,
+      registryVersion: registry.payload.version,
+      reason: 'Formato de canal inválido, não-HTTPS ou com parâmetros inseguros.',
+      nextAction: 'Confira pelo canal conhecido digitado manualmente sem clicar no link.'
+    };
+  }
+  const lookup = checkRegisteredIdentifier(
+    registry,
+    parsed.identifier,
+    parsed.scope === 'wallet' && chainId !== undefined ? { chainId } : {}
+  );
+  return {
+    status: lookup.status,
+    identifier: parsed.identifier,
+    scope: parsed.scope,
+    registryVersion: registry.payload.version,
+    reason: lookup.status === 'known'
+      ? 'Identificador exato localizado no registro assinado vigente.'
+      : 'Canal não reconhecido no registro assinado vigente.',
+    nextAction: lookup.status === 'known'
+      ? 'Confirme a solicitação diretamente pelo canal oficial conhecido.'
+      : 'Interrompa o contato e valide por canal oficial já conhecido.'
+  };
 }
 
 export function previewTransaction({to,data}){
