@@ -8,6 +8,42 @@ export function validateOnboarding(data) {
   return {readyForHumanReview:missing.length===0,missing,decision:'human_required'};
 }
 
+// Declarative demo rules. Unknown countries and missing evidence require a person.
+export function evaluateJurisdictions({ holderCountry, structureCountry, beneficiaries = [], documents = [] }, config) {
+  const countries = [...new Set([holderCountry, structureCountry, ...beneficiaries.map(b => b.pais)].filter(Boolean))];
+  const findings = countries.map(country => {
+    const rule = config?.countries?.[country];
+    if (!rule) return { country, status: 'Pendente de Documentos', reason: 'País sem regra configurada; revisão jurídica necessária.' };
+    const missing = (rule.documents ?? []).filter(document => !documents.includes(`${country}:${document}`));
+    const blocked = beneficiaries.some(b => b.pais === country && rule.directReceipt === false);
+    return { country, status: blocked ? 'Negado' : missing.length ? 'Pendente de Documentos' : 'Aprovado',
+      reason: blocked ? rule.reason : missing.length ? `Documentos pendentes: ${missing.join(', ')}` : rule.reason,
+      missing };
+  });
+  const status = findings.some(item => item.status === 'Negado') ? 'Negado'
+    : findings.some(item => item.status === 'Pendente de Documentos') ? 'Pendente de Documentos' : 'Aprovado';
+  return { status, countries, findings };
+}
+
+export function approveGuardian(approvals = [], guardian) {
+  if (!['g1', 'g2', 'g3'].includes(guardian)) throw new RangeError('unknown guardian');
+  const next = [...new Set([...approvals, guardian])];
+  return { approvals: next, quorum: next.length >= 2 };
+}
+
+export function revokeSuccession(plan, actor = 'Titular') {
+  if (actor !== 'Titular') throw new RangeError('only holder may revoke');
+  return { ...plan, status: 'revoked', decision: null, revokedAt: new Date().toISOString() };
+}
+
+export function successionAmounts(positions, usdToBrl = 5) {
+  const shares = positions.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const usd = positions.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.price) || 0) * (item.currency === 'BRL' ? 1 / usdToBrl : 1), 0);
+  const penaltyUSD = Math.round(usd * 0.02 * 100) / 100;
+  return { shares, usd, brl: usd * usdToBrl, penaltyUSD, penaltyBRL: penaltyUSD * usdToBrl,
+    redemptionUSD: usd - penaltyUSD, redemptionBRL: (usd - penaltyUSD) * usdToBrl };
+}
+
 export function projectTokenEvents(events) {
   let balance=0,pending=0;const seen=new Set();
   for(const event of events){if(!event?.id||seen.has(event.id))continue;seen.add(event.id);if(!event.final){pending++;continue}if(!Number.isInteger(event.shares)||event.shares<0)throw new RangeError('invalid shares');if(event.type==='mint'||event.type==='transfer-in')balance+=event.shares;else if(event.type==='burn'||event.type==='transfer-out')balance-=event.shares;else throw new RangeError('invalid event type');if(balance<0)throw new RangeError('negative projected balance')}

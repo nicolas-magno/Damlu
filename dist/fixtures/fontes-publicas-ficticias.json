@@ -1,0 +1,5 @@
+[
+  { "name": "Pessoa Sancionada Demo", "source": "Lista de sanções fictícia", "note": "Homônimo de demonstração; verificar manualmente." },
+  { "name": "Pessoa PEP Demo", "source": "Cadastro PEP fictício", "note": "Exposição política simulada; verificar manualmente." },
+  { "name": "Pessoa Notícia Demo", "source": "Notícias fictícias", "note": "Menção adversa de demonstração; verificar manualmente." }
+]
