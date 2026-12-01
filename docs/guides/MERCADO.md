@@ -60,7 +60,7 @@ Depois da implantação, `http://127.0.0.1:4173/testnet-market.html` lê o contr
 
 Uma tentativa proibida normalmente é rejeitada na estimativa de gás e por isso não aparece no explorador. Na tela técnica, a caixa “Registrar tentativa bloqueada” informa o custo e fixa um limite de gás para permitir que a MetaMask ofereça o envio mesmo se a execução reverter. Se o usuário confirmar e a rede incluir a transação, o link exibirá o status de falha no explorador. Este recurso deve ser usado somente com ETH de teste.
 
-**Estado atual:** contrato compilado e validado em EVM local. Uma carteira de teste com ETH de Sepolia pode usar a tela técnica ou os comandos documentados no [README](../README.md) para implantar, aprovar, atestar e negociar em Sepolia. O roteiro grava os hashes confirmados no manifesto público.
+**Estado atual:** contrato compilado e validado em EVM local. Uma carteira de teste com ETH de Sepolia pode usar a tela técnica ou os comandos documentados no [README](../../README.md) para implantar, aprovar, atestar e negociar em Sepolia. O roteiro grava os hashes confirmados no manifesto público.
 
 ## Limites
 

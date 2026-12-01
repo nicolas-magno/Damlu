@@ -30,6 +30,14 @@ test('gate observes missed paths and ignores spoofed forwarding headers without 
   assert.equal(gate.inspect(request,new URL('http://localhost/api/health')).retryAfter,0);
 });
 
+test('chat route uses the assistant rate limit', () => {
+  const gate = createHttpSecurity();
+  const request = {socket:{remoteAddress:'192.0.2.33'},headers:{}};
+  const url = new URL('http://localhost/api/chat');
+  for (let i=0;i<24;i++) assert.equal(gate.inspect(request,url).retryAfter,0);
+  assert.ok(gate.inspect(request,url).retryAfter>0);
+});
+
 test('assistant proxy preserves upstream Retry-After and audits policy fallback', async t => {
   const events = [];
   const proxy = () => createAssistantProxy({ip:'127.0.0.1',client:'a'.repeat(16),proxyKey:'test-proxy-key',emit:row=>events.push(row)});

@@ -173,8 +173,8 @@ A inspeção dos arquivos desta alteração verificou padrões de credenciais e 
 - `dist/groq-chat.js`
 - `dist/learning.js`
 - `dist/quant.js`
-- `docs/COBERTURA.md`
-- `docs/VERIFICACAO_INTELIGENCIA.md`
+- `docs/quality/COBERTURA.md`
+- `docs/quality/VERIFICACAO_INTELIGENCIA.md`
 - `formal/CompliancePolicy.lean`
 - `formal/Damlu.lean`
 - `formal/FinancialInvariants.lean`

@@ -13,3 +13,7 @@ __pycache__/
 .venv/
 formal/.lake/
 /data/.sepolia-*.json
+/.openai/
+/.codex/
+/.agents/
+/.aws/

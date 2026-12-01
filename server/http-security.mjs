@@ -68,7 +68,7 @@ export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => 
     const tag = clientTag(ip);
     const path = url.pathname;
     const scope = path === '/api/health' ? 'health' : path.startsWith('/api/auth/') ? 'auth' :
-      path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
+      path === '/api/chat' || path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
     const signal = sqlSignal(path + url.search);
     const scan = scans.sample(ip, { limit: 15, count: false });
     const quota = counters.sample(ip + ':' + scope, { limit: { health: 120, auth: 10, assistant: 24, api: 90, static: 240 }[scope] });

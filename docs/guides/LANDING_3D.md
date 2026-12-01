@@ -18,8 +18,8 @@ A arquitetura mantém **Three.js (MIT) + esbuild** com um diretor cinematográfi
 
 ## 2. Modelagem Stylized 3D, Rigging e Pipeline Blender 4.5
 
-- **Fonte editável**: [lina-3d/Lina.blend](../lina-3d/Lina.blend)
-- **Gerador e exportador procedural**: [lina-3d/build.py](../lina-3d/build.py)
+- **Fonte editável**: [lina-3d/Lina.blend](../../lina-3d/Lina.blend)
+- **Gerador e exportador procedural**: [lina-3d/build.py](../../lina-3d/build.py)
 - ** Convenção de coordenadas**:
   - **Blender**: sistema métrico, chão em `Z = 0`, altura ~`1,76 m`, frente voltada para `−Y` (`−X` à esquerda do observador, `+X` à direita).
   - **GLB exportado**: `+Y` para cima e `+Z` para a frente da personagem (`export_yup=True`).
@@ -53,7 +53,7 @@ npm run build:landing
 | `dist/assets/lina.glb` | 25.450 | 308,8 KiB | ≤ 320 KiB | Landing em desktop e tablet |
 | `dist/assets/lina-mobile.glb` | 12.393 | 255,9 KiB | ≤ 260 KiB | Landing móvel, companheira do painel e modal de voz |
 
-O decodificador Draco provém do pacote `three` sob [licença Apache 2.0](../dist/assets/draco/LICENSE). A base cartográfica terrestre deriva de [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) (domínio público).
+O decodificador Draco provém do pacote `three` sob [licença Apache 2.0](../../dist/assets/draco/LICENSE). A base cartográfica terrestre deriva de [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) (domínio público).
 
 ---
 
@@ -76,4 +76,4 @@ No painel (`dist/app.js`, `dist/lina-presence.js`, `dist/features/education.js`,
   - `npm test` — compila contratos e executa os 96 testes automatizados do domínio, políticas, contratos e contexto da Lina.
   - `npm run test:landing` — valida em Chrome headless (`desktop` 1440×900, `tablet` 768×1024, `mobile` 390×844) os 5 capítulos, reversão de scroll, seleção de hubs, gate do simulador, tour bilíngue completo PT/EN, navegação entre telas com `<canvas>` persistente, pausa/ocultação, indisponibilidade de voz, eventos de chamada Vapi e animação padrão com `reduced-motion` e fallback sem WebGL.
 
-As capturas atualizadas de validação da landing e de quatro telas do painel estão em [artifacts/lina-preview](../artifacts/lina-preview).
+As capturas atualizadas de validação da landing e de quatro telas do painel estão em [artifacts/lina-preview](../../artifacts/lina-preview).
