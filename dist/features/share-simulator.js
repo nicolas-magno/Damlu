@@ -116,18 +116,18 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
       <button type="button" class="btn outline" data-page="onboarding">${T("Abrir cadastro", "Open registration")}</button></section>`;
   }
 
+  const totalCost = q => 100 * (q.inputBRL - q.usdForShares * q.quoteBRL) / q.inputBRL;
+
   function receipt(q, lines) {
-    const cost = 100 * (q.inputBRL - q.usdForShares * q.quoteBRL) / q.inputBRL;
-    const ceiling = ui.ceiling.trim() ? parseBRL(ui.ceiling, app.lang) : NaN;
+    const cost = totalCost(q);
     const url = new URL(location.href);
     url.hash = "simulation?brl=" + q.inputBRL + (ui.scenario ? "&cenario=" + scenarios[ui.scenario].id : "");
     return `<section class="surface share-receipt" aria-labelledby="share-receipt-title">
       <h2 id="share-receipt-title">${T("Recibo da simulação", "Simulation receipt")}</h2>
-      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong>${lines.at(-1)[2]}</strong></p>
+      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong>${T(`${count(q.shares)} cotas`, `${count(q.shares)} shares`)}</strong> ·
+        ${T("Custo total", "Total cost")} <strong>${percent(cost)}</strong> · ${T("Sobra", "Remainder")} <strong>${usd(q.residualUSD)}</strong></p>
       <ol class="share-receipt-lines">${lines.map(([label, before, after, , , narration]) => `<li><b>${label}</b><span>${before} → ${after}</span><small>Lina · ${narration}</small></li>`).join("")}</ol>
-      <p><b>${T("Custo total", "Total cost")} · ${percent(cost)}</b> <small>${T("IOF, spread e tarifa em relação ao valor bruto, pela cotação comercial.", "Tax, spread and fee relative to gross amount at the commercial rate.")}</small></p>
-      <p id="share-ceiling-status" role="status">${ui.ceiling && !(ceiling >= 0 && ceiling <= 100) ? T("Informe um teto entre 0% e 100%.", "Enter a ceiling between 0% and 100%.") : cost > ceiling ?
-        T(`Cuidado: custo de ${percent(cost)} acima do teto de ${percent(ceiling)}.`, `Warning: ${percent(cost)} cost exceeds your ${percent(ceiling)} ceiling.`) : ""}</p>
+      <p><small>${T("IOF, spread e tarifa em relação ao valor bruto, pela cotação comercial.", "Tax, spread and fee relative to gross amount at the commercial rate.")}</small></p>
       <label class="field" for="share-url"><span>${T("Link para compartilhar este recibo", "Share this receipt")}</span>
         <input id="share-url" readonly value="${esc(url.href)}"></label>
       <button type="button" class="btn outline" data-action="share-copy">${T("Copiar link", "Copy link")}</button>
@@ -135,15 +135,22 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
     </section>`;
   }
 
-  function renderInverse() {
+  function renderOptions(q) {
+    const cost = q ? totalCost(q) : NaN;
+    const ceiling = ui.ceiling.trim() ? parseBRL(ui.ceiling, app.lang) : NaN;
     const inverse = minimumBRLForShares(Number(ui.shares), scenarios[ui.scenario]);
-    return `<section class="surface share-inverse">
-      <h2>${T("Simulador inverso", "Reverse simulator")}</h2>
+    return `<details class="surface share-inverse" id="share-details">
+      <summary>${T("Teto de custo e simulador inverso", "Cost ceiling and reverse simulator")}
+        <span id="share-ceiling-status" role="status">${ui.ceiling && !(ceiling >= 0 && ceiling <= 100) ? T("Informe um teto entre 0% e 100%.", "Enter a ceiling between 0% and 100%.") : cost > ceiling ?
+        T(`Cuidado: custo de ${percent(cost)} acima do teto de ${percent(ceiling)}.`, `Warning: ${percent(cost)} cost exceeds your ${percent(ceiling)} ceiling.`) : ""}</span>
+      </summary>
+      <label class="field" for="share-ceiling"><span>${T("Teto de custo total (%)", "Total cost ceiling (%)")}</span>
+        <input id="share-ceiling" type="text" inputmode="decimal" autocomplete="off" placeholder="${T("Opcional", "Optional")}" value="${esc(ui.ceiling)}"></label>
       <label class="field" for="share-shares"><span>${T("Quantas cotas inteiras você quer?", "How many whole shares do you want?")}</span>
         <input id="share-shares" type="number" min="1" step="1" value="${esc(ui.shares)}"></label>
       <p role="status">${inverse ? T(`${money(inverse.inputBRL)} necessários · ${usd(inverse.usdForShares)} líquidos · ${usd(inverse.residualUSD)} de saldo residual.`,
         `${money(inverse.inputBRL)} required · ${usd(inverse.usdForShares)} net · ${usd(inverse.residualUSD)} remainder.`) : ui.shares ? T("Informe uma quantidade inteira dentro do limite da simulação.", "Enter a whole share count within the simulation limit.") : ""}</p>
-    </section>`;
+    </details>`;
   }
 
   function render() {
@@ -156,9 +163,7 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
       <section class="surface share-input">
         ${hidden ? `<p>${T("Mostre os valores no cabeçalho para usar o simulador.", "Show amounts in the header to use the simulator.")}</p>` : `
         <label class="field" for="share-amount"><span>${T("Quero investir (R$)", "I want to invest (BRL)")}</span>
-          <input id="share-amount" type="text" inputmode="decimal" autocomplete="off" value="${esc(ui.amount)}"></label>
-        <label class="field" for="share-ceiling"><span>${T("Teto de custo total (%)", "Total cost ceiling (%)")}</span>
-          <input id="share-ceiling" type="text" inputmode="decimal" autocomplete="off" placeholder="${T("Opcional", "Optional")}" value="${esc(ui.ceiling)}"></label>`}
+          <input id="share-amount" type="text" inputmode="decimal" autocomplete="off" value="${esc(ui.amount)}"></label>`}
       </section>
       ${hidden ? "" : `<section class="surface share-comparison"><h2>${T("Compare os cenários", "Compare scenarios")}</h2>
         <div class="share-scenarios" role="group" aria-label="${T("Cenários de câmbio", "FX scenarios")}">${scenarios.map(({ id, quote }, index) =>
@@ -167,8 +172,8 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
             <span>${index === 2 ? T("Sem tarifa fixa", "No fixed fee") : T(`${usd(FEE_SCHEDULE.structureFeeUSDCents / 100)} de tarifa fixa`, `${usd(FEE_SCHEDULE.structureFeeUSDCents / 100)} fixed fee`)}</span>
             <strong>${quotes[index] ? T(`${count(quotes[index].shares)} cotas`, `${count(quotes[index].shares)} shares`) : "—"}</strong></button>`).join("")}</div>
       </section>
+      ${renderOptions(q)}
       ${lines ? waterfall(q, lines) + receipt(q, lines) : `<p class="result warn" role="status">${T("Informe um valor em reais que cubra a tarifa do cenário, até R$ 100 milhões.", "Enter an amount in reais that covers this scenario’s fee, up to BRL 100 million.")}</p>`}`}
-      ${hidden ? "" : renderInverse()}
       ${checklist()}
     </div>`;
   }

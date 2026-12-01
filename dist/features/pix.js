@@ -69,7 +69,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         </div>`}
       ${!loading && state.session && state.historyReady ? renderWalletSettings() : ""}
       ${busy && !loading ? `<p class="muted" role="status">${T("Processando…", "Processing…")}</p>` : ""}
-      ${receipt ? renderReceipt(order) : ""}
+      ${order ? renderReceipt(order, receipt) : ""}
       ${receipt && !deposit(order) ? renderRedemption(order) : ""}
       ${investor.get().prefs.sandbox && state.session && state.historyReady ? renderSandbox(order) : ""}
       ${state.modal && order ? renderDialog(order) : ""}
@@ -163,12 +163,44 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       ${order.status === "RECEIPT_READY" || order.status === "REJECTED" || expired ? `<button class="btn outline" data-action="pix-new-order" ${state.busy ? "disabled" : ""}>${T("Novo Pix", "New Pix")}</button>` : ""}`;
   }
 
-  function renderReceipt(order) {
-    const { receipt } = order;
+  function renderReceipt(order, receipt) {
+    const credit = deposit(order);
+    const dateTime = new Intl.DateTimeFormat(T("pt-BR", "en-US"), { dateStyle: "short", timeStyle: "medium" });
+    const events = {
+      PENDING: [T("Cobrança gerada", "Charge created"), "Damlu"],
+      PAYMENT_CONFIRMED: [T("Pix recebido", "Pix received"), T("Evento Pix simulado", "Simulated Pix event")],
+      REJECTED: [T("Pix recusado", "Pix rejected"), T("Evento Pix simulado", "Simulated Pix event")],
+      MINT_PENDING: [T("Emissão pendente", "Issuance pending"), "Damlu"],
+      SUBMITTED: [T("Emissão enviada", "Issuance submitted"), "Damlu"],
+      FUNDS_POSTING: [T("Crédito em processamento", "Credit processing"), "Damlu"],
+      FUNDS_CREDITED: [T("Depósito creditado", "Deposit credited"), T("Conta Global", "Global Account")],
+      CONFIRMED: [T("Cota confirmada", "Share confirmed"), receipt?.network === "SEPOLIA" ? "Sepolia" : T("Ponte Damlu", "Damlu bridge")],
+      REQUIRES_REVIEW: [credit ? T("Crédito pendente", "Credit pending") : T("Emissão pendente", "Issuance pending"), T("Processamento Damlu", "Damlu processing")],
+      RECEIPT_READY: [T("Comprovante emitido", "Receipt issued"), "Damlu"]
+    };
+    const next = receipt ? (credit ? T("Converter câmbio", "Exchange currencies") : T("Ir à carteira", "Go to portfolio")) :
+      order.status === "REQUIRES_REVIEW" ? T("Retomar processamento", "Retry processing") :
+        order.status === "REJECTED" || isExpired(order) ? T("Gerar um novo Pix de demonstração", "Generate a new demo Pix") :
+          order.status === "PENDING" ? T("Simular o pagamento da cobrança", "Simulate payment for this charge") :
+            T("Consultar novamente para acompanhar a confirmação", "Check again for confirmation");
+    return `<section class="surface invest-stack" id="pix-receipt">
+      <h2>${T("Comprovante Pix", "Pix receipt")}</h2>
+      <p>${T("Número da ordem", "Order number")} · <strong id="pix-receipt-order">${esc(order.txid)}</strong> ·
+        ${fmtMoney(order.amountCents / 100, "BRL")}</p>
+      <ol class="invest-tracker" id="pix-receipt-events">${order.timeline.map(({ at, state: status }) => {
+        const [label, origin] = Object.hasOwn(events, status) ? events[status] : [status, "Damlu"];
+        return `<li><div><b>${esc(label)}</b><small><time datetime="${esc(at)}">${dateTime.format(new Date(at))}</time> · ${origin}</small></div></li>`;
+      }).join("")}</ol>
+      <p><b>${T("Próxima ação", "Next action")}</b> · ${next}</p>
+      <button type="button" class="btn outline" data-action="pix-refresh-order" ${state.busy ? "disabled" : ""}>${T("Consultar esta ordem", "Check this order")}</button>
+      ${receipt ? renderSettlement(order, receipt) : ""}
+    </section>`;
+  }
+
+  function renderSettlement(order, receipt) {
     const amount = receipt.amountCents / 100;
     const confirmation = new Date(receipt.confirmedAt).toLocaleString(T("pt-BR", "en-US"), { dateStyle: "medium", timeStyle: "short" });
-    return `<section class="surface invest-stack"><h2>${T("Comprovante Pix", "Pix receipt")}</h2>
-      <dl class="invest-facts">
+    return `<dl class="invest-facts">
         <div><dt>${deposit(order) ? T("Valor creditado", "Amount credited") : T("Valor pago", "Amount paid")}</dt><dd>${fmtMoney(amount, "BRL")}</dd></div>
         <div><dt>${T("Destino", "Destination")}</dt><dd>${deposit(order) ? T("Conta Global em BRL", "BRL Global Account")
           : `${showShares(receipt.shares)} ${T("cotas Damlu Treasury USD", "Damlu Treasury USD shares")}`}</dd></div>
@@ -178,8 +210,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           ? `<a href="${esc(receipt.explorerUrl)}" target="_blank" rel="noopener noreferrer">Sepolia · Etherscan ↗</a>`
           : T("Confirmação no cenário local", "Confirmation in the local scenario")}</dd></div>
       </dl>
-      ${deposit(order) ? `<button class="btn" data-page="simulation">${T("Converter câmbio", "Exchange currencies")} →</button>` : `<button class="btn outline" data-page="token">${T("Ir à carteira", "Go to portfolio")} →</button>`}
-    </section>`;
+      ${deposit(order) ? `<button class="btn" data-page="simulation">${T("Converter câmbio", "Exchange currencies")} →</button>` : `<button class="btn outline" data-page="token">${T("Ir à carteira", "Go to portfolio")} →</button>`}`;
   }
 
   function showShares(shares) { return investor.get().prefs.private ? "••••" : shares; }
@@ -259,12 +290,28 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
 
   function renderIfOpen() { if (app.page === "pix") shell(); }
 
+  const orderSelectionKey = () => `damlu-pix-order:${walletId}`;
+
+  function selectOrder(order) {
+    state.order = order;
+    if (!walletId) return;
+    try {
+      if (order) sessionStorage.setItem(orderSelectionKey(), order.id);
+      else sessionStorage.removeItem(orderSelectionKey());
+    } catch {}
+  }
+
+  function rememberedOrder() {
+    try { return sessionStorage.getItem(orderSelectionKey()); }
+    catch { return null; }
+  }
+
   function keepOrder(order, active = true) {
     if (!order) return;
     state.history = [order, ...state.history.filter(item => item.id !== order.id)]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     if (!order.receipt || verifyBridgeReceipt(order)) investor.syncPix(order);
-    if (active) state.order = order;
+    if (active) selectOrder(order);
   }
 
   function keepRedemption(redemption) {
@@ -277,13 +324,16 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   async function loadHistory() {
     const [{ orders }, { redemptions }, { profile }] = await Promise.all([api("/api/orders"), api("/api/redemptions"), api("/api/session")]);
     walletId = profile.walletId;
+    state.history = [];
+    state.redemptions = [];
     [...orders].reverse().forEach(order => keepOrder(order, false));
     pendingRedemptions.clear();
     redemptions.forEach(item => {
       if (item.status === "REDEMPTION_PENDING") pendingRedemptions.set(item.orderId, item);
       else keepRedemption(item);
     });
-    state.order = state.history[0] ?? null;
+    const remembered = rememberedOrder();
+    selectOrder(state.history.find(order => order.id === remembered) ?? state.history[0] ?? null);
     state.historyReady = true;
   }
 
@@ -381,7 +431,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     const { action, pixScenario, pixOrder } = el.dataset;
     if (state.busy || state.loading) return;
     if (pixOrder) {
-      state.order = state.history.find(order => order.id === pixOrder) ?? state.order;
+      selectOrder(state.history.find(order => order.id === pixOrder) ?? state.order);
       state.notice = "";
       state.error = "";
       shell();
@@ -443,8 +493,18 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         });
         break;
       }
+      case "pix-refresh-order": {
+        if (!state.order) return;
+        const id = state.order.id;
+        run(async () => {
+          const { order } = await api(`/api/orders/${encodeURIComponent(id)}`);
+          keepOrder(order);
+          state.notice = T("Ordem atualizada.", "Order updated.");
+        });
+        break;
+      }
       case "pix-new-order":
-        state.order = null;
+        selectOrder(null);
         state.error = "";
         state.notice = "";
         state.issueShares = true;

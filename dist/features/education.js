@@ -29,6 +29,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     lesson: 0,
     pre: {},
     post: {},
+    explanations: {},
     feedback: "",
     voiceTranscript: "",
     voiceLearning: createVoiceLearning(),
@@ -525,6 +526,22 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     }).join("")}</section>`;
   }
 
+  function renderExplanationComparison(lesson, data) {
+    const attempt = state.explanations[lesson.id];
+    if (!attempt?.initial) return "";
+    return `<details id="lesson-explanations">
+      <summary>${T("Comparar minhas explicações", "Compare my explanations")}</summary>
+      <h3>${data.title}</h3>
+      <dl>
+        <dt>${T("Minha explicação inicial", "My initial explanation")}</dt><dd>${esc(attempt.initial)}</dd>
+        <dt>${T("Minha explicação após a lição", "My explanation after the lesson")}</dt>
+        <dd>${attempt.final ? esc(attempt.final) : T("Responda novamente após ler a lição.", "Answer again after reading the lesson.")}</dd>
+      </dl>
+      <p><strong>${T("Em outras palavras", "In everyday terms")}</strong> · ${data.analogy}</p>
+      ${lesson.id === "record" ? `<p>${institutionalRisk()}</p>` : ""}
+    </details>`;
+  }
+
   function renderLessons() {
     const lesson = lessons[state.lesson];
     const data = contentFor(lesson);
@@ -544,6 +561,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
         ${stage === "pre" || stage === "post" ? `<div class="field"><label for="lesson-answer">${data.question}</label><textarea id="lesson-answer" placeholder="${T("Responda com suas palavras...", "Answer in your own words...")}"></textarea></div><div class="button-row"><button class="btn" data-action="check-lesson">${T("Verificar resposta", "Check answer")} ↗</button><button class="btn outline" data-action="dictate-answer">${T("Falar resposta", "Dictate answer")} ◉</button></div>` : ""}
         ${stage === "learn" ? `<div class="button-row"><button class="btn" data-action="to-post">${T("Agora quero explicar", "Let me explain it now")} ↗</button><button class="btn outline" data-action="open-lina-voice">${T("Ouvir e conversar com a Lina", "Listen and talk with Lina")}</button></div>` : ""}
         ${state.feedback ? `<div class="result ${state.feedback.startsWith("✓") ? "" : "warn"}" role="status">${esc(state.feedback)}</div>` : ""}
+        ${renderExplanationComparison(lesson, data)}
         ${lesson.id in state.post ? renderQuiz(lesson.id) : ""}
         ${stage === "complete" ? `<div class="button-row"><button class="btn" data-action="next-lesson">${state.lesson === order.at(-1) ? T("Ver meu resultado", "See my results") : T("Próxima lição", "Next lesson")} ↗</button></div>` : ""}
       </div>
@@ -662,23 +680,28 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       }
       const l = lessons[state.lesson];
       const stage = state.eduStage;
+      if (stage !== "pre" && stage !== "post") return;
       let points, followup = "";
       el.disabled = true;
       try {
         const r = await requestAssistant({screen:"education", question:answer.slice(0,500), concept:l.id,
           locale:app.lang, audience:effectiveProfile(), exercise:true, observations:state.observations[l.id] || []});
-        if (state.eduStage !== stage || lessons[state.lesson] !== l || app.page !== "education") return;
         if (!Number.isFinite(r.mastery) || typeof r.observed !== "boolean") throw Error();
+        if (state.eduStage !== stage || lessons[state.lesson] !== l || app.page !== "education") return;
         state.observations[l.id] = [...(state.observations[l.id] || []),r.observed].slice(-20);
         points = Math.round(r.mastery * 100);
         followup = r.claims.join(" ");
       } catch { points = score(answer, l); }
       finally { el.disabled = false; }
-      if (state.eduStage === "pre") {
+      if (state.eduStage !== stage || lessons[state.lesson] !== l || app.page !== "education") return;
+      const explanations = state.explanations[l.id] ??= {};
+      if (stage === "pre") {
+        explanations.initial = answer;
         state.pre[l.id] = points;
         state.eduStage = "learn";
         state.feedback = T("Resposta inicial registrada. Leia a explicação e tente novamente.", "Initial answer recorded. Read the explanation and try again.");
       } else {
+        explanations.final = answer;
         state.post[l.id] = points;
         state.eduStage = "complete";
         state.feedback = points >= 68 ? T(`✓ Você conectou ideias importantes. Antes: ${state.pre[l.id]}%, agora: ${points}%.`, `✓ You connected key ideas. Before: ${state.pre[l.id]}%, now: ${points}%.`) : T(`Vamos revisar: ${l.pt.help} Antes: ${state.pre[l.id]}%, agora: ${points}%.`, `Let's review: ${l.en.help} Before: ${state.pre[l.id]}%, now: ${points}%.`);
