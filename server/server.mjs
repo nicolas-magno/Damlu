@@ -5,6 +5,8 @@ import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
+import {createHttpSecurity} from './http-security.mjs';
+import {createAssistantProxy, createSecurityLogger} from './compliance-observability.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const dist=resolve(root,'dist');
@@ -19,16 +21,30 @@ if(publicOrigin){
   const url=new URL(publicOrigin);
   if(url.protocol!=='https:'||url.origin!==publicOrigin)throw new Error('DAMLU_PUBLIC_ORIGIN deve ser uma origem HTTPS sem barra final.');
 }
+const logSecurity=createSecurityLogger();
+const security=createHttpSecurity({trustedProxy:process.env.DAMLU_TRUSTED_PROXY_IP,emit:logSecurity});
+const proxyKey=process.env.DAMLU_ASSISTANT_PROXY_KEY;
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.glb':'model/gltf-binary','.wasm':'application/wasm','.md':'text/markdown; charset=utf-8'};
-function send(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data))}
+function sendJson(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data))}
 async function body(req,limit=40_000){let text='';for await(const chunk of req){text+=chunk;if(text.length>limit)throw Object.assign(new Error('Corpo muito grande.'),{status:413})}return text}
 function parseJson(raw){try{return raw?JSON.parse(raw):{}}catch{throw Object.assign(new Error('JSON inválido.'),{status:400})}}
 const cookieToken=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('damlu_demo='))?.slice(11)||'';
-async function requireSession(req){const session=await service.session(cookieToken(req));if(!session)throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
+async function requireSession(req){const session=await service.session(cookieToken(req));if(!session||!(Date.parse(session.createdAt)>Date.now()-86400000))throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
 function sameOrigin(req){if(!req.headers.origin)return;const expected=publicOrigin||`http://${req.headers.host}`;if(req.headers.origin!==expected)throw Object.assign(new Error('Origem não permitida.'),{status:403})}
 const handler=async(req,res)=>{
+  let send = sendJson;
   try{
     const url=new URL(req.url,`http://${req.headers.host||'127.0.0.1'}`);const path=url.pathname;
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options','DENY');
+    const gate = security.inspect(req,url);
+    if (gate.retryAfter) return send(res,429,{code:'RATE_LIMITED',message:'Aguarde antes de tentar novamente.'},{'Retry-After':String(gate.retryAfter)});
+    res.once('finish',()=>security.record(gate,res.statusCode));
+    const assistant = req.method === 'POST' && path === '/v1/assistant/turn'
+      ? createAssistantProxy({ ...gate, proxyKey, emit:logSecurity }) : null;
+    if (assistant) send = assistant.wrap(sendJson);
+    const fetch = assistant?.fetch ?? globalThis.fetch;
     const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
     if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
       sameOrigin(req);

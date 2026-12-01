@@ -6,13 +6,21 @@
     "kty": "OKP"
   },
   "payload": {
-    "version": "local-demo-v1",
-    "issuedAt": "2026-11-27T00:00:00Z",
+    "version": "local-demo-v2",
+    "issuedAt": "2026-12-01T19:45:51.633Z",
     "expiresAt": "2027-12-31T23:59:59Z",
     "identifiers": [
       "demo.damlu.local",
-      "demo-001"
+      "demo-001",
+      "0xe2a4c117b66378c2717d108baba01e39f15d6e50"
+    ],
+    "chainAddresses": [
+      {
+        "address": "0xe2a4c117b66378c2717d108baba01e39f15d6e50",
+        "chainId": 11155111,
+        "role": "operator"
+      }
     ]
   },
-  "signature": "M-fnJS2xsLB1lpYipz5o4Quq2sP8npzeAZ6LMNDt5sEhR4yi4RXwuv38qf5hq1QDWh2OYA9dAIRgdm25Qwo5CA"
+  "signature": "WgMB6-gNLdWy_vfPn0K8h8MG_5XKjBZs4qKNdP-Ll7fThW4aRaZO1YgQ6akvZ41Pp0qDGD7vfkOmpAvYBPs0AQ"
 }

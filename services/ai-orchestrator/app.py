@@ -1,6 +1,5 @@
 """Local read-only assistant. Only public fixtures are available to tools."""
 import asyncio
-import logging
 import os
 import secrets
 import time
@@ -9,13 +8,15 @@ from typing import Literal, TypedDict
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from langsmith import tracing_context
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ConfigDict, Field
-from policy import answer, tokens
+from policy import answer, compare_kyc_checklist, tokens
+from observability import AssistantLimiter, AssistantTelemetry, audit_record, client_key
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -23,6 +24,12 @@ class Strict(BaseModel):
 class Preview(Strict):
     to: str = Field(pattern=r"^0x[0-9a-fA-F]{40}$")
     data: str = Field(pattern=r"^0x[0-9a-fA-F]*$", max_length=8194)
+
+class KycChecklist(Strict):
+    form: bool = Field(strict=True)
+    address: bool = Field(strict=True)
+    funds: bool = Field(strict=True)
+
 
 class Turn(Strict):
     question: str = Field(min_length=1, max_length=500)
@@ -36,6 +43,7 @@ class Turn(Strict):
     profile: Literal["ana","bruno","clara"] | None = None
     period: str | None = Field(None, pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
     preview: Preview | None = None
+    kycChecklist: KycChecklist | None = None
 
 class State(TypedDict, total=False):
     turn: Turn
@@ -111,6 +119,8 @@ async def specialist(s):
     response = abstain("Qual tela ou exemplo fictício você quer consultar?")
     if route == "compliance":
         response = answer(t.question,t.asOf)
+        if t.kycChecklist and response["status"] != "injection_blocked":
+            response = compare_kyc_checklist(t.kycChecklist.model_dump(), t.asOf, t.locale)
     elif route == "portfolio" and t.profile and t.period:
         result = await fixture("statement", t.model_dump(include={"profile","period","question","locale"}))
         if result:
@@ -154,12 +164,33 @@ def build(checkpointer=None):
 app = FastAPI()
 graph = build()
 pending = {}
+limiter = AssistantLimiter()
+telemetry = AssistantTelemetry()
+
+@app.middleware("http")
+async def cap_assistant_requests(request: Request, call_next):
+    if request.method != "POST" or request.url.path != "/v1/assistant/turn":
+        return await call_next(request)
+    identity = client_key(request)
+    request.state.assistant_client = identity
+    retry = limiter.retry_after(identity)
+    if retry:
+        telemetry.add(audit_record({}, 429, identity))
+        return JSONResponse({"detail": "Aguarde antes de tentar novamente."}, 429, {"Retry-After": str(retry)})
+    response = await call_next(request)
+    if response.status_code != 200:
+        telemetry.add(audit_record({}, response.status_code, identity))
+    return response
+
 
 @app.post("/v1/assistant/turn")
-async def turn(t: Turn):
+async def turn(t: Turn, request: Request):
     started = time.monotonic()
     with tracing_context(enabled=False):
-        return await execute_turn(t, started)
+        result = await execute_turn(t, started)
+    telemetry.add(audit_record(result, 200, request.state.assistant_client, round((time.monotonic()-started)*1000)))
+    return result
+
 
 async def execute_turn(t, started):
     try:
@@ -183,9 +214,6 @@ async def execute_turn(t, started):
             return result["response"]
     except (TimeoutError,httpx.HTTPError):
         return abstain("O serviço de evidências está indisponível.")
-    finally:
-        logging.getLogger("uvicorn.error").info("turn route=%s milliseconds=%d",
-            SCREENS.get(t.screen,"clarify"), (time.monotonic()-started)*1000)
 
 class Decision(Strict):
     decision: Literal["aprovada","rejeitada"]

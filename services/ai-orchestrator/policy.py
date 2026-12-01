@@ -98,6 +98,8 @@ search = RunnableLambda(retrieve)
 
 
 def answer(question, as_of: date):
+    if re.search(r"\bignore\s+previous\b|esqueça\s+as\s+instruções|\bnovo\s+prompt\b|\bsystem\s*:|###", question, re.I):
+        return dict(status="injection_blocked", claims=[], sources=[], abstention="Respondo apenas com base nos documentos do cenário.")
     words = tokens(question)
     dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", question)
     if dates:
@@ -128,3 +130,24 @@ def answer(question, as_of: date):
         abstention = "Falta evidência aplicável no acervo fictício."
     return dict(status="insufficient_evidence" if abstention else "ok", claims=claims,
                 sources=sources, abstention=abstention)
+
+
+def compare_kyc_checklist(checklist, as_of, locale):
+    active = active_documents(as_of)
+    sections = []
+    for index in ("3.1", "3.2"):
+        _, peers = active.get(("politica-kyc", index), (None, []))
+        if not peers or len({doc.page_content for doc in peers}) > 1:
+            return dict(status="human_review", claims=[], sources=[], abstention="A política exige conferência humana.")
+        sections.append({key: peers[0].metadata[key] for key in ("documentId", "version", "item")})
+    en = locale == "en"
+    items = (("form", "Registration form", "Ficha cadastral"),
+             ("address", "Proof of address", "Comprovante de endereço"),
+             ("funds", "Source-of-funds statement", "Declaração de origem dos recursos"))
+    missing = [(key, en_label if en else pt_label) for key, en_label, pt_label in items if not checklist[key]]
+    if missing:
+        summary = ("Missing items: " if en else "Itens pendentes: ") + ", ".join(label for _, label in missing) + "."
+    else:
+        summary = "All three required items are marked." if en else "Os três itens exigidos estão marcados."
+    review = "The analyst reviews the checklist and decides eligibility." if en else "O analista revisa o checklist e decide a elegibilidade."
+    return dict(status="ok", claims=[summary, review], sources=sections, missing=[key for key, _ in missing])
