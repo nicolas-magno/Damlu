@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "countries": {
+    "BR": { "directReceipt": true, "documents": ["inventario"], "reason": "Inventário e tributos locais sujeitos a validação humana." },
+    "US": { "directReceipt": true, "documents": ["probate", "identificacao-fiscal"], "reason": "Probate e identificação fiscal sujeitos a validação humana." },
+    "PT": { "directReceipt": true, "documents": ["habilitacao"], "reason": "Habilitação sucessória sujeita a validação humana." },
+    "KY": { "directReceipt": true, "documents": ["registro-estrutura"], "reason": "Registro da estrutura sujeito a validação humana." },
+    "DE": { "directReceipt": false, "documents": ["certidao"], "reason": "Cenário fictício: regra local impede recebimento direto; requer solução jurídica alternativa." }
+  }
+}

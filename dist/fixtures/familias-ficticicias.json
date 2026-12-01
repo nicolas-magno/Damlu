@@ -36,6 +36,17 @@
         "PT": "Simulated inheritance stamp duty; spouses and direct descendants are exempt.",
         "BR": "Simulated ITCMD; assets abroad follow state-specific rules."
       }
+    },
+    {
+      "id": "alemao",
+      "titular": "Helena Exemplo (fictício)",
+      "pais": "BR",
+      "beneficiarios": [
+        { "id": "erik", "nome": "Erik Exemplo (fictício)", "pais": "DE", "percentual": 100, "menor": false }
+      ],
+      "jurisdicaoEstrutura": "KY",
+      "regrasJurisdicao": { "DE": "Regra local fictícia impede recebimento direto da cota; exige solução jurídica alternativa." },
+      "regrasJurisdicaoEn": { "DE": "Fictional local rule bars direct receipt of shares; an alternative legal solution is required." }
     }
   ]
 }

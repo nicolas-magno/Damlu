@@ -5,6 +5,7 @@ import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
+import {answerLinaChat,resolveGroqApiKey} from './lina-chat.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const dist=resolve(root,'dist');
@@ -30,6 +31,11 @@ const handler=async(req,res)=>{
   try{
     const url=new URL(req.url,`http://${req.headers.host||'127.0.0.1'}`);const path=url.pathname;
     const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
+    if (req.method === 'POST' && path === '/api/chat') {
+      sameOrigin(req);
+      const input = parseJson(await body(req, 10_000));
+      return send(res, 200, await answerLinaChat(input, { apiKey: resolveGroqApiKey(process.env, env) }));
+    }
     if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
       sameOrigin(req);
       const raw = await body(req,quant ? 100_000 : 40_000);

@@ -4,7 +4,7 @@ import { evaluateConcept, quizBank, quizProgress, projectDiversification, loadDi
 import { createVoiceLearning, ingestVoiceTranscript } from "../voice-learning.js";
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage, voiceFailureCode } from "../voice-errors.js";
-import { assistantTurn, requestAssistant, localLinaAnswer, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
+import { assistantTurn, requestAssistant, localLinaAnswer, resolveLinaReply, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
 
 export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast, shell, paintWidget }) {
   const state = {
@@ -76,6 +76,9 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   async function sendChatMessage(text, selectedArea, selectedLocale) {
     text = String(text || "").trim().slice(0, 500);
     if (!text || state.chatLoading) return;
+    state.chatInput = "";
+    const input = $("#chat-input");
+    if (input) input.value = "";
     const tourLocale = selectedArea ? null : linaTourLocale(text);
     const followingTour = state.chatHistory.some(message => message.tour);
     const area = selectedArea || (followingTour ? linaAreaForQuestion(text) : null);
@@ -84,31 +87,36 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     if (/\b(?:sou adolescente|i am a teenager|i'm a teenager)\b/i.test(text)) state.detectedProfile = "teen";
     if (/\b(?:sou (?:pai|mãe|responsável familiar)|i am a parent|i'm a parent)\b/i.test(text)) state.detectedProfile = "parent";
     state.chatHistory.push({ role: "user", content: text });
-    state.chatInput = "";
     state.chatError = "";
     if (tourLocale || area) {
-      const content = area ? area[lang === "en" ? 4 : 3] : localLinaAnswer(text, app.page, lang);
+      const content = area ? area[lang === "en" ? 4 : 3] : localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
       state.chatHistory.push({ role: "assistant", content, lang, tour: Boolean(tourLocale), page: area?.[0] });
     } else {
       state.chatLoading = true;
       redraw(); scrollChat();
+      const pendingInput = $("#chat-input");
+      if (pendingInput) { pendingInput.value = ""; if (state.widgetOpen) pendingInput.focus(); }
       const concept = state.mode === "lessons" ? lessons[state.lesson].id : state.currentConcept;
       const fixture = app.page === "statement" ? window.__damluStatementFixture : null;
       let content;
       try {
         content = await assistantTurn({screen:app.page, question:text, locale:lang,
+          history: state.chatHistory.slice(-8).map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
+          context: { screen: app.page, data: app.page === 'trust' ? { hasPreview: Boolean(window.__damluPreview) } : {} },
           preview:app.page === "trust" ? window.__damluPreview : undefined,
           concept, audience:effectiveProfile(), observations:state.observations[concept] || [], ...fixture});
       } catch {
-        content = localLinaAnswer(text, app.page, lang);
+        content = localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
       } finally {
         state.chatLoading = false;
       }
+      content = resolveLinaReply(text, app.page, lang, state.chatHistory.slice(-8), content);
       state.chatHistory.push({ role: "assistant", content, lang });
     }
     redraw();
     scrollChat();
-    if (state.widgetOpen) setTimeout(() => $("#chat-input")?.focus(), 0);
+    const nextInput = $("#chat-input");
+    if (nextInput) { nextInput.value = ""; if (state.widgetOpen) nextInput.focus(); }
   }
 
   function score(text, lesson) {
@@ -282,7 +290,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   }
 
   function presenceState(hint) {
-    if (state.voiceSpeaking || state.reading) return "speaking";
+    if (state.voiceSpeaking) return "speaking";
     if (state.voiceStatus === "connecting" || state.voiceProcessing || state.chatLoading) return "thinking";
     if (state.voiceStatus === "live" || state.dictating) return "listening";
     if (state.voiceStatus === "error") return "unavailable";
@@ -350,8 +358,6 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
         </div>
         <div class="lina-widget-footer">
           <button class="btn outline" type="button" data-action="lina-tour">${T("Conhecer a Damlu", "Tour Damlu")}</button>
-          ${state.chatHistory.some(message => message.role === "assistant") && "speechSynthesis" in window
-            ? `<button class="btn outline" type="button" data-action="speak-chat">🔊 ${T("Ouvir", "Listen")}</button>` : ""}
           <button class="btn outline" type="button" data-action="start-vapi" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${state.voiceStatus === "connecting" ? T("Conectando…", "Connecting…") : T("Conversar por voz", "Voice conversation")}</button>
         </div>
       </div>
@@ -460,25 +466,12 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       return;
     }
     if (action === "close-lina") {
-      window.speechSynthesis?.cancel();
-      state.reading = false;
       state.widgetOpen = false;
       if (window.__lina?.hint) {
         window.__lina.say(window.__lina.hint.pose, window.__lina.hint.message, window.__lina.hint.message, { spot: "guide" });
       }
       redraw();
       $('#lina-companion-bar [data-action="open-lina"]')?.focus();
-      return;
-    }
-    if (action === "speak-chat") {
-      const message = state.chatHistory.findLast(entry => entry.role === "assistant");
-      if (!message || !("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(message.content);
-      utterance.lang = (message.lang ?? app.lang) === "en" ? "en-US" : "pt-BR";
-      utterance.onstart = () => { state.reading = true; paintWidget(); };
-      utterance.onend = utterance.onerror = () => { state.reading = false; paintWidget(); };
-      window.speechSynthesis.speak(utterance);
       return;
     }
     if (action?.startsWith("mode-")) { state.mode = action.slice(5); shell(); return; }
