@@ -361,8 +361,17 @@ try {
       await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({path: `${out}/painel-cotas.png`});
-      await page.route('**/v1/assistant/turn', route => route.fulfill({status: 503}));
-      await checkInvestorJourney(page, base);
+      const investorPage = await browser.newPage({ viewport });
+      try {
+        await investorPage.goto(new URL('#login', base).href);
+        await investorPage.getByLabel('E-mail').fill('investor-journey@example.test');
+        await investorPage.getByRole('button', {name: 'Entrar com e-mail'}).click();
+        await investorPage.waitForURL('**/#home');
+        await investorPage.route('**/v1/assistant/turn', route => route.fulfill({status: 503}));
+        await checkInvestorJourney(investorPage, base);
+      } finally {
+        await investorPage.close();
+      }
     }
     await context.close();
   }
