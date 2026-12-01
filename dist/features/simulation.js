@@ -110,7 +110,7 @@ export function createSimulationPage(context) {
           <input id="fx-credit" type="text" inputmode="decimal" autocomplete="off" aria-describedby="fx-preview" ${lock ? "readonly" : ""} value="${esc(sideValue("credit", q))}"></div>
           <div class="field"><label for="fx-to">${T("Moeda de destino", "Receiving currency")}</label>
           <select id="fx-to" ${lock ? "disabled" : ""}>${options(state.to)}</select></div></div>
-        <p id="fx-preview" class="invest-preview" role="status">${preview(q)}</p>
+        <p id="fx-preview" class="invest-preview transaction-total" role="status">${preview(q)}</p>
         ${hideAmounts ? `<p class="muted">${T("Mostre os valores no cabeçalho para revisar a conversão.", "Show amounts in the header to review the exchange.")}</p>` : ""}
         ${lock ? `<div class="invest-review">
           <h3>${T("Revise sua conversão", "Review your exchange")}</h3>
@@ -120,7 +120,7 @@ export function createSimulationPage(context) {
           </div>` : `<div class="button-row"><button id="fx-lock" class="btn" data-action="fx-lock" ${q && !hideAmounts ? "" : "disabled"}>${T("Travar cotação por 30 s", "Lock rate for 30 seconds")}</button>
           <button class="btn outline" data-action="fx-schedule-toggle" aria-expanded="${state.scheduleOpen}" ${hideAmounts ? "disabled" : ""}>${T("Definir cotação-alvo", "Set a target rate")}</button></div>`}
         ${state.scheduleOpen && !lock && !hideAmounts ? renderSchedule() : ""}
-        ${state.error ? `<p role="alert" class="result warn">${esc(state.error)}</p>` : ""}
+        ${state.error ? `<p role="alert" class="result warn action-blocked">${esc(state.error)}</p>` : ""}
         ${state.notice ? `<p role="status" class="result">${esc(state.notice)}</p>` : ""}
         ${state.done ? `<section class="invest-review"><h3>${T("Conversão concluída", "Exchange complete")}</h3>
           <p>${T("Debitamos", "We debited")} ${fmtMoney(state.done.debit, state.done.from)} ${T("e creditamos", "and credited")} ${fmtMoney(state.done.credit, state.done.to)}.</p>

@@ -46,13 +46,6 @@
 .investor-tabs[hidden] { display: none; }
 .investor-tabs .tab { min-height: 42px; color: var(--investor-muted); border-radius: .45rem; }
 .investor-tabs .tab.active { color: var(--investor-ink); background: #dcece3; border-color: #bdd6c5; }
-.investor-shell :focus-visible, .investor-dialog :focus-visible, #lina-root :focus-visible, .investor-mobile :focus-visible {
-  outline: 3px solid #296fa7;
-  outline-offset: 3px;
-}
-.investor-shell h1[tabindex="-1"]:focus { outline: none; }
-.investor-shell .sidebar :focus-visible { outline-color: #d1f4e5; }
-
 .investor-shell .top-actions { gap: .45rem; }
 .investor-shell .top-actions select {
   min-height: 40px;
@@ -112,9 +105,7 @@
 .investor-switch { display: flex; align-items: center; justify-content: flex-start; gap: .7rem; margin: .8rem 0; font-weight: 700; }
 .investor-switch input { width: 20px; height: 20px; accent-color: var(--investor-accent); }
 .account-language { margin: .65rem 0; width: max-content; }
-.investor-search-list, .investor-notice-list { list-style: none; padding: 0; margin: .6rem 0; }
-.search-result { width: 100%; min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: .6rem; text-align: left; padding: .6rem .8rem; border: 0; border-bottom: 1px solid var(--investor-line); background: white; color: var(--investor-ink); font: inherit; cursor: pointer; }
-.search-result:hover { background: #ecf6ef; }
+.investor-notice-list { list-style: none; padding: 0; margin: .6rem 0; }
 .investor-notice-list li { padding: .75rem 0; border-bottom: 1px solid var(--investor-line); display: grid; gap: .2rem; }
 .investor-notice-list time { color: var(--investor-muted); font-size: .8rem; }
 
@@ -473,37 +464,6 @@ body:has(.lina-companion[data-presence='hidden']) .voice-panel .lina-portrait {
   display: none;
 }
 
-#jury-route { position: relative; }
-#jury-route summary {
-  display: grid;
-  align-items: center;
-  min-height: 40px;
-  padding: .35rem .65rem;
-  border: 1px solid var(--investor-line);
-  border-radius: .55rem;
-  cursor: pointer;
-  font-weight: 700;
-  white-space: nowrap;
-}
-#jury-route summary::-webkit-details-marker { display: none; }
-#jury-route .jury-compact { display: none; }
-#jury-route nav {
-  position: absolute;
-  top: calc(100% + .35rem);
-  right: 0;
-  width: min(17rem, calc(100vw - 1.5rem));
-  max-height: calc(100dvh - 5rem);
-  overflow: auto;
-  padding: .35rem;
-  background: var(--investor-surface);
-  border: 1px solid var(--investor-line);
-  border-radius: .65rem;
-  box-shadow: var(--shadow);
-}
-#jury-route a { display: block; padding: .52rem .6rem; border-radius: .4rem; text-decoration: none; }
-#jury-route a b { color: var(--investor-accent); margin-right: .35rem; }
-#jury-route a:hover, #jury-route a[aria-current="page"] { background: #e8f2ea; }
-
 .lina-portrait-button {
   display: grid;
   place-items: center;
@@ -535,16 +495,8 @@ body:has(.lina-companion[data-presence='hidden']) .voice-panel .lina-portrait {
 #lina-root .lina-widget--open .lina-companion-card { z-index: 0; }
 #lina-root .lina-speech-bubble { margin-right: 4.5rem; max-width: calc(100vw - 6rem); }
 
-@media (max-width: 825px) {
-  #jury-route .jury-title { display: none; }
-  #jury-route .jury-compact { display: inline; }
-}
 @media (max-width: 700px) {
   .investor-shell > .topbar { gap: .35rem; }
-  #jury-route-slot { position: static; }
-  #jury-route { position: static; }
-  #jury-route summary { padding-inline: .3rem; font-size: .75rem; }
-  #jury-route nav { top: 100%; right: .65rem; }
   .investor-mobile { grid-template-columns: repeat(5, minmax(0, 1fr)); padding-right: 3.5rem; }
   .investor-mobile > button { min-width: 0; }
   .lina-portrait-button { width: 44px; height: 44px; }

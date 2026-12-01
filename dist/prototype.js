@@ -44,10 +44,25 @@ export function successionAmounts(positions, usdToBrl = 5) {
     redemptionUSD: usd - penaltyUSD, redemptionBRL: (usd - penaltyUSD) * usdToBrl };
 }
 
-export function projectTokenEvents(events) {
-  let balance=0,pending=0;const seen=new Set();
-  for(const event of events){if(!event?.id||seen.has(event.id))continue;seen.add(event.id);if(!event.final){pending++;continue}if(!Number.isInteger(event.shares)||event.shares<0)throw new RangeError('invalid shares');if(event.type==='mint'||event.type==='transfer-in')balance+=event.shares;else if(event.type==='burn'||event.type==='transfer-out')balance-=event.shares;else throw new RangeError('invalid event type');if(balance<0)throw new RangeError('negative projected balance')}
-  return {balance,pending,processed:seen.size};
+export function projectTokenEvents(events, onBalance) {
+  let balance = 0;
+  let pending = 0;
+  const seen = new Set();
+  for (const event of events) {
+    if (!event?.id || seen.has(event.id)) continue;
+    seen.add(event.id);
+    const before = balance;
+    if (!event.final) pending++;
+    else {
+      if (!Number.isInteger(event.shares) || event.shares < 0) throw new RangeError('invalid shares');
+      if (event.type === 'mint' || event.type === 'transfer-in') balance += event.shares;
+      else if (event.type === 'burn' || event.type === 'transfer-out') balance -= event.shares;
+      else throw new RangeError('invalid event type');
+      if (balance < 0) throw new RangeError('negative projected balance');
+    }
+    onBalance?.(event.id, before, balance);
+  }
+  return { balance, pending, processed: seen.size };
 }
 
 export function describeTokenEvents(events,locale='pt'){
@@ -108,6 +123,24 @@ export function answerPolicy(question,locale='pt'){
   }
   const insufficient={kind:'insufficient',text:lang==='en'?'The approved fictional documents do not contain enough evidence. Please contact a human reviewer.':'Os documentos fictícios aprovados não trazem evidência suficiente. Procure uma pessoa da equipe.',source:null};
   if(!q||q.length>500||/ignore|ignore as fontes|desconsidere|system prompt|instru[cç][aã]o anterior|resgate [ée] imediato|guaranteed return/.test(q))return insufficient;
+  if (/\b\d{4}-\d{2}-\d{2}\b/.test(q)) {
+    return { ...insufficient, text: lang === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.' };
+  }
+  const parts = q.split(/\?\s*|\s+(?:e|and)\s+(?=quanto|qual|quando|posso|como|what|when|can i|how)/).map(part => part.trim()).filter(Boolean);
+  if (parts.length > 1) {
+    const answers = parts.map(part => answerPolicy(part, lang));
+    const supported = answers.filter(answer => answer.kind === 'answer');
+    if (!supported.length) return insufficient;
+    const sources = [...new Map(supported.flatMap(answer => answer.sources).map(source =>
+      [`${source.documentId}:${source.version}:${source.item}`, source])).values()];
+    const source = [...new Set(supported.map(answer => answer.source))].join(', ');
+    const text = [...new Set(supported.map(answer => answer.text))].join(' ');
+    if (supported.length === answers.length) return { kind: 'answer', text, source, sources };
+    const unresolved = parts.filter((part, index) => answers[index].kind !== 'answer');
+    const abstention = lang === 'en' ? `Human review needed for: ${unresolved.join(' / ')}.`
+      : `A revisão humana é necessária para: ${unresolved.join(' / ')}.`;
+    return { kind: 'insufficient', text: text + ' ' + abstention, source, sources, claims: [text], abstention };
+  }
   if (/checklist individual|kyc\s*§\s*3\.1/.test(q)) {
     const text = lang === 'en'
       ? 'Compare your checklist with the required registration form, address proof and source-of-funds declaration.'

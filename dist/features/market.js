@@ -1,4 +1,5 @@
-import { readMarketReserve, sendMarketTransfer } from '../sepolia-client.js';
+import { readMarketReserve } from "../sepolia-client.js";
+import { createMarketTransferForm } from "./market-transfer.js";
 import { ASSETS } from "./assets.js";
 import { createMarketDemo, directTransfer, openMarketOffer, placeMarketBid, acceptMarketBid, cancelMarketOffer, expireMarketOffer, marketBlockReason } from "../market-demo.js";
 import { renderMarket, renderInvestorMarket, marketActionLabels, marketNextSteps } from "../market-view.js";
@@ -9,7 +10,7 @@ const pricingGuide = ["O spread remunera a estrutura pelo serviço de liquidaç�
 const marketInventory = { "euro-liquidity": 15, "global-equity": 12 };
 const marketBook = ASSETS.filter(asset => Object.hasOwn(marketInventory, asset.id));
 
-export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, shell, investor, $ }) {
+export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, shell, investor, $, linaHelp }) {
   let marketDemo = createMarketDemo();
   let last = null;
   let guide = null;
@@ -21,9 +22,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
   let selectedCurrency = "EUR";
   let p2pFeedback = null;
   let reserveInterval;
-  let onChain = null;
-  let transferBusy = false;
-  let transferFields = { destination: "", quantity: "" };
+  const transfer = createMarketTransferForm({ app, T, esc, shell, $ });
   let reserveRequest = 0;
   const scenario = () => {
     if (!scenarios.has(selectedCurrency)) scenarios.set(selectedCurrency, createMarketDemo(Date.now(), selectedCurrency));
@@ -40,7 +39,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     const amount = units => investor.get().prefs.private ? "••••" : new Intl.NumberFormat(app?.lang ?? "pt-BR").format(units) + " " + selectedCurrency;
     return `<section class="surface invest-stack"><h2>${T("Transferência P2P", "P2P transfer")}</h2>
       <p>${T("Cenário fictício com remetente e comprador aprovados.", "Fictional scenario with an approved seller and buyer.")}</p>
-      <label class="field" for="p2p-currency"><span>${T("Moeda", "Currency")}</span><select id="p2p-currency">
+      <label class="field" for="p2p-currency"><span>${T("Moeda", "Currency")}</span><select id="p2p-currency" ${transfer.busy ? "disabled" : ""}>
         ${currencies.map(currency => `<option ${currency === selectedCurrency ? "selected" : ""}>${currency}</option>`).join("")}
       </select></label>
       <p>${T("Remetente", "Sender")} · ${amount(wallets.seller.eur)} ·
@@ -53,18 +52,8 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
         <button class="btn outline" data-action="p2p-open" ${active ? "disabled" : ""}>${T("Abrir oferta por 30 segundos", "Open offer for 30 seconds")}</button>
         <button class="btn outline" data-action="p2p-expire" ${active ? "" : "disabled"}>${T("Simular expiração da oferta", "Simulate offer expiry")}</button>
       </div>
-      ${p2pFeedback ? `<p role="status">${esc(p2pFeedback)}</p>` : ""}
-      <details class="invest-stack" ${onChain || transferBusy ? "open" : ""}>
-        <summary>${T("Transferir em Sepolia", "Transfer on Sepolia")}</summary>
-        <form data-market-form="sepolia-p2p" class="invest-stack">
-          <label class="field"><span>${T("Carteira de destino aprovada", "Approved destination wallet")}</span>
-            <input name="destination" placeholder="0x…" autocomplete="off" maxlength="42" required value="${esc(transferFields.destination)}"></label>
-          <label class="field"><span>${T("Unidades de", "Units of")} ${selectedCurrency}</span>
-            <input name="quantity" type="number" min="1" step="1" required value="${esc(transferFields.quantity)}"></label>
-          <button class="btn outline" ${transferBusy ? "disabled" : ""}>${T("Revisar na carteira de teste", "Review in test wallet")}</button>
-        </form>
-        ${onChain ? `<p role="status">${esc(onChain.message)} ${onChain.link ? `<a href="${esc(onChain.link)}" target="_blank" rel="noopener noreferrer">Etherscan ↗</a>` : ""}</p>` : ""}
-      </details>
+      <p id="market-p2p-feedback" role="status" class="${p2pFeedback?.ok === false ? "action-blocked" : ""}">${esc(p2pFeedback?.text)}</p>
+      ${transfer.render(selectedCurrency)}
       <p><a href="./testnet-market.html" target="_blank" rel="noopener noreferrer">${T("Operar em Sepolia", "Trade on Sepolia")} ↗</a></p>
     </section><section class="surface invest-stack"><h2>${T("Prova de Lastro", "Proof of Reserves")}</h2>
       <p id="market-reserve" role="status">${T("Consultando Sepolia…", "Checking Sepolia…")}</p>
@@ -95,13 +84,16 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
   function onChange(event) {
     if (event.target.id !== "p2p-currency" || !currencies.includes(event.target.value)) return;
     selectedCurrency = event.target.value;
+    transfer.resetReview();
     p2pFeedback = null;
     shell();
     $("#p2p-currency")?.focus();
   }
 
   function renderP2PResult(result, pt, en) {
-    p2pFeedback = result.ok ? T(pt, en) : T(marketBlockReason(result, "pt"), marketBlockReason(result, "en"));
+    const text = result.ok ? T(pt, en)
+      : T(marketBlockReason(result, "pt"), marketBlockReason(result, "en")) + " " + marketNextSteps(result.reasons, T);
+    p2pFeedback = {ok: result.ok, text};
     shell();
   }
   const book = () => {
@@ -122,36 +114,12 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     $("#trade-review-title")?.focus();
   };
 
-  async function transferOnSepolia(form) {
-    if (transferBusy) return;
-    transferFields = { destination: form.elements.destination.value.trim(), quantity: form.elements.quantity.value };
-    const asset = currencies.indexOf(selectedCurrency) + 1;
-    transferBusy = true;
-    onChain = { message: T("Aguardando a carteira de teste…", "Waiting for the test wallet…") };
-    shell();
-    try {
-      const transfer = await sendMarketTransfer({ asset, destination: transferFields.destination, quantity: Number(transferFields.quantity) });
-      onChain = { message: T("Enviada à rede. Confira a confirmação no explorador.", "Sent to the network. Check confirmation in the explorer."), link: transfer.explorerUrl };
-    } catch (error) {
-      const errors = {
-        NO_WALLET: ["Conecte uma carteira de teste compatível.", "Connect a compatible test wallet."],
-        TRANSFER_BLOCKED: ["O contrato bloqueou a transferência. Confira as aprovações e o saldo.", "The contract blocked the transfer. Check approvals and balance."],
-        INVALID_TRANSFER: ["Confira endereço e quantidade.", "Check the address and quantity."],
-        NOT_DEPLOYED: ["Configure o contrato de Mercado em Sepolia.", "Configure the Sepolia market contract."]
-      };
-      onChain = { message: T(...(errors[error.message] ?? ["A transferência não foi enviada.", "The transfer was not sent."])) };
-    } finally {
-      transferBusy = false;
-      if (app?.page === "market") shell();
-    }
-  }
-
   function onSubmit(event) {
     const form = event.target;
     if (!form.dataset.marketForm) return;
     event.preventDefault();
     if (form.dataset.marketForm === "sepolia-p2p") {
-      transferOnSepolia(form);
+      transfer.prepare(form, currencies.indexOf(selectedCurrency) + 1);
       return;
     }
     if (form.dataset.marketForm === "p2p") {
@@ -165,7 +133,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     const quantity = Number(form.elements.quantity.value);
     const position = buying ? book().find(item => item.id === form.dataset.item)
       : investor.get().positions.find(item => item.id === form.elements.position.value);
-    if (!position || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > (buying ? position.available : available(position))) {
+    if (!position || !Number.isSafeInteger(quantity) || quantity < 1) {
       feedback(false, "Confira a quantidade disponível e tente de novo.", "Check the available quantity and try again.");
       shell();
       return;
@@ -179,6 +147,31 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
   function marketOrder(order, status) {
     const amount = Number((order.price * order.quantity + (order.side === "buy" ? order.fee : -order.fee)).toFixed(2));
     return { ...order, kind: "market", status, amount, at: new Date().toISOString(), label: order.name };
+  }
+
+  function reviewBlock(order) {
+    if (!order) return "";
+    const portfolio = investor.get();
+    if (order.side === "buy") {
+      if (!book().some(item => item.id === order.assetId && item.available >= order.quantity)) {
+        return T("A oferta não cobre a quantidade pedida. Reveja a quantidade.", "The listing does not cover the requested amount. Adjust the amount.");
+      }
+      if (portfolio.balances[order.currency] < order.quantity * order.price + order.fee) {
+        return T("Saldo insuficiente para o preço mais a taxa. Adicione saldo ou reduza a quantidade.", "The balance does not cover the price plus the fee. Add funds or reduce the amount.");
+      }
+      return "";
+    }
+    const position = portfolio.positions.find(item => item.id === order.assetId);
+    if ((position?.quantity ?? 0) < order.quantity) {
+      return T("Você não tem cotas suficientes para concluir a venda.", "You do not hold enough shares to complete the sale.");
+    }
+    if (available(position) < order.quantity) {
+      return T("A carência mantém parte das cotas indisponível. Confira o prazo na Carteira.", "Some shares are still locked. Check the release date in Wallet.");
+    }
+    if (order.side === "list" && openListing()) {
+      return T("Encerre a oferta aberta antes de publicar outra.", "Close the open listing before publishing another.");
+    }
+    return "";
   }
 
   function investorAction(action) {
@@ -203,26 +196,19 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
       }
       case "investor-market-confirm": {
         if (!review) return;
+        const blocked = reviewBlock(review);
+        if (blocked) {
+          investorNotice = { ok: false, text: blocked };
+          break;
+        }
         if (review.side === "list") {
-          const position = investor.get().positions.find(item => item.id === review.assetId);
-          if (!position || available(position) < review.quantity || openListing()) {
-            feedback(false, "Confira as cotas disponíveis e encerre qualquer oferta em aberto.", "Check available shares and close any open offer.");
-            break;
-          }
           investor.recordMarket(marketOrder(review, "open"));
           feedback(true, "Oferta publicada. Revise a proposta antes de aceitar.", "Offer listed. Review the bid before accepting.");
           review = null;
           break;
         }
-        const purchase = review.side === "buy";
-        if (purchase) {
-          const { balances } = investor.get();
-          const { quantity, price, fee, currency, assetId } = review;
-          if (!book().some(item => item.id === assetId && item.available >= quantity) || balances[currency] < quantity * price + fee) {
-            feedback(false, "Saldo ou oferta insuficiente. Confira a conta e ajuste a quantidade.", "Insufficient balance or listing availability. Check your account and adjust the quantity.");
-            break;
-          }
-          if (!orders().some(order => order.id === review.id)) investor.recordMarket(marketOrder(review, "pending"));
+        if (review.side === "buy" && !orders().some(order => order.id === review.id)) {
+          investor.recordMarket(marketOrder(review, "pending"));
         }
         const result = investor.trade({ ...review, id: review.assetId, label: review.name, marketOrder: marketOrder(review, "settled") });
         if (!result?.ok) {
@@ -257,7 +243,11 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     return heading(T("CARTEIRA", "WALLET"), T("Mercado", "Market"), T("Compre e venda posições da conta simulada.", "Buy and sell positions from your simulated account."), "comparando") +
       renderInvestorMarket({ T, esc, fmtMoney, positions: portfolio.positions, orders: orders(),
         book: book().filter(item => item.available > 0),
-        review, offer: openListing(), notice: investorNotice, pro: portfolio.prefs.mode === "pro", privacy: portfolio.prefs.private }) + renderP2P();
+        review, blocked: reviewBlock(review), offer: openListing(), notice: investorNotice, pro: portfolio.prefs.mode === "pro", privacy: portfolio.prefs.private }) + renderP2P() +
+      (linaHelp?.({ id: "market", question: T("O que impede a operação?", "What can block a trade?"),
+        answer: reviewBlock(review) || T("Confira preço e taxa na revisão. Em Sepolia, a carência, as aprovações, a jurisdição e os limites da carteira podem impedir a transferência.",
+          "Check the price and fee in the review. On Sepolia, lockup, wallet approval, jurisdiction and limits can block a transfer."),
+        href: "./testnet-market.html" }) ?? "");
   }
 
   function afterRender() {
@@ -274,6 +264,14 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
 
   function onClick(el) {
     const action = el.dataset.action;
+    if (action === "market-wallet-connect") {
+      transfer.connectWallet();
+      return;
+    }
+    if (action === "market-transfer-confirm") {
+      transfer.confirm();
+      return;
+    }
     if (action === "p2p-custody") {
       if (!divergentReserves.delete(selectedCurrency)) divergentReserves.add(selectedCurrency);
       shell();
@@ -361,7 +359,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     } };
   }
 
-  return { render, renderSandbox, onClick, onSubmit, onChange, afterRender, contextData,
+  return { render, renderSandbox, onClick, onSubmit, onInput: transfer.onInput, onChange, afterRender, contextData,
     onLeave() { clearInterval(reserveInterval); reserveInterval = undefined; reserveRequest++; },
-    resetSession: () => { review = null; investorNotice = null; onChain = null; transferFields = { destination: "", quantity: "" }; scenarios.clear(); divergentReserves.clear(); } };
+    resetSession: () => { review = null; investorNotice = null; transfer.reset(); scenarios.clear(); divergentReserves.clear(); } };
 }

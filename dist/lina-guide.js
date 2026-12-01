@@ -21201,6 +21201,7 @@ function mountLinaGuide({ result, spreadBps, lang, format, active = false, onAct
     setPose(true);
   }
   function dismiss(animate = true) {
+    const restoreFocus = guide.contains(document.activeElement);
     if (disposed || !open) return;
     open = false;
     onActiveChange(false);
@@ -21211,6 +21212,11 @@ function mountLinaGuide({ result, spreadBps, lang, format, active = false, onAct
     move(home, animate);
     setPose(false);
     dock.hidden = true;
+    if (restoreFocus) {
+      const trigger = home.querySelector("button");
+      if (!trigger && !base.hasAttribute("tabindex")) base.tabIndex = -1;
+      (trigger ?? base).focus();
+    }
   }
   function speak() {
     if (!("speechSynthesis" in window)) return;
@@ -21230,6 +21236,13 @@ function mountLinaGuide({ result, spreadBps, lang, format, active = false, onAct
   }
   guide.querySelector("[data-lina-close]").addEventListener("click", () => dismiss());
   speechButton.addEventListener("click", speak);
+  guide.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && open && !event.defaultPrevented) {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    }
+  });
   (active ? dock : home).append(guide);
   if (active) {
     dock.hidden = false;

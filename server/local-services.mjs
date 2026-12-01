@@ -156,9 +156,9 @@ export function localService(path, input) {
     const historical = input.asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(question);
     const accepted = answer.kind === 'answer' && !historical;
     return { status: accepted ? 'ok' : answer.kind === 'injection_attempt' && !historical ? 'injection_blocked' : 'insufficient_evidence',
-      claims: accepted ? [answer.text] : [],
-      sources: accepted ? answer.sources ?? (answer.source ? [{sourceId:answer.source}] : []) : [],
-      abstention: accepted ? null : historical ? (locale === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.') : answer.text,
+      claims: historical ? [] : answer.claims ?? (accepted ? [answer.text] : []),
+      sources: historical ? [] : answer.sources ?? (accepted && answer.source ? [{sourceId:answer.source}] : []),
+      abstention: accepted ? null : historical ? (locale === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.') : answer.abstention ?? answer.text,
       mode: 'local' };
   }
   if (input.exercise) {

@@ -1,3 +1,5 @@
+import { linaTrailName } from "../education-copy.js";
+
 const scrollLink = (id, label, extra = '') => `<a href="#${id}" data-scroll="${id}" ${extra}>${label}</a>`;
 
 const connections = [
@@ -80,9 +82,9 @@ export function createLandingPage(openSimulation) {
           <h2 id="transparency-title" class="split-heading"><span>Cada centavo</span><span>explicado.</span></h2>
           <div class="transparency-panel">
             <p class="illustrative-note">VISUALIZAÇÃO ILUSTRATIVA · NAVEGUE PELAS ETAPAS</p>
-            <div class="cost-journey" role="list" aria-label="Etapas ilustrativas da conversão; veja os valores no simulador">
+            <div class="cost-journey" role="group" aria-label="Etapas ilustrativas da conversão; veja os valores no simulador">
               ${costSteps.map(([num, label, desc], idx) =>
-                `<button type="button" role="listitem" class="cost-step-card" data-cost-step="${idx}">
+                `<button type="button" class="cost-step-card" data-cost-step="${idx}">
                   <span class="cost-step-head"><i></i><b>${num} ${label}</b></span>
                   <small>${desc}</small>
                 </button>`
@@ -107,7 +109,7 @@ export function createLandingPage(openSimulation) {
           </div>
           <div class="chapter-bottom">
             <p>Conheça a Lina. Ela traduz conceitos, explica custos, acompanha você pelo painel e responde sobre toda a plataforma — sem recomendar investimentos.</p>
-            <a class="chapter-text-link" href="#education">Pergunte à Lina no Hub <span aria-hidden="true">↗</span></a>
+            <a class="chapter-text-link" href="#education">Abrir ${linaTrailName[0]} <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
@@ -145,7 +147,7 @@ export function createLandingPage(openSimulation) {
     let scene = null;
     let disposed = false;
     let scrollFrame = 0;
-    let routeTimer = 0;
+    let sceneFrame = 0;
 
     function choosePoint(index) {
       if (index < 0 || index >= connections.length || pointIndex === index) return;
@@ -223,15 +225,8 @@ export function createLandingPage(openSimulation) {
       link.addEventListener('click', event => {
         event.preventDefault();
         const target = link.getAttribute('href');
-        const navigate = () => link.hasAttribute('data-simulation-login') ? openSimulation() : (location.hash = target);
-        if (reduced.matches || !scene) {
-          navigate();
-          return;
-        }
-        page.classList.add('is-exiting');
-        scene?.exit();
-        clearTimeout(routeTimer);
-        routeTimer = setTimeout(navigate, 260);
+        if (link.hasAttribute('data-simulation-login')) openSimulation();
+        else location.hash = target;
       })
     );
 
@@ -272,7 +267,7 @@ export function createLandingPage(openSimulation) {
     async function startScene() {
       try {
         const { mountLandingScene } = await import('../landing-scene.js');
-        if (disposed) return;
+        if (disposed || reduced.matches || scene) return;
         stage.classList.remove('scene-unavailable');
         scene = mountLandingScene(page.querySelector('.cinematic-canvas'), {
           onPoint: choosePoint,
@@ -286,13 +281,27 @@ export function createLandingPage(openSimulation) {
       }
     }
 
+    function updateMotion() {
+      cancelAnimationFrame(sceneFrame);
+      if (reduced.matches) {
+        scene?.dispose();
+        scene = null;
+        return;
+      }
+      if (!scene) sceneFrame = requestAnimationFrame(() => {
+        sceneFrame = requestAnimationFrame(startScene);
+      });
+    }
+
     update();
-    startScene();
+    updateMotion();
+    reduced.addEventListener('change', updateMotion);
 
     return () => {
       disposed = true;
       cancelAnimationFrame(scrollFrame);
-      clearTimeout(routeTimer);
+      cancelAnimationFrame(sceneFrame);
+      reduced.removeEventListener('change', updateMotion);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       page.removeEventListener('keydown', onKey);

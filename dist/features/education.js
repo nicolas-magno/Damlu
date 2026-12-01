@@ -1,3 +1,4 @@
+import { linaTrailName } from "../education-copy.js";
 import Vapi from "../vapi-sdk.js";
 import { updateFragment } from "../render-fragment.js";
 import { evaluateConcept, quizBank, quizProgress, projectDiversification, loadDiversificationProjection } from "../learning.js";
@@ -146,7 +147,10 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     if (!text || state.chatLoading) return;
     state.chatInput = "";
     const input = $("#chat-input");
-    if (input) input.value = "";
+    if (input) {
+      input.value = "";
+      if (state.widgetOpen && document.activeElement?.matches('[data-action="send-chat"]')) input.focus();
+    }
     const tourLocale = selectedArea ? null : linaTourLocale(text);
     const followingTour = state.chatHistory.some(message => message.tour);
     const area = selectedArea || (followingTour ? linaAreaForQuestion(text) : null);
@@ -162,29 +166,28 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     } else {
       state.chatLoading = true;
       redraw(); scrollChat();
-      const pendingInput = $("#chat-input");
-      if (pendingInput) { pendingInput.value = ""; if (state.widgetOpen) pendingInput.focus(); }
+      const screen = app.page;
+      const history = state.chatHistory.slice(-8);
       const concept = state.mode === "lessons" ? lessons[state.lesson].id : state.currentConcept;
-      const fixture = app.page === "statement" ? window.__damluStatementFixture : null;
-      let content;
+      const fixture = screen === "statement" ? window.__damluStatementFixture : null;
+      let turn;
       try {
-        content = await assistantTurn({screen:app.page, question:text, locale:lang,
-          history: state.chatHistory.slice(-8).map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
-          context: { screen: app.page, data: app.page === 'trust' ? { hasPreview: Boolean(window.__damluPreview) } : {} },
-          preview:app.page === "trust" ? window.__damluPreview : undefined,
-          concept, audience:effectiveProfile(), observations:state.observations[concept] || [], ...fixture});
+        turn = await assistantTurn({screen, question:text, locale:lang,
+          history: history.map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
+          context: { screen, data: screen === 'trust' ? { hasPreview: Boolean(window.__damluPreview) } : {} },
+          preview:screen === "trust" ? window.__damluPreview : undefined,
+          concept, audience:effectiveProfile(), observations:state.observations[concept] || [], ...fixture}, { withSource: true });
       } catch {
-        content = localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
+        turn = { reply: localLinaAnswer(text, screen, lang, history), source: "local" };
       } finally {
         state.chatLoading = false;
       }
-      content = resolveLinaReply(text, app.page, lang, state.chatHistory.slice(-8), content);
-      state.chatHistory.push({ role: "assistant", content, lang });
+      const content = resolveLinaReply(text, screen, lang, history, turn.reply);
+      const source = content === turn.reply ? turn.source : "local";
+      state.chatHistory.push({ role: "assistant", content, lang, source });
     }
     redraw();
     scrollChat();
-    const nextInput = $("#chat-input");
-    if (nextInput) { nextInput.value = ""; if (state.widgetOpen) nextInput.focus(); }
   }
 
   function score(text, lesson) {
@@ -262,7 +265,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     });
     return vapiClient;
   }
-  async function startVapi() {
+  async function startVapi(trigger) {
     const config = window.DAMLU_VAPI;
     if (!config?.publicKey || !config?.assistantId) {
       state.voiceStatus = "error";
@@ -279,6 +282,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       return;
     }
     state.voiceLearning = { ...state.voiceLearning, focus: state.mode === "lessons" ? lessons[state.lesson].id : state.currentConcept };
+    voiceTrigger = trigger;
     state.voiceStatus = "connecting";
     state.voiceError = "";
     state.voiceDiagnostic = "";
@@ -335,25 +339,42 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       : animation === "speaking" ? T("Lina está falando", "Lina is speaking")
       : animation === "thinking" ? T("Lina está pensando", "Lina is thinking")
       : T("Lina está ouvindo", "Lina is listening");
+    const canMute = state.voiceStatus === "live" && typeof vapiClient?.setMuted === "function" && typeof vapiClient?.isMuted === "function";
     updateFragment(overlay, `<div class="voice-panel" data-animation="${animation}">
       <h2 id="lina-voice-title" class="sr-only">${T("Conversa com a Lina", "Talk with Lina")}</h2>
       <div class="lina-portrait" data-preserve-dom aria-hidden="true"><img src="${image("ola")}" alt=""></div>
       <span class="voice-status-badge" role="status">${label}</span>
       <p class="voice-transcript">${esc(state.voiceTranscript || T("Aguardando fala…", "Waiting for speech…"))}</p>
+      ${canMute ? `<button class="btn outline" type="button" id="mute-voice-overlay" aria-pressed="${vapiClient.isMuted()}">${T("Silenciar microfone", "Mute microphone")}</button>` : ""}
       <button class="btn outline" type="button" id="stop-voice-overlay">${T("Encerrar chamada", "End call")}</button></div>`);
+    const mute = overlay.querySelector("#mute-voice-overlay");
+    if (mute) mute.onclick = () => {
+      vapiClient.setMuted(!vapiClient.isMuted());
+      mute.setAttribute("aria-pressed", String(vapiClient.isMuted()));
+    };
     overlay.querySelector("#stop-voice-overlay").onclick = stopVapi;
-    if (first) overlay.showModal();
+    if (first) {
+      overlay.showModal();
+      overlay.querySelector("#stop-voice-overlay").focus();
+    }
   }
 
   function closeVoiceOverlay() {
     const overlay = document.getElementById("voice-overlay");
-    overlay?.close();
-    overlay?.remove();
+    if (!overlay) return;
+    overlay.close();
+    overlay.remove();
+    const trigger = voiceTrigger;
+    voiceTrigger = null;
+    queueMicrotask(() => {
+      if (trigger?.getClientRects().length && !trigger.disabled) trigger.focus();
+      else if (state.widgetOpen) $("#chat-input")?.focus();
+    });
   }
 
   function render() {
-    const tabs = `<div class="tabs education-tabs" role="tablist" aria-label="${T("Modos de aprendizado", "Learning modes")}"><button class="tab ${state.mode !== "profile" ? "active" : ""}" data-action="mode-lessons" role="tab" aria-selected="${state.mode !== "profile"}">${T("Lições interativas", "Interactive lessons")}</button><button class="tab ${state.mode === "profile" ? "active" : ""}" data-action="mode-profile" role="tab" aria-selected="${state.mode === "profile"}">${T("Perfil de investidor", "Investor profile")}</button></div>`;
-    const header = heading(T("EDUCAÇÃO", "LEARNING"), T("Aprender é o primeiro passo.", "Understanding comes first."), T("Aprenda cinco conceitos e converse com a Lina pelo botão no canto da tela.", "Learn five concepts and talk with Lina using the button in the corner."), "explicando");
+    const tabs = `<div class="tabs education-tabs" role="group" aria-label="${T("Modos de aprendizado", "Learning modes")}"><button class="tab ${state.mode !== "profile" ? "active" : ""}" type="button" data-action="mode-lessons" aria-pressed="${state.mode !== "profile"}">${T("Lições interativas", "Interactive lessons")}</button><button class="tab ${state.mode === "profile" ? "active" : ""}" type="button" data-action="mode-profile" aria-pressed="${state.mode === "profile"}">${T("Perfil de investidor", "Investor profile")}</button></div>`;
+    const header = heading(T("EDUCAÇÃO", "LEARNING"), T(...linaTrailName), T("Aprenda cinco conceitos e converse com a Lina pelo botão no canto da tela.", "Learn five concepts and talk with Lina using the button in the corner."), "explicando");
     return `${header}<p class="pill">${state.mastered}/5 ${T("conceitos dominados", "concepts mastered")} · ${state.quizScore}/${state.quizTotal} ${T("acertos", "correct answers")}</p>${state.quizCompleted ? `<div class="surface lina-panel"><img src="${image("comemorando")}" alt="Lina"><div><h2>${T("Você sabe explicar uma cota tokenizada!", "You can explain a tokenized share!")}</h2><button class="btn" data-action="share-achievement">${T("Compartilhar conquista", "Share achievement")}</button></div></div>` : ""}${tabs}${state.mode === "profile" ? renderProfile() : renderLessons() + (concepts.every(c => c in state.post) ? renderCompletion() : "") + diversification()}`;
   }
 
@@ -382,6 +403,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     return `<div class="chat-bubble chat-bubble--${message.role === "assistant" ? "lina" : "user"}" ${message.lang ? `lang="${en ? "en" : "pt-BR"}"` : ""}>
       ${message.role === "assistant" ? `<img class="chat-bubble__avatar" src="${image("rosto")}" alt="">` : ""}
       <div><span>${esc(message.content)}</span>
+      ${message.source ? `<small class="source">${message.source === "groq" ? "Groq" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
       ${message.tour ? `<div class="lina-tour-areas" role="group" aria-label="${en ? "Explore an area" : "Explorar uma área"}">${linaAreas.map(([id, pt, eng]) =>
         `<button type="button" class="btn outline" data-action="tour-area" data-area="${id}" data-locale="${en ? "en" : "pt"}">${en ? eng : pt}</button>`).join("")}</div>` : ""}
       ${message.page ? `<a class="lina-tour-link" href="#${message.page}${converter ? "/cambio" : ""}" data-page="${message.page}" ${converter ? 'data-selection="cambio"' : ""}>${label} · ${linaAreas.find(area => area[0] === message.page)[en ? 2 : 1]}</a>` : ""}</div>
@@ -415,12 +437,13 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
           <button class="lina-widget-close" type="button" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button>
         </div>
         ${contextHint}
-        <div class="chat-history" id="chat-history" role="log" aria-live="polite">${messages}${state.chatLoading ? `<div class="chat-loading" aria-label="${T("Lina está escrevendo", "Lina is typing")}"><span></span><span></span><span></span></div>` : ""}</div>
-        ${state.chatError ? `<div class="lina-widget-error" role="alert">${esc(state.chatError)}</div>` : ""}
-        ${state.voiceError ? `<div class="lina-widget-error" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}
-        <div class="chat-input-row">
+        <div class="chat-history" id="chat-history" role="log" aria-label="${T("Histórico da conversa", "Conversation history")}" aria-busy="${state.chatLoading}">${messages}</div>
+        <p class="lina-chat-status" role="status">${state.chatLoading ? T("Lina está escrevendo…", "Lina is typing…") : ""}</p>
+        ${state.chatError ? `<div class="lina-widget-error action-blocked" role="alert">${esc(state.chatError)}</div>` : ""}
+        ${state.voiceError ? `<div id="lina-voice-error" class="lina-widget-error action-blocked" role="alert">${esc(state.voiceError)} ${esc(state.voiceDiagnostic)}</div>` : ""}
+        <div id="lina-chat-input-row" class="chat-input-row">
           <label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label>
-          <textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea>
+          <textarea class="chat-input" id="chat-input" aria-describedby="${state.voiceError ? "lina-voice-error" : ""}" rows="1" maxlength="500" placeholder="${T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea>
           <button class="chat-btn chat-btn--mic" type="button" data-action="dictate-chat" title="${T("Ditar", "Dictate")}" aria-label="${T("Ditar mensagem", "Dictate message")}">🎤</button>
           <button class="chat-btn chat-btn--send" type="button" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button>
         </div>
@@ -448,7 +471,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
             <span class="lina-status-pill" role="status">${status[animation] ?? status.idle}</span>
           </div>
           <div class="lina-companion-actions">
-            <button type="button" class="lina-chip lina-chip--primary" data-action="open-lina" aria-expanded="${state.widgetOpen}">${T("Abrir chat", "Open chat")}</button>
+            <button type="button" class="lina-chip lina-chip--primary" data-action="open-lina" aria-controls="lina-chat-panel" aria-expanded="${state.widgetOpen}">${T("Abrir chat", "Open chat")}</button>
             <button type="button" class="lina-chip" data-action="open-lina-voice" ${state.voiceStatus === "connecting" || state.voiceStatus === "live" ? "disabled" : ""}>${T("Iniciar voz", "Start voice")}</button>
             <button type="button" class="lina-chip lina-chip--ghost" data-action="pause-lina" aria-pressed="${paused}" ${hidden ? "hidden" : ""}>${T("Pausar animação", "Pause animation")}</button>
             <button type="button" class="lina-chip lina-chip--ghost" data-action="hide-lina" aria-pressed="${hidden}">${T("Ocultar Lina", "Hide Lina")}</button>
@@ -489,7 +512,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
           `<label><input type="radio" name="investor-profile-${id}" value="${index}" ${state.investorAnswers[id] === index ? "checked" : ""}> ${choice}</label>`).join("")}</fieldset>`).join("")}</div>
       <p role="status">${result ? `<strong>${T("Seu perfil", "Your profile")} · ${result.label}</strong><br>${result.recommendation}` :
         T("Responda às três perguntas para ver seu perfil.", "Answer all three questions to see your profile.")}</p>
-      ${result ? `<button type="button" class="btn" data-action="start-profile-trail">${T("Abrir minha trilha", "Open my learning path")}</button>` : ""}
+      ${result ? `<button type="button" class="btn" data-action="start-profile-trail">${T("Iniciar lição", "Start lesson")}</button>` : ""}
     </section>`;
 
   }
@@ -580,10 +603,24 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     </div>`;
   }
 
+  let chatTrigger = null;
+  let voiceTrigger = null;
+
   function closeChat() {
     state.widgetOpen = false;
     paintWidget();
-    $('[data-action="toggle-lina-menu"]')?.focus();
+    const trigger = state.companionOpen && chatTrigger?.getClientRects().length
+      ? chatTrigger : $('[data-action="toggle-lina-menu"]');
+    trigger?.focus();
+    chatTrigger = null;
+  }
+
+  function openChat(trigger) {
+    if (!state.widgetOpen) chatTrigger = trigger;
+    state.companionOpen = state.widgetOpen = true;
+    if (!state.chatStarted) initChat();
+    redraw();
+    $("#chat-input")?.focus();
   }
 
   async function onClick(el) {
@@ -619,12 +656,8 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       return;
     }
     if (action === "open-lina" || action === "open-lina-voice") {
-      state.companionOpen = true;
-      state.widgetOpen = true;
-      if (!state.chatStarted) initChat();
-      redraw();
-      if (action === "open-lina-voice") startVapi();
-      else setTimeout(() => $("#chat-input")?.focus(), 0);
+      openChat(el);
+      if (action === "open-lina-voice") startVapi(el);
       return;
     }
     if (action === "close-lina") {
@@ -664,7 +697,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
         .then(() => toast(T("Conquista copiada.", "Achievement copied.")), () => toast(T("Cópia indisponível.", "Copy unavailable.")));
       return;
     }
-    if (action === "focus-chat") { state.companionOpen = state.widgetOpen = true; if (!state.chatStarted) initChat(); redraw(); setTimeout(() => $("#chat-input")?.focus(), 0); return; }
+    if (action === "focus-chat") { openChat(el); return; }
     if (el.dataset.lesson !== void 0) {
       state.lesson = Number(el.dataset.lesson);
       state.eduStage = state.post[lessons[state.lesson].id] !== void 0 ? "learn" : state.pre[lessons[state.lesson].id] !== void 0 ? "learn" : "pre";
@@ -742,7 +775,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       return;
     }
     if (action === "start-vapi") {
-      startVapi();
+      startVapi(el);
       return;
     }
     if (action === "stop-vapi") {
@@ -815,11 +848,13 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
 
   document.addEventListener("input", e => { if (e.target.id === "chat-input") state.chatInput = e.target.value; });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && state.companionOpen && !$("dialog[open]")) {
-      state.companionOpen = false;
+    if (e.key === "Escape" && state.companionOpen && !$("dialog[open]") && e.target.closest?.("#lina-widget")) {
+      e.preventDefault();
+      if (!state.widgetOpen) state.companionOpen = false;
       closeChat();
+      return;
     }
-    if (e.target.id !== "chat-input" || e.key !== "Enter" || e.shiftKey) return;
+    if (e.target.id !== "chat-input" || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     e.preventDefault(); sendChatMessage(e.target.value);
   });
 

@@ -124,7 +124,7 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
     url.hash = "simulation?brl=" + q.inputBRL + (ui.scenario ? "&cenario=" + scenarios[ui.scenario].id : "");
     return `<section class="surface share-receipt" aria-labelledby="share-receipt-title">
       <h2 id="share-receipt-title">${T("Recibo da simulação", "Simulation receipt")}</h2>
-      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong>${T(`${count(q.shares)} cotas`, `${count(q.shares)} shares`)}</strong> ·
+      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong class="transaction-total">${T(`${count(q.shares)} cotas`, `${count(q.shares)} shares`)}</strong> ·
         ${T("Custo total", "Total cost")} <strong>${percent(cost)}</strong> · ${T("Sobra", "Remainder")} <strong>${usd(q.residualUSD)}</strong></p>
       <ol class="share-receipt-lines">${lines.map(([label, before, after, , , narration]) => `<li><b>${label}</b><span>${before} → ${after}</span><small>Lina · ${narration}</small></li>`).join("")}</ol>
       <p><small>${T("IOF, spread e tarifa em relação ao valor bruto, pela cotação comercial.", "Tax, spread and fee relative to gross amount at the commercial rate.")}</small></p>

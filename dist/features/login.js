@@ -17,18 +17,22 @@ async function post(path, data) {
 export function createLoginPage(onSuccess) {
   function render() {
     return `<main class="login-box surface"><a class="wordmark" href="./"><img src="./favicon.svg" alt="">damlu.</a>
-      <h1>Login</h1><p>Entre com um e-mail fictício para explorar a demonstração.</p>
+      <h1 tabindex="-1">Login</h1><p>Entre com um e-mail fictício para explorar a demonstração.</p>
       <form><div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" placeholder="ana@example.test" required></div>
-      <button class="action">Entrar com e-mail</button><p role="status"></p></form></main>`;
+      <button class="action">Entrar com e-mail</button></form><p role="status"></p><p role="alert" class="action-blocked"></p></main>`;
   }
   function bind(root) {
     const form = root.querySelector("form");
+    root.querySelector("h1").focus({ preventScroll: true });
     form.onsubmit = async event => {
       event.preventDefault();
       const button = form.querySelector("button");
       if (button.disabled) return;
       button.disabled = true;
-      const status = form.querySelector('[role="status"]');
+      const status = root.querySelector('[role="status"]');
+      const errorMessage = root.querySelector('[role="alert"]');
+      form.setAttribute("aria-busy", "true");
+      errorMessage.textContent = "";
       status.textContent = "Entrando…";
       try {
         const wallet = await localDemoWallet();
@@ -36,9 +40,12 @@ export function createLoginPage(onSuccess) {
         await post("/api/auth/verify", { challengeId: challenge.challengeId, code: challenge.demoCode, publicKey: wallet.publicKey });
         if (form.isConnected) onSuccess();
       } catch (error) {
-        status.textContent = error.message;
+        errorMessage.textContent = error.message + " Confira os dados e tente entrar novamente.";
       } finally {
         button.disabled = false;
+        form.removeAttribute("aria-busy");
+        status.textContent = "";
+        if (errorMessage.textContent && form.isConnected && document.activeElement === document.body) button.focus();
       }
     };
   }

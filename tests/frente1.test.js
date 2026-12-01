@@ -63,13 +63,15 @@ test('cached indexer uses a finalized block for logs and balance, then indexes o
   t.after(() => delete globalThis.DAMLU_TESTNET);
   const first = await verifyShares(wallet);
   assert.equal(first.matches, true);
+  assert.deepEqual(first.events.map(event => [event.source, event.network, event.balanceBefore, event.balanceAfter]),
+    [[contract, 'Sepolia', '0', '9']]);
   assert.equal(first.events[0].explorerUrl, 'https://sepolia.etherscan.io/tx/' + hash(1));
   assert.equal((await verifyShares(wallet)).matches, true);
   assert.deepEqual(ranges.splice(0), Array(5).fill([100, 100]));
   tip++;
   const updated = await verifyShares(wallet);
   assert.equal(updated.indexedBalance, '6');
-  assert.equal(updated.events.length, 2);
+  assert.deepEqual(updated.events.map(event => [event.balanceBefore, event.balanceAfter]), [['0', '9'], ['9', '6']]);
   assert.deepEqual(ranges, Array(5).fill([101, 101]));
 });
 
