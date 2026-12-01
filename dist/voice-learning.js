@@ -7,7 +7,7 @@ export function voiceAssistantOverrides(locale='pt',profile='adult',focus='cota'
   const lang=locale==='en'?'en':'pt';
   const topic=names[lang][focus]||names[lang].cota;
   const prompt=appContext
-    ? buildLinaAppPrompt(locale,appContext.page,appContext.visibleText,conversationHistory)
+    ? buildLinaAppPrompt(locale,appContext.page,appContext.visibleText,conversationHistory,appContext.structured)
     : buildLinaSystemPrompt(profile,locale,focus,conversationHistory,
       lang==='pt'?'Fale com voz feminina e natural. Comece perguntando o que a pessoa já sabe.':'Speak with a natural feminine voice. Start by asking what the person already knows.');
   return {

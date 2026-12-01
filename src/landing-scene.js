@@ -1,18 +1,24 @@
 import * as THREE from 'three';
+import { mountLinaModel } from './lina-3d.js';
+export { mountLinaPortrait } from './lina-3d.js';
 
-const gold = new THREE.MeshStandardMaterial({ color: 0xd4a655, metalness: .83, roughness: .22 });
-const goldEdge = new THREE.MeshStandardMaterial({ color: 0x916432, metalness: .8, roughness: .28 });
-const white = new THREE.MeshBasicMaterial({ color: 0xc8e9e0, transparent: true });
-const network = new THREE.LineBasicMaterial({ color: 0x93c4bf, transparent: true, opacity: .43 });
+function makeMaterials() {
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd4a655, metalness: .83, roughness: .22 });
+  const goldEdge = new THREE.MeshStandardMaterial({ color: 0x916432, metalness: .8, roughness: .28 });
+  const white = new THREE.MeshBasicMaterial({ color: 0xc8e9e0, transparent: true });
+  const network = new THREE.LineBasicMaterial({ color: 0x93c4bf, transparent: true, opacity: .43 });
 
-function line(points, material = network) {
+  return { gold, goldEdge, white, network };
+}
+
+function line(points, material) {
   return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
 }
 function globePoint(lat, lon, radius = 2.1) {
   const a = THREE.MathUtils.degToRad(lat), b = THREE.MathUtils.degToRad(lon);
   return new THREE.Vector3(radius * Math.cos(a) * Math.sin(b), radius * Math.sin(a), radius * Math.cos(a) * Math.cos(b));
 }
-function coin(symbol, x, y, z, scale = 1) {
+function coin(symbol, x, y, z, scale, { gold, goldEdge }) {
   const group = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.48, .48, .105, 72, 1), gold);
   body.rotation.x = Math.PI / 2;
@@ -71,13 +77,17 @@ function chart() {
   return group;
 }
 
-export function mountLandingScene(host) {
+export function mountLandingScene(host, { onPoint = () => {} } = {}) {
+  const stage = host.closest('.cinematic-stage');
+  const mobileAsset = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden','true'); host.append(canvas);
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' }); }
-  catch { canvas.remove(); return { setProgress() {}, dispose() {} }; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  catch { canvas.remove(); return null; }
+  const materials = makeMaterials();
+  const { white, network } = materials;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, mobileAsset ? 1.25 : 1.5);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.6;
   const scene = new THREE.Scene();
@@ -89,18 +99,37 @@ export function mountLandingScene(host) {
   const world = new THREE.Group(); world.position.y = .18; scene.add(world);
   let textureLoaded=false;
   const texture = new THREE.TextureLoader().load('./assets/earth-damlu.webp',()=>{textureLoaded=true;}); texture.colorSpace = THREE.SRGBColorSpace;
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(1.95,64,48),new THREE.MeshStandardMaterial({ map:texture, metalness:.08, roughness:.8 }));
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(1.95,mobileAsset ? 40 : 56,mobileAsset ? 28 : 40),new THREE.MeshStandardMaterial({ map:texture, metalness:.08, roughness:.8 }));
   earth.rotation.y = -.65; world.add(earth);
-  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(2.025,48,32),new THREE.MeshBasicMaterial({ color:0x5bb8cc, transparent:true, opacity:.07, side:THREE.BackSide })); world.add(atmosphere);
+  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(2.02,40,28), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying vec3 surfaceNormal;
+      varying vec3 viewDirection;
+      void main() {
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        surfaceNormal = normalize(normalMatrix * normal);
+        viewDirection = -view.xyz;
+        gl_Position = projectionMatrix * view;
+      }`,
+    fragmentShader: `
+      varying vec3 surfaceNormal;
+      varying vec3 viewDirection;
+      void main() {
+        float rim = pow(1.0 - max(0.0, dot(normalize(surfaceNormal), normalize(viewDirection))), 3.8);
+        gl_FragColor = vec4(0.26, 0.65, 0.72, rim * 0.70);
+      }`
+  }));
+  world.add(atmosphere);
   const orbital = new THREE.Group(); world.add(orbital);
   const nodePositions=[];
   for (const lat of [-62,-36,-10,17,44,69]) {
     const pts=[]; for (let lon=-180;lon<=180;lon+=5) pts.push(globePoint(lat,lon,2.22));
-    orbital.add(line(pts));
+    orbital.add(line(pts, network));
   }
   for (let lon=-180;lon<180;lon+=24) {
     const pts=[]; for (let lat=-78;lat<=78;lat+=4) pts.push(globePoint(lat,lon,2.22));
-    orbital.add(line(pts));
+    orbital.add(line(pts, network));
     for (let lat=-62;lat<=69;lat+=27) nodePositions.push(globePoint(lat,lon,2.22));
   }
   const nodes=new THREE.InstancedMesh(new THREE.SphereGeometry(.035,8,8),white,nodePositions.length);
@@ -108,28 +137,59 @@ export function mountLandingScene(host) {
   nodePositions.forEach((position,i)=>{nodeDummy.position.copy(position);nodeDummy.updateMatrix();nodes.setMatrixAt(i,nodeDummy.matrix);});
   orbital.add(nodes);
   const city = [[-23.55,-46.63],[-22.9,-43.2],[40.71,-74],[51.5,-.12],[38.7,-9.1],[35.68,139.69],[1.35,103.82]];
+  const interest = [0, 2, 4].map(index => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.072, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffbf83 }));
+    mesh.position.copy(globePoint(...city[index], 2.11));
+    world.add(mesh);
+    return mesh;
+  });
   const arcs = [[0,2],[0,3],[1,4],[2,5],[3,6]];
   const pulseGroups=[],arcMaterials=[];
   for (const [a,b] of arcs) {
     const p=globePoint(...city[a],2.03),q=globePoint(...city[b],2.03);
-    const mid=p.clone().add(q).normalize().multiplyScalar(2.6);
-    const curve=new THREE.QuadraticBezierCurve3(p,mid,q);
+    const curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, index) => {
+      const step = index / 8;
+      return p.clone().lerp(q, step).normalize().multiplyScalar(2.07 + Math.sin(step * Math.PI) * .54);
+    }));
     const arcMaterial=new THREE.LineBasicMaterial({color:0xb9d6c5,transparent:true,opacity:.6});
     const arc=line(curve.getPoints(50),arcMaterial); world.add(arc); arcMaterials.push(arcMaterial);
     const pulse=new THREE.Mesh(new THREE.SphereGeometry(.055,10,10),new THREE.MeshBasicMaterial({color:0xffd599})); world.add(pulse);
     pulseGroups.push({pulse,curve});
   }
   const chartGroup=chart(); scene.add(chartGroup);
-  const coins=[coin('R$',-3.05,-1.08,1.3,.82),coin('$',3.0,-.7,1.0,.95)]; coins.forEach(c=>scene.add(c));
-  const observer=new ResizeObserver(()=>{ const w=host.clientWidth,h=host.clientHeight; if(w&&h){camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);} }); observer.observe(host);
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const coins=[coin('R$',-3.05,-1.08,1.3,.82,materials),coin('$',3.0,-.7,1.0,.95,materials)]; coins.forEach(c=>scene.add(c));
+  const observer = new ResizeObserver(() => {
+    const width = host.clientWidth, height = host.clientHeight;
+    if (!width || !height) return;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    const ratio = Math.min(pixelRatio, Math.sqrt(1_650_000 / (width * height)));
+    renderer.setDrawingBufferSize(width, height, ratio);
+  });
+  observer.observe(host);
+  let linaReadyAt;
+  const lina = mountLinaModel(scene, { mobile: mobileAsset, onReady(ready) {
+    if (ready && !lostContext) {
+      linaReadyAt = performance.now();
+      stage.dataset.lina3d = 'ready';
+    }
+  } });
+  const projected = new THREE.Vector3();
+  const linaGestures = ['floating', 'pointing', 'explaining', 'greeting', 'celebrating'];
+  let selected = -1;
+  let hovered = -1;
+  const raycaster = new THREE.Raycaster();
+  const cursor = new THREE.Vector2();
+  const cameraRay = new THREE.Ray();
+  const linaPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.2);
   const frames=[
     // Camera, globe, coins and chart each have one position per chapter.
     {cam:[0,0,11.2],world:[0,.18,0,1,-.1],brl:[-3.05,-1.08,1.3,.82],usd:[3,-.7,1,.95],chart:[0,-3.1,-1,.04],light:3.5},
     {cam:[0,.05,9.8],world:[0,0,0,1.08,-.35],brl:[-4.8,-1.4,-1,.75],usd:[4.8,-1.3,-1,.75],chart:[0,-2.9,-1,.08],light:4.1},
-    {cam:[.2,0,11.3],world:[-1.35,.2,-1,.78,.25],brl:[1.05,-.3,2.5,1.25],usd:[3.25,.3,1.8,1.22],chart:[-.4,-2.65,1,1.23],light:3.2},
+    {cam:[.2,0,11.3],world:[-1.35,.2,-1,.78,.25],brl:[1.05,-.3,2.5,1.25],usd:[2.3,.35,1.3,.92],chart:[-.4,-2.65,1,1.23],light:3.2},
     {cam:[0,0,11.8],world:[-2.55,.1,-2,.58,.55],brl:[-4.5,-2,-2,.5],usd:[4.5,-2,-2,.5],chart:[0,-3,-2,.06],light:2.25},
-    {cam:[0,0,11.4],world:[0,-.2,-1,.83,.12],brl:[-3.15,-1.4,.2,.8],usd:[3.25,-1.3,.2,.9],chart:[0,-2.95,-1,.25],light:3.7}
+    {cam:[0,0,11.4],world:[0,-.2,-1,.83,.12],brl:[-3.15,-1.4,.2,.8],usd:[4.6,-1.5,.2,.78],chart:[0,-2.95,-1,.25],light:3.7}
   ];
   const mix=(a,b,p)=>a+(b-a)*p;
   const sample=(name,p)=>{
@@ -137,17 +197,36 @@ export function mountLandingScene(host) {
     if(Array.isArray(frames[i][name])) return frames[i][name].map((v,j)=>mix(v,frames[i+1][name][j],f));
     return mix(frames[i][name],frames[i+1][name],f);
   };
-  let active=true,raf=0,t=0,last=performance.now(),progress=0,targetProgress=0,pointerX=0,pointerY=0,targetX=0,targetY=0;
-  const pointer=e=>{targetX=(e.clientX/window.innerWidth-.5)*2;targetY=(e.clientY/window.innerHeight-.5)*2;};
+  let lostContext=false,raf=0,t=0,last=performance.now(),progress=0,targetProgress=0,pointerX=0,pointerY=0,targetX=0,targetY=0;
+  const pointer = event => {
+    if (event.pointerType === 'touch') return;
+    targetX = (event.clientX / window.innerWidth - .5) * 2;
+    targetY = (event.clientY / window.innerHeight - .5) * 2;
+    cursor.set(targetX, -targetY);
+    if (Math.abs(progress - 1) > .38) return;
+    raycaster.setFromCamera(cursor, camera);
+    const [hit] = raycaster.intersectObjects([earth, ...interest], false);
+    const index = hit ? interest.indexOf(hit.object) : -1;
+    if (index !== hovered) {
+      hovered = index;
+      if (index >= 0) onPoint(index);
+    }
+  };
+  const resetPointer = () => { targetX = targetY = 0; hovered = -1; };
   window.addEventListener('pointermove',pointer,{passive:true});
+  window.addEventListener('pointerleave', resetPointer);
   const born=performance.now();
+  let displayedGesture = 'entering';
+  let exiting = false;
+  lina.setState(displayedGesture);
   const tick=()=>{
-    raf=requestAnimationFrame(tick);
-    if(document.hidden || !active) return;
-    const now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+    raf = 0;
+    if (document.hidden || lostContext) return;
+    raf = requestAnimationFrame(tick);
+    const now=performance.now(),dt=Math.min(.12,(now-last)/1000);last=now;
     t+=dt;
     progress=THREE.MathUtils.damp(progress,targetProgress,5,dt);
-    host.closest('.cinematic-stage').dataset.renderProgress=progress.toFixed(3);
+    stage.dataset.renderProgress=progress.toFixed(3);
     pointerX=THREE.MathUtils.damp(pointerX,targetX,2.7,dt);
     pointerY=THREE.MathUtils.damp(pointerY,targetY,2.7,dt);
     const entrance=targetProgress>.12 ? 1 : THREE.MathUtils.smoothstep((now-born)/1000,0,1.05);
@@ -158,27 +237,93 @@ export function mountLandingScene(host) {
     camera.lookAt(0,0,0);
     world.position.set(w[0],w[1],w[2]);
     world.scale.setScalar(w[3]*mix(.88,1,entrance));
-    world.rotation.y=w[4]+t*.075+pointerX*.075;
+    const focusLongitude = [46.63, 74, 9.1][selected];
+    const focus = Math.max(0, 1 - Math.abs(progress - 1) * 2);
+    const focusedRotation = focusLongitude === undefined ? .73 + Math.sin(t*.23)*.17 : THREE.MathUtils.degToRad(focusLongitude);
+    const turn = mix(w[4] + Math.sin(t*.2)*.19, focusedRotation, focus);
+    world.rotation.y = THREE.MathUtils.damp(world.rotation.y, turn + pointerX*.12, 4, dt);
     orbital.rotation.z=t*.045;
     const brazilFocus=Math.max(0,1-Math.abs(progress-1));
     white.opacity=mix(.1,1,entrance);
     network.opacity=(.3+brazilFocus*.25)*entrance;
     arcMaterials.forEach(material=>material.opacity=(.35+brazilFocus*.5)*entrance);
     key.intensity=sample('light',progress)*mix(.45,1,entrance);
-    const moveCoin=(coin,state,index)=>{coin.position.set(state[0]+pointerX*(index?-.12:.12),state[1]+Math.sin(t*1.3+index*2)*.075,state[2]);coin.scale.setScalar(state[3]*mix(.65,1,entrance));coin.rotation.y+=(reduced.matches?0:dt*.17);};
+    key.position.set(-4 + pointerX*3.1, 6-pointerY*2, 7);
+    interest.forEach((marker, index) => marker.scale.setScalar(index === selected ? 1.8 : .8 + focus*.4));
+    const chapter = Math.round(progress);
+    const introductory = chapter === 0 && (linaReadyAt === undefined || now - linaReadyAt < 2050);
+    const nextGesture = exiting ? 'exiting' : introductory ? 'entering' : linaGestures[chapter];
+    stage.dataset.linaGesture = nextGesture;
+    if (nextGesture !== displayedGesture) {
+      lina.setState(nextGesture);
+      displayedGesture = nextGesture;
+    }
+    const poses = mobile
+      ? { x: [-.68,.67,.64,.04,.58], y: [-.35,-.28,.09,-.42,-.5], size: [.23,.22,.20,.42,.25] }
+      : { x: [-.46,.54,.68,0,.55], y: [-.69,-.70,-.28,-.58,-.53], size: [.25,.28,.26,.57,.30] };
+    const index = Math.min(3, Math.floor(progress));
+    const fraction = THREE.MathUtils.smoothstep(progress - index, 0, 1);
+    const place = key => mix(poses[key][index], poses[key][index+1], fraction);
+    camera.updateMatrixWorld();
+    projected.set(place('x') + pointerX*.021, place('y') - pointerY*.012, .5).unproject(camera);
+    cameraRay.set(camera.position, projected.sub(camera.position).normalize());
+    cameraRay.intersectPlane(linaPlane, lina.group.position);
+    const viewHeight = (camera.position.z - 2.2) * Math.tan(THREE.MathUtils.degToRad(camera.fov/2)) * 2;
+    lina.group.scale.setScalar(viewHeight * place('size') / 1.8);
+    lina.group.rotation.y = pointerX*.10 + .13*Math.cos(progress*Math.PI);
+    lina.update(dt, pointerX, pointerY);
+    const moveCoin=(coin,state,index)=>{coin.position.set(state[0]+pointerX*(index?-.12:.12),state[1]+Math.sin(t*1.3+index*2)*.075,state[2]);coin.scale.setScalar(state[3]*mix(.65,1,entrance));coin.rotation.y+=dt*.17;};
     moveCoin(coins[0],b,0); moveCoin(coins[1],u,1);
     chartGroup.position.set(c[0],c[1],c[2]);chartGroup.scale.setScalar(c[3]*mix(.75,1,entrance));
     pulseGroups.forEach(({pulse,curve},i)=>pulse.position.copy(curve.getPoint((t*.17+i*.23)%1)));
     renderer.render(scene,camera);
-    if(textureLoaded) host.closest('.cinematic-stage')?.classList.add('scene-ready');
+    if(textureLoaded) stage.classList.add('scene-ready');
   }; tick();
-  const visibility=()=>{active=!document.hidden;}; document.addEventListener('visibilitychange',visibility);
-  const lost=e=>{e.preventDefault();active=false;host.closest('.cinematic-stage')?.classList.remove('scene-ready');host.closest('.cinematic-stage')?.classList.add('scene-unavailable');};
-  canvas.addEventListener('webglcontextlost',lost);
+  function visibility() {
+    if (document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else if (!raf && !lostContext) {
+      last = performance.now();
+      raf = requestAnimationFrame(tick);
+    }
+  }
+  document.addEventListener('visibilitychange', visibility);
+  function lost(event) {
+    event.preventDefault();
+    lostContext = true;
+    cancelAnimationFrame(raf);
+    stage.classList.remove('scene-ready');
+    delete stage.dataset.lina3d;
+    stage.classList.add('scene-unavailable');
+  }
+  canvas.addEventListener('webglcontextlost', lost);
   return {
-    setProgress(value){targetProgress=THREE.MathUtils.clamp(Number(value)||0,0,4);},
-    getProgress(){return progress;},
-    getRenderInfo(){return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles};},
-    dispose(){cancelAnimationFrame(raf);observer.disconnect();document.removeEventListener('visibilitychange',visibility);window.removeEventListener('pointermove',pointer);scene.traverse(obj=>{obj.geometry?.dispose();if(obj.material&&obj.material!==gold&&obj.material!==goldEdge&&obj.material!==white&&obj.material!==network){const m=obj.material;m.map?.dispose();m.dispose();}});texture.dispose();renderer.dispose();canvas.remove();}
+    setProgress(value) { targetProgress = THREE.MathUtils.clamp(Number(value) || 0, 0, 4); },
+    setPoint(index) { selected = index; },
+    exit() { exiting = true; },
+    dispose() {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('pointermove', pointer);
+      window.removeEventListener('pointerleave', resetPointer);
+      canvas.removeEventListener('webglcontextlost', lost);
+      lina.dispose();
+      const sceneMaterials = new Set(Object.values(materials));
+      scene.traverse(object => {
+        object.geometry?.dispose();
+        if (object.material) sceneMaterials.add(object.material);
+      });
+      for (const material of sceneMaterials) {
+        material.map?.dispose();
+        material.dispose();
+      }
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+      stage.classList.remove('scene-ready');
+      delete stage.dataset.lina3d;
+    }
   };
 }
