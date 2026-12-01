@@ -100,7 +100,13 @@ export function createLandingPage(openSimulation) {
         <section id="lina" class="cinematic-chapter chapter-lina" data-chapter="3" aria-labelledby="lina-title">
           <p class="chapter-index"><span>04 / 05</span> GUIA CONVERSACIONAL &amp; EDUCATIVA</p>
           <h2 id="lina-title" class="split-heading"><span>Investir fica</span><span>mais humano.</span></h2>
-          <img class="landing-lina-host lina-illustration" src="./assets/lina-ola.webp" loading="lazy" alt="Lina, a guia financeira da Damlu, acenando">
+          <button type="button" class="landing-lina-host lina-character" aria-label="Interagir com a Lina" aria-controls="landing-lina-chat" aria-expanded="false">
+            <img class="lina-illustration" src="./assets/lina-ola.webp" loading="lazy" alt="">
+          </button>
+          <div id="landing-lina-chat" class="landing-lina-chat" hidden>
+            <p>Quer que eu te explique a Damlu?</p>
+            <a href="#home?lina=chat">Abrir chat com a Lina <span aria-hidden="true">↗</span></a>
+          </div>
           <div class="lina-feature-chips" aria-label="Capacidades da Lina">
             <span>Chat &amp; voz em PT/EN</span>
             <span>Tour completo da Damlu</span>
@@ -142,12 +148,57 @@ export function createLandingPage(openSimulation) {
     const hoverName = page.querySelector('.globe-hover-name');
     const hoverDesc = page.querySelector('.globe-hover-desc');
     const stepCards = [...page.querySelectorAll('[data-cost-step]')];
+    const linaButton = page.querySelector('.lina-character');
+    const linaChat = page.querySelector('#landing-lina-chat');
 
     let pointIndex = -1;
     let scene = null;
     let disposed = false;
     let scrollFrame = 0;
     let sceneFrame = 0;
+    let routeTimer = 0;
+    let linaHovered = false;
+    let linaChatChapter = 3;
+
+    function showLinaChat(open, pointer) {
+      linaChat.hidden = !open;
+      if (open) {
+        linaChatChapter = Number(page.dataset.currentChapter);
+        const bounds = linaButton.getBoundingClientRect();
+        const x = pointer?.clientX ?? bounds.left + bounds.width / 2;
+        const y = pointer?.clientY ?? bounds.top + bounds.height * 0.28;
+        const margin = linaChat.offsetWidth / 2 + 12;
+        linaChat.style.left = `${Math.max(margin, Math.min(innerWidth - margin, x))}px`;
+        linaChat.style.top = `${Math.max(170, Math.min(innerHeight - 16, y - 12))}px`;
+      }
+      linaButton.setAttribute('aria-expanded', String(open));
+      scene?.setLinaInteraction(open ? 'explaining' : linaHovered ? 'curious' : null);
+    }
+
+    function setLinaHover(value) {
+      if (linaHovered === value) return;
+      linaHovered = value;
+      page.classList.toggle('lina-hovered', value);
+      if (linaChat.hidden) scene?.setLinaInteraction(value ? 'curious' : null);
+    }
+
+    function hitsLina(event) {
+      const target = event.target;
+      if (target.closest('.lina-character')) return true;
+      if (target.closest('a, button, input, [role="status"], h1, h2, p, .cinematic-nav, .lina-feature-chips, .landing-lina-chat')) return false;
+      return target.matches('.landing-lina-host--final') || scene?.hitLina(event.clientX, event.clientY);
+    }
+
+    page.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'touch') setLinaHover(Boolean(hitsLina(event)));
+    });
+    page.addEventListener('pointerleave', () => setLinaHover(false));
+    linaButton.addEventListener('click', () => showLinaChat(linaChat.hidden));
+    page.addEventListener('click', event => {
+      if (!event.target.closest('.lina-character') && hitsLina(event) && !window.getSelection()?.toString()) {
+        showLinaChat(linaChat.hidden, event);
+      }
+    });
 
     function choosePoint(index) {
       if (index < 0 || index >= connections.length || pointIndex === index) return;
@@ -200,7 +251,14 @@ export function createLandingPage(openSimulation) {
     );
 
     const onKey = event => {
-      if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      if (event.key !== 'Escape') return;
+      if (!linaChat.hidden) {
+        showLinaChat(false);
+        const active = Number(page.dataset.currentChapter);
+        const focusTarget = active === 3 ? linaButton : chapters[active].querySelector('h1, h2');
+        if (focusTarget !== linaButton) focusTarget.tabIndex = -1;
+        focusTarget.focus({ preventScroll: true });
+      } else if (menu.getAttribute('aria-expanded') === 'true') {
         closeMenu();
         menu.focus();
       }
@@ -225,8 +283,15 @@ export function createLandingPage(openSimulation) {
       link.addEventListener('click', event => {
         event.preventDefault();
         const target = link.getAttribute('href');
-        if (link.hasAttribute('data-simulation-login')) openSimulation();
-        else location.hash = target;
+        const navigate = () => link.hasAttribute('data-simulation-login') ? openSimulation() : (location.hash = target);
+        if (reduced.matches || !scene) {
+          navigate();
+          return;
+        }
+        page.classList.add('is-exiting');
+        scene?.exit();
+        clearTimeout(routeTimer);
+        routeTimer = setTimeout(navigate, 260);
       })
     );
 
@@ -246,6 +311,7 @@ export function createLandingPage(openSimulation) {
       scrollFrame = 0;
       const progress = getProgress();
       const activeIdx = Math.round(progress);
+      if (Number(page.dataset.currentChapter) !== activeIdx) setLinaHover(false);
       page.style.setProperty('--journey-progress', progress.toFixed(3));
       page.dataset.currentChapter = String(activeIdx);
       stage.dataset.targetProgress = progress.toFixed(3);
@@ -255,6 +321,7 @@ export function createLandingPage(openSimulation) {
         else link.removeAttribute('aria-current');
       });
       if (Math.abs(progress - 1) > 0.5 && hoverCard) hoverCard.hidden = true;
+      if (activeIdx !== linaChatChapter && !linaChat.hidden && !linaChat.contains(document.activeElement)) showLinaChat(false);
       scene?.setProgress(progress);
     };
 
@@ -276,6 +343,7 @@ export function createLandingPage(openSimulation) {
         if (!scene) stage.classList.add('scene-unavailable');
         scene?.setProgress(getProgress());
         scene?.setPoint(pointIndex);
+        scene?.setLinaInteraction(!linaChat.hidden ? 'explaining' : linaHovered ? 'curious' : null);
       } catch {
         if (!disposed) stage.classList.add('scene-unavailable');
       }
@@ -299,6 +367,7 @@ export function createLandingPage(openSimulation) {
 
     return () => {
       disposed = true;
+      clearTimeout(routeTimer);
       cancelAnimationFrame(scrollFrame);
       cancelAnimationFrame(sceneFrame);
       reduced.removeEventListener('change', updateMotion);

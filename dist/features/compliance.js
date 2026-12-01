@@ -30,7 +30,7 @@ export function renderPolicyMarkdown(markdown, esc) {
   }).join("");
 }
 
-export function createCompliancePage({ app, $, T, heading, esc, shell, linaHelp }) {
+export function createCompliancePage({ app, $, T, heading, esc, shell, linaFeedback, linaHelp }) {
   const state = { question: "", answer: null, answerPending: false, query: "", selected: "", docs: POLICY_DOCUMENTS, loading: false, protocol: null, checklist: {}, kyc: null };
   let loaded = false;
 
@@ -153,6 +153,10 @@ export function createCompliancePage({ app, $, T, heading, esc, shell, linaHelp 
       if (request !== checklistId || app.page !== "compliance") return;
       state.kyc = formatted(result);
       shell();
+      if (result.missing?.length || result.status !== "ok") {
+        linaFeedback?.("error", "Confira os itens pendentes e o que a Política KYC pede em cada um.",
+          "Review the outstanding items and what the KYC policy asks for in each one.");
+      }
       return;
     }
     if (event.target.id !== "policy-chat") return;
@@ -177,6 +181,8 @@ export function createCompliancePage({ app, $, T, heading, esc, shell, linaHelp 
     if (app.page === "compliance") {
       shell();
       if (document.activeElement === document.body || document.activeElement?.form?.id === "policy-chat") $("#policy-answer")?.focus();
+      if (state.answer.kind !== "answer") linaFeedback?.("error", "Posso ajudar a localizar a política aplicável ou indicar o caminho para análise humana.",
+        "I can help find the applicable policy or point you to human review.");
     }
   }
 

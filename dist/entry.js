@@ -10,6 +10,7 @@ const login = createLoginPage(() => {
   sessionStorage.removeItem("damlu-login-destination");
   location.replace("#" + destination);
 });
+const linaChatRoute = "home?lina=chat";
 let destination = "home";
 let panelLoaded = false;
 let disposeLanding = () => {};
@@ -22,8 +23,9 @@ async function route() {
   const publicPage = page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
   if (publicPage) {
     if (panelLoaded) return location.reload();
-    if (page === "login" && sessionStorage.getItem("damlu-login-destination") === "simulation") {
-      destination = "simulation";
+    const savedDestination = sessionStorage.getItem("damlu-login-destination");
+    if (page === "login" && ["simulation", linaChatRoute].includes(savedDestination)) {
+      destination = savedDestination;
     } else if (publicPage === landing) {
       sessionStorage.removeItem("damlu-login-destination");
       destination = "home";
@@ -46,6 +48,7 @@ async function route() {
     if (hash !== location.hash) return;
     const result = session.ok ? await session.json() : null;
     if (!result?.profile) {
+      if (page === linaChatRoute) sessionStorage.setItem("damlu-login-destination", page);
       location.replace("#login");
       return;
     }

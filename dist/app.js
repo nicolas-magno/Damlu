@@ -1,6 +1,6 @@
 import { linaTrailName } from "./education-copy.js";
 import { createPanelMenu } from "./features/panel-menu.js";
-import { installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
+import { bindLinaGuidance, installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
 import { updateFragment } from "./render-fragment.js";
 
@@ -85,7 +85,14 @@ export function startInvestorApp(profile) {
     paintFlash();
   }
 
-  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget,
+  function linaFeedback(kind, pt, en = pt) {
+    const success = kind === "success";
+    presence.say(success ? "comemorando" : "alerta", pt, en, {
+      spot: "corner", reveal: !success, repeat: success, duration: success ? 2800 : 0
+    });
+  }
+
+  const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget, linaFeedback,
     linaHelp: topic => renderLinaHelp(topic, { T, esc, image }) };
   const education = createEducationPage(context);
   const statement = createStatementPage(context);
@@ -116,14 +123,16 @@ export function startInvestorApp(profile) {
   const panelMenu = createPanelMenu();
 
   let syncPortrait;
+  let resetGuidance;
   function paintWidget() {
     const root = $("#lina-root");
     if (root) {
-      updateFragment(root, education.renderWidget(window.__lina?.hint, getArea(state.page)?.names ? T(...getArea(state.page).names) : ""));
+      const area = getArea(state.page);
+      updateFragment(root, education.renderWidget(presence.hint, area ? T(...area.names) : "", Boolean(presence.guidance?.isConnected)));
       syncPortrait?.();
     }
   }
-  installLinaPresence(() => state.lang, paintWidget);
+  const presence = installLinaPresence(() => state.lang, paintWidget);
 
   function getArea(page) {
     return areas.find(area => area.pages.includes(page));
@@ -181,7 +190,13 @@ export function startInvestorApp(profile) {
     <nav id="investor-mobile" class="mobile-nav investor-mobile"></nav><div id="lina-root"></div>
     <dialog id="investor-account" class="bridge-dialog investor-dialog" aria-labelledby="investor-account-title"></dialog>
     <dialog id="investor-notices" class="bridge-dialog investor-dialog" aria-labelledby="investor-notices-title"></dialog>`);
-    syncPortrait = installLinaPortrait($("#lina-root"));
+    syncPortrait = installLinaPortrait($("#lina-root"), presence);
+    resetGuidance = bindLinaGuidance($("#investor-screen"), presence);
+    $("#investor-screen").addEventListener("invalid", event => {
+      const control = event.target;
+      if (!control.validationMessage) return;
+      linaFeedback("error", "Confira o campo destacado para continuar.", "Review the highlighted field to continue.");
+    }, true);
     panelMenu.bind($(".app-shell"));
     for (const dialog of document.querySelectorAll(".investor-dialog")) {
       dialog.addEventListener("close", () => {
@@ -294,7 +309,8 @@ export function startInvestorApp(profile) {
     if (first) { $("#app").replaceChildren(); mount(); }
     if (moved) {
       activeRoute = route;
-      if (!window.__lina.consumeTourStep?.()) window.__lina.dismiss();
+      resetGuidance();
+      if (!presence.consumeTourStep()) presence.dismiss();
       panelMenu.closeDrawer();
     }
     paintedLanguage = state.lang;
@@ -402,6 +418,12 @@ export function startInvestorApp(profile) {
   document.addEventListener("submit", event => {
     if (!event.target.closest(".investor-dialog")) screens[state.page].onSubmit?.(event);
   });
+  function openLinkedChat() {
+    if (location.hash !== "#home?lina=chat") return;
+    history.replaceState(history.state, "", "#home");
+    education.openChat();
+  }
+
   window.addEventListener("hashchange", () => {
     if (["", "#login", "#historia", "#experiencia"].includes(location.hash)) return;
     const route = currentRoute();
@@ -410,9 +432,11 @@ export function startInvestorApp(profile) {
       shell();
       window.scrollTo({top:0,behavior:"instant"});
     }
+    openLinkedChat();
   });
   investor.subscribe(() => { if (frame === null) frame = requestAnimationFrame(shell); });
   shell();
+  openLinkedChat();
   screens.token.loadEvents?.();
   screens.succession.init?.();
   screens.trust.init?.();

@@ -34,7 +34,7 @@ export function adultDate(value, now = new Date()) {
   return anniversary <= now;
 }
 
-export function createOnboardingPage({ app, $, T, heading, esc, shell, investor }) {
+export function createOnboardingPage({ app, $, T, heading, esc, shell, investor, linaFeedback }) {
   let data, step, status, reason, feedback;
   let reviewReason = '';
   let view = 'client', vault = [], vaultAnswer = '', credential = null, verification = null, audit = [], sources = [];
@@ -324,6 +324,8 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
           persist("approved");
         }
         reviewReason = "";
+        if (status === 'approved') linaFeedback?.("success", "Cadastro aprovado no cenário simulado.", "Application approved in the simulated scenario.");
+        else linaFeedback?.("error", "Vamos conferir o que ficou pendente no cadastro simulado.", "Let's review the outstanding items in the simulated application.");
         break;
       case "kyc-example": Object.assign(data, example); persist(rejected() ? status : "draft"); break;
       case "kyc-document":
@@ -343,9 +345,18 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
       case "kyc-back": step = Math.max(step - 1, 0); persist(); break;
       case "kyc-next": {
         const invalid = issues.find(key => fieldSteps[key] === step && key !== "terms" && showError(key));
-        if (invalid) { feedback = error(invalid); $("#kyc-feedback") && ($("#kyc-feedback").textContent = feedback); $("#kyc-" + invalid)?.focus(); return; }
+        if (invalid) {
+          feedback = error(invalid);
+          const output = $("#kyc-feedback");
+          if (output) output.textContent = feedback;
+          $("#kyc-" + invalid)?.focus();
+          linaFeedback?.("error", feedback);
+          return;
+        }
         step = Math.min(step + 1, 3);
         persist();
+        linaFeedback?.("success", "Etapa concluída. Você já pode avançar no cadastro simulado.",
+          "Step complete. You can continue the simulated application.");
         break;
       }
       case "kyc-submit": {
@@ -354,10 +365,12 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
           step = fieldSteps[invalid] ?? 0;
           persist();
           feedback = invalid ? error(invalid) : T("Confira os itens pendentes.", "Check the pending items.");
+          linaFeedback?.("error", feedback);
         } else {
           audit.unshift({ at: new Date().toISOString(), actor: 'Cliente', action: 'Enviado à revisão humana' });
           persist("review");
           feedback = T("Cadastro enviado para conferência simulada.", "Application sent for simulated verification.");
+          linaFeedback?.("success", feedback);
         }
         break;
       }
@@ -371,6 +384,8 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
       case "kyc-reject":
         if (app?.page !== "sandbox" && !investor?.get().prefs.sandbox) return;
         rejectDocument(el.dataset.reason === "expired" ? "expired" : "unreadable");
+        linaFeedback?.("error", "Vamos conferir o comprovante que ficou pendente e testar o reenvio.",
+          "Let's check the proof of address that needs attention and try resubmitting it.");
         break;
       default: return;
     }

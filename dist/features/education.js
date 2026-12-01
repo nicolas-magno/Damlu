@@ -18,6 +18,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     detectedProfile: null,
     chatHistory: [],
     chatInput: "",
+    chatComposing: false,
     chatLoading: false,
     chatError: "",
     chatStarted: false,
@@ -120,6 +121,7 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   const redraw = () => shell();
   const scrollChat = () => setTimeout(() => { const el = $("#chat-history"); if (el) el.scrollTop = el.scrollHeight; }, 0);
   const nextPending = () => concepts.find(c => state.conceptProgress[c] !== "understood");
+  let chatReplyTimer = null;
 
   function recordAssessment(concept, text, locale = app.lang) {
     const assessment = evaluateConcept(concept, text, locale);
@@ -145,7 +147,9 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   async function sendChatMessage(text, selectedArea, selectedLocale) {
     text = String(text || "").trim().slice(0, 500);
     if (!text || state.chatLoading) return;
+    clearChatReply();
     state.chatInput = "";
+    state.chatComposing = false;
     const input = $("#chat-input");
     if (input) {
       input.value = "";
@@ -185,6 +189,13 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
       const content = resolveLinaReply(text, screen, lang, history, turn.reply);
       const source = content === turn.reply ? turn.source : "local";
       state.chatHistory.push({ role: "assistant", content, lang, source });
+      if (state.widgetOpen) {
+        // Text replies are silent. The mouth moves briefly as the reply appears.
+        chatReplyTimer = setTimeout(() => {
+          clearChatReply();
+          paintWidget();
+        }, Math.min(2600, 1050 + content.length * 10));
+      }
     }
     redraw();
     scrollChat();
@@ -378,12 +389,14 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     return `${header}<p class="pill">${state.mastered}/5 ${T("conceitos dominados", "concepts mastered")} · ${state.quizScore}/${state.quizTotal} ${T("acertos", "correct answers")}</p>${state.quizCompleted ? `<div class="surface lina-panel"><img src="${image("comemorando")}" alt="Lina"><div><h2>${T("Você sabe explicar uma cota tokenizada!", "You can explain a tokenized share!")}</h2><button class="btn" data-action="share-achievement">${T("Compartilhar conquista", "Share achievement")}</button></div></div>` : ""}${tabs}${state.mode === "profile" ? renderProfile() : renderLessons() + (concepts.every(c => c in state.post) ? renderCompletion() : "") + diversification()}`;
   }
 
-  function presenceState(hint) {
+  function presenceState(hint, guiding) {
     if (state.voiceSpeaking) return "speaking";
     if (state.voiceStatus === "connecting" || state.voiceProcessing || state.chatLoading) return "thinking";
-    if (state.voiceStatus === "live" || state.dictating) return "listening";
+    if (state.voiceStatus === "live" || state.dictating || state.widgetOpen && state.chatComposing) return "listening";
+    if (chatReplyTimer !== null) return "speaking";
     if (state.voiceStatus === "error") return "unavailable";
-    if (hint) return { comemorando: "celebrating", pensando: "thinking", explicando: "pointing", alerta: "explaining" }[hint.pose] ?? "explaining";
+    if (hint) return { comemorando: "celebrating", pensando: "thinking", explicando: "pointing", alerta: "listening" }[hint.pose] ?? "explaining";
+    if (guiding) return "explaining";
     const lastMsg = state.chatHistory.at(-1);
     if (state.widgetOpen && lastMsg?.role === "assistant") {
       if (lastMsg.page) return "pointing";
@@ -410,8 +423,8 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     </div>`;
   }
 
-  function renderWidget(hint, area) {
-    const animation = presenceState(hint);
+  function renderWidget(hint, area, guiding = false) {
+    const animation = presenceState(hint, guiding);
     const status = {
       idle: T("Guia 3D · Damlu", "3D Guide · Damlu"),
       pointing: T("Indicando etapa", "Highlighting step"),
@@ -453,9 +466,10 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
         </div>
       </div>
 
-      <div id="lina-speech-bubble" class="lina-speech-bubble" ${state.companionOpen && !state.widgetOpen && hint ? "" : "hidden"}>
+      <div id="lina-speech-bubble" class="lina-speech-bubble" ${!state.widgetOpen && hint && (state.companionOpen || hint.reveal) ? "" : "hidden"}>
         <div class="lina-speech-head"><b>Lina · ${esc(area)}</b><button type="button" class="lina-hint-dismiss" data-action="lina-dismiss-context">${T("Dispensar", "Dismiss")}</button></div>
         <p role="status">${hint ? esc(hint.message) : ""}</p>
+        ${hint?.reveal ? `<button type="button" class="lina-hint-open" data-action="open-lina">${T("Pedir ajuda à Lina", "Ask Lina for help")}</button>` : ""}
       </div>
 
       <div id="lina-companion-bar" class="lina-companion-bar">
@@ -605,11 +619,18 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
 
   let chatTrigger = null;
   let voiceTrigger = null;
+  function clearChatReply() {
+    clearTimeout(chatReplyTimer);
+    chatReplyTimer = null;
+  }
+
 
   function closeChat() {
+    clearChatReply();
     state.widgetOpen = false;
+    state.chatComposing = false;
     paintWidget();
-    const trigger = state.companionOpen && chatTrigger?.getClientRects().length
+    const trigger = state.companionOpen && chatTrigger?.getClientRects?.().length
       ? chatTrigger : $('[data-action="toggle-lina-menu"]');
     trigger?.focus();
     chatTrigger = null;
@@ -846,7 +867,14 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     }
   }
 
-  document.addEventListener("input", e => { if (e.target.id === "chat-input") state.chatInput = e.target.value; });
+  document.addEventListener("input", event => {
+    if (event.target.id !== "chat-input") return;
+    state.chatInput = event.target.value;
+    const composing = Boolean(state.chatInput.trim());
+    if (composing === state.chatComposing) return;
+    state.chatComposing = composing;
+    paintWidget();
+  });
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && state.companionOpen && !$("dialog[open]") && e.target.closest?.("#lina-widget")) {
       e.preventDefault();
@@ -861,5 +889,5 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
   function completedLessons() {
     return (new Set([...Object.keys(state.post), ...Object.keys(state.voiceLearning.metrics), ...concepts.filter(c => state.conceptProgress[c] === "understood")])).size;
   }
-  return { render, renderWidget, getAreaGuide, onClick, onChange, completedLessons };
+  return { render, renderWidget, getAreaGuide, openChat, onClick, onChange, completedLessons };
 }

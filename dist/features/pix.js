@@ -8,7 +8,7 @@ const deposit = order => order.kind === "deposit";
 const validAmount = value => Number.isFinite(Number(value)) && Number(value) >= 100 && Number(value) <= 100_000;
 const moneyValue = raw => Number(String(raw).trim().replace(",", "."));
 
-export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, investor, toast }) {
+export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, investor, toast, linaFeedback }) {
   const state = {
     session: true, historyReady: false, amount: "1000", history: [], redemptions: [],
     order: null, error: "", notice: "", busy: false, loading: true, redemptionIntent: null, redeemShares: "1",
@@ -393,6 +393,18 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     } finally {
       state.busy = false;
       renderIfOpen();
+      if (state.error && app.page === "pix") linaFeedback?.("error", state.error);
+    }
+  }
+
+  function celebrateReceipt(order, previous) {
+    if (app.page !== "pix" || previous.receipt || order.status !== "RECEIPT_READY" || !verifyBridgeReceipt(order)) return;
+    if (deposit(order)) {
+      linaFeedback?.("success", "Depósito simulado confirmado. O comprovante mostra o crédito em reais.",
+        "Simulated deposit confirmed. The receipt shows the credit in reais.");
+    } else {
+      linaFeedback?.("success", "Pix simulado confirmado. Você pode conferir as cotas no comprovante.",
+        "Simulated Pix confirmed. You can review the shares on the receipt.");
     }
   }
 
@@ -403,6 +415,11 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         { operationId: order.id, amountCents: order.amountCents }) : undefined;
       const { order: updated } = await api(`/api/orders/${order.id}/demo-confirm`, { method: "POST", data: { scenario, consent } });
       keepOrder(updated);
+      celebrateReceipt(updated, order);
+      if (app.page === "pix" && ["REJECTED", "REQUIRES_REVIEW"].includes(updated.status)) {
+        linaFeedback?.("error", "Vamos conferir o status da cobrança e o que falta para concluir o Pix simulado.",
+          "Let's review the charge status and what's needed to complete the simulated Pix.");
+      }
       if (scenario === "duplicate") state.notice = T("O comprovante continua o mesmo.", "The receipt stayed the same.");
     }, { diagnostic: scenario !== "confirmed" });
   }
@@ -522,6 +539,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         if (!validAmount(amountBRL)) {
           state.error = T("Informe um valor dentro do intervalo do depósito.", "Enter an amount within the deposit range.");
           shell();
+          linaFeedback?.("error", state.error);
           return;
         }
         const kind = state.issueShares ? "issuance" : "deposit";
@@ -550,8 +568,10 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       }
       case "pix-reconcile":
         run(async () => {
-          const { order } = await api(`/api/orders/${state.order.id}/reconcile`, { method: "POST" });
+          const previous = state.order;
+          const { order } = await api(`/api/orders/${previous.id}/reconcile`, { method: "POST" });
           keepOrder(order);
+          celebrateReceipt(order, previous);
         });
         break;
       case "pix-retry-redemption": {
@@ -569,6 +589,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         if (!order?.receipt || deposit(order) || !Number.isInteger(shares) || shares < 1 || shares > redeemable(order)) {
           state.error = T("Informe uma quantidade de cotas disponível neste comprovante.", "Enter a number of shares available in this receipt.");
           shell();
+          linaFeedback?.("error", state.error);
           return;
         }
         run(async () => {
