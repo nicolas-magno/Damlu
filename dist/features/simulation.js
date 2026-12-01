@@ -1,4 +1,5 @@
 import { FEE_SCHEDULE } from "../domain.js";
+import { createShareSimulator } from "./share-simulator.js";
 
 const currencies = ["BRL", "USD", "EUR"];
 const maximum = 100_000_000;
@@ -38,7 +39,10 @@ export function quoteConversion({ from, to, amount, rate, side = "debit" }) {
     effective: creditCents / debitCents, target: side === "credit" ? inputCents / 100 : null, iof: tax(debitCents) / 100, fee: fixedFeeCents / 100, applyIof };
 }
 
-export function createSimulationPage({ $, T, heading, esc, shell, fmtMoney, investor }) {
+export function createSimulationPage(context) {
+  const { $, T, heading, esc, shell, fmtMoney, investor } = context;
+  const shares = createShareSimulator(context);
+  let converter = false;
   const state = { from: "BRL", to: "USD", amount: "500", side: "debit",
     target: "", scheduleOpen: false, lock: null, notice: "", error: "", done: null };
   let timeout;
@@ -76,13 +80,23 @@ export function createSimulationPage({ $, T, heading, esc, shell, fmtMoney, inve
   }
 
   function render() {
+    const tabs = `<div class="statement-tablist" role="group" aria-label="${T("Ferramenta de simulação", "Simulation tool")}">
+      <button type="button" aria-pressed="${!converter}" data-page="simulation">${T("Simulador de Cotas", "Share simulator")}</button>
+      <button type="button" aria-pressed="${converter}" data-page="simulation" data-key="simulation-converter" data-selection="cambio">${T("Conversor Conta Global", "Global Account converter")}</button></div>`;
+    const title = converter
+      ? heading(T("INVESTIR", "INVEST"), T("Converter câmbio", "Exchange currencies"),
+        T("Mova seu saldo da Conta Global entre reais, dólares e euros com cotação de demonstração.", "Move your Global Account balance between reais, dollars and euros at a demo rate."))
+      : heading(T("INVESTIR", "INVEST"), T("Simulador de Cotas", "Share simulator"),
+        T("Quanto vira em dólar? Confira os custos e quantas cotas cabem no valor informado.", "How much becomes dollars? Review costs and see how many shares your amount buys."));
+    return title + tabs + (converter ? renderConverter() : shares.render());
+  }
+
+  function renderConverter() {
     const q = state.lock?.quote ?? quote();
     const balance = investor.get().balances[state.from] ?? 0;
     const lock = state.lock;
     const { mode, private: hideAmounts } = investor.get().prefs;
-    return `${heading(T("INVESTIR", "INVEST"), T("Converter câmbio", "Exchange currencies"),
-      T("Mova seu saldo da Conta Global entre reais, dólares e euros com cotação de demonstração.", "Move your Global Account balance between reais, dollars and euros at a demo rate."), "cofrinho")}
-    <damlu-scenario data-model="portfolio-optimize"><button class="btn outline">${T("Comparar risco de cauda · exemplo de R$ 10.200","Compare tail risk · BRL 10,200 example")}</button> <output></output></damlu-scenario>
+    return `<damlu-scenario data-model="portfolio-optimize"><button class="btn outline">${T("Comparar risco de cauda · exemplo de R$ 10.200","Compare tail risk · BRL 10,200 example")}</button> <output></output></damlu-scenario>
     <damlu-scenario data-model="regime-hurst" data-seed="0" data-days="252"><button class="btn outline">${T("Analisar série cambial fictícia","Analyze fictional FX series")}</button> <output aria-live="polite"></output></damlu-scenario>
     <div class="invest-layout">
       <section class="surface invest-stack" aria-labelledby="fx-title">
@@ -272,8 +286,20 @@ export function createSimulationPage({ $, T, heading, esc, shell, fmtMoney, inve
     if (action === "fx-lock" && state.lock) $(`[data-action="fx-confirm"]`)?.focus();
   }
 
-  return { render, onInput, onChange, onClick, contextData() {
-    const current = state.lock?.quote ?? quote();
-    return current && !investor.get().prefs.private ? { from: current.from, to: current.to, amount: current.debit } : {};
-  } };
+  return {
+    render,
+    openRoute({ selection, brl, scenario }) {
+      converter = selection === "cambio";
+      shares.openAmount(brl);
+      shares.openScenario(scenario);
+    },
+    onInput(event) { (converter ? onInput : shares.onInput)(event); },
+    onChange,
+    onClick(element) { (converter ? onClick : shares.onClick)(element); },
+    contextData() {
+      if (!converter) return shares.contextData();
+      const current = state.lock?.quote ?? quote();
+      return current && !investor.get().prefs.private ? { from: current.from, to: current.to, amount: current.debit } : {};
+    }
+  };
 }

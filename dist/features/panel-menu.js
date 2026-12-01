@@ -1,3 +1,16 @@
+const juryRoutes = [
+  ["education", "Educação e perfil", "Education and profile"],
+  ["simulation", "Simulador de cotas", "Share simulator"],
+  ["statement", "Extrato transparente", "Transparent statement"],
+  ["onboarding", "Cadastro e verificação", "Registration and verification"],
+  ["token", "Cotas e custódia", "Shares and custody"],
+  ["succession", "Sucessão", "Succession"],
+  ["compliance", "Documentos e conformidade", "Documents and compliance"],
+  ["pix", "Pix", "Pix"],
+  ["market", "Mercado secundário", "Secondary market"],
+  ["trust", "Segurança", "Security"]
+];
+
 export function createPanelMenu() {
   const mobile = window.matchMedia("(max-width: 700px)");
   let collapsed = false;
@@ -16,6 +29,7 @@ export function createPanelMenu() {
 
   function closeDrawer() {
     drawerOpen = false;
+    shell?.querySelector("#jury-route")?.removeAttribute("open");
     update();
   }
 
@@ -48,5 +62,12 @@ export function createPanelMenu() {
     update();
     (shell.querySelector(".nav-btn.active") ?? shell.querySelector(".nav-btn"))?.focus();
   }
-  return { bind, openDrawer, closeDrawer };
+  function renderJuryRoute(T, currentPage) {
+    const title = T("Roteiro da Banca (D01–D10)", "Jury route (D01–D10)");
+    return `<details id="jury-route"><summary aria-label="${title}"><span class="jury-title">${title}</span><span class="jury-compact" aria-hidden="true">D01–D10</span></summary>
+      <nav aria-label="${title}">${juryRoutes.map(([page, pt, en], index) => `<a href="#${page}" data-page="${page}"
+        ${page === currentPage ? 'aria-current="page"' : ""}><b>D${String(index + 1).padStart(2, "0")}</b> ${T(pt, en)}</a>`).join("")}</nav></details>`;
+  }
+
+  return { bind, openDrawer, closeDrawer, renderJuryRoute };
 }

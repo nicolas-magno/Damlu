@@ -4,6 +4,7 @@ import { createInvestorStore } from "./investor-store.js";
 import { updateFragment } from "./render-fragment.js";
 
 import { createEducationPage } from "./features/education.js";
+import { createAdvisorPage } from "./features/advisor.js";
 import { createStatementPage } from "./features/statement.js";
 import { createHomePage } from "./features/home.js";
 import { createSimulationPage } from "./features/simulation.js";
@@ -23,18 +24,19 @@ const areas = [
   { id: "home", icon: "◈", names: ["Início", "Home"], pages: ["home"] },
   { id: "pix", icon: "↗", names: ["Investir", "Invest"], pages: ["pix", "simulation", "assets"] },
   { id: "token", icon: "◇", names: ["Carteira", "Wallet"], pages: ["token", "market"] },
-  { id: "statement", icon: "▤", names: ["Extrato", "Statement"], pages: ["statement"] },
+  { id: "statement", icon: "▤", names: ["Extrato", "Statement"], pages: ["statement", "advisor"] },
   { id: "onboarding", icon: "✓", names: ["Planejar e proteger", "Plan and protect"], pages: ["onboarding", "succession", "trust"] },
   { id: "education", icon: "✦", names: ["Aprender", "Learn"], pages: ["education", "compliance"] }
 ];
 const pages = [
   ["home","Portfólio","Portfolio","◈"],
   ["pix","Depositar","Deposit","⇢"],
-  ["simulation","Câmbio","Exchange","↗"],
+  ["simulation","Simulador de cotas","Share simulator","↗"],
   ["assets","Explorar ativos","Explore assets","◇"],
   ["token","Minhas cotas","My shares","◇"],
   ["market","Mercado secundário","Secondary market","⇄"],
   ["statement","Extrato e impostos","Statement and tax","▤"],
+  ["advisor","Painel do assessor","Advisor dashboard","▤"],
   ["onboarding","Cadastro","Verification","▣"],
   ["succession","Sucessão","Succession","♧"],
   ["trust","Segurança","Security","◎"],
@@ -45,7 +47,9 @@ const pages = [
 
 const searchTopics = [
   ["pix", "Depositar via Pix", "Deposit via Pix", "deposito aportar cobrar BRL"],
-  ["simulation", "Converter BRL, USD ou EUR", "Convert BRL, USD or EUR", "câmbio taxa spread IOF currency foreign exchange"],
+  ["simulation", "Quanto vira em dólar?", "How much becomes dollars?", "cotas taxa spread IOF simulation share"],
+  ["simulation", "Converter BRL, USD ou EUR", "Convert BRL, USD or EUR", "câmbio taxa spread IOF currency foreign exchange", "cambio"],
+  ["advisor", "Painel do assessor e do gestor", "Advisor and manager dashboard", "carteira investidores consulta portfolio"],
   ["assets", "Catálogo de ativos", "Asset catalog", "comprar investir resgatar treasury global equity ETF euro liquidity imobiliária"],
   ["statement", "Extrato e informes fiscais", "Statement and tax reports", "tributação IR imposto exportar informes tax performance"],
   ["token", "Custódia e comprovantes", "Custody and records", "carteira cota onchain token"],
@@ -111,6 +115,7 @@ export function startInvestorApp(profile) {
   const screens = {
     home: createHomePage({ ...context, pages: pages.filter(page => page[0] !== "sandbox"), navName, latestStatement: statement.latestStatement, completedLessons: education.completedLessons }),
     education, statement, market,
+    advisor: createAdvisorPage(context),
     simulation: createSimulationPage(context),
     assets: createAssetsPage(context),
     onboarding: createOnboardingPage(context),
@@ -148,13 +153,25 @@ export function startInvestorApp(profile) {
 
   function currentRoute() {
     const hash = location.hash.slice(1) || "home";
-    const [id, segment, detail] = hash.split("/");
+    const questionMark = hash.indexOf("?");
+    const path = questionMark < 0 ? hash : hash.slice(0, questionMark);
+    const params = new URLSearchParams(questionMark < 0 ? "" : hash.slice(questionMark + 1));
+    const [id, segment, detail] = path.split("/");
     const mode = id === "assets" && segment === "sell" ? detail : segment;
     const route = { page: Object.hasOwn(screens, id) ? id : "home", mode: null, selection: null };
+    if (id === "simulation") {
+      if (segment === "cambio") route.selection = segment;
+      route.brl = params.get("brl");
+      route.scenario = params.get("cenario");
+    }
     if (id === "assets" && segment === "sell") route.mode = "sell";
     if (id === "assets" && ASSETS.some(asset => asset.id === mode) ||
         id === "compliance" && policyLibrary.some(doc => doc.id === mode)) route.selection = mode;
     return route;
+  }
+
+  function routeChanged(route) {
+    return ["page", "mode", "selection", "brl", "scenario"].some(key => activeRoute?.[key] !== route[key]);
   }
 
   function renderSandbox() {
@@ -174,7 +191,7 @@ export function startInvestorApp(profile) {
         <button type="button" class="panel-toggle" aria-controls="panel-sidebar" aria-label="${T("Menu de navegação","Navigation menu")}"><span class="menu-icon" aria-hidden="true"><span></span></span></button>
         <a href="#home" class="panel-brand" data-page="home" aria-label="Damlu"><img src="./favicon.svg" alt="">damlu.</a>
         <div id="investor-crumb" class="crumb"></div></div>
-        <div id="investor-controls" class="top-actions"></div>
+        <div id="jury-route-slot"></div><div id="investor-controls" class="top-actions"></div>
       </header>
       <div class="panel-shade" aria-hidden="true"></div>
       <aside class="sidebar" id="panel-sidebar"><nav id="investor-nav"></nav><div id="investor-side-foot" class="side-foot"></div></aside>
@@ -214,6 +231,7 @@ export function startInvestorApp(profile) {
     $("#investor-nav").setAttribute("aria-label",T("Navegação principal","Main navigation"));
     $("#investor-mobile").setAttribute("aria-label",T("Navegação móvel","Mobile navigation"));
     updateFragment($("#investor-crumb"), `<strong>${current ? T(...current.names) : T("Laboratório","Sandbox")}</strong>`);
+    updateFragment($("#jury-route-slot"), panelMenu.renderJuryRoute(T, state.page));
     updateFragment($("#investor-controls"), `<span class="demo-label">${T("Simulação","Simulation")}</span>
       <select id="investor-currency" aria-label="${T("Moeda base","Base currency")}">${["BRL","USD","EUR"].map(code => `<option value="${code}" ${code === prefs.currency ? "selected" : ""}>${code}</option>`).join("")}</select>
       <button class="investor-icon" type="button" data-action="investor-search" aria-label="${T("Buscar","Search")}" title="${T("Buscar","Search")}"><span aria-hidden="true">⌕</span></button>
@@ -297,7 +315,7 @@ export function startInvestorApp(profile) {
   function shell() {
     if (frame !== null) { cancelAnimationFrame(frame); frame = null; }
     const route = currentRoute();
-    const moved = activeRoute?.page !== route.page || activeRoute?.mode !== route.mode || activeRoute?.selection !== route.selection;
+    const moved = routeChanged(route);
     const localeChanged = paintedLanguage !== state.lang;
     if (moved) screens[state.page]?.beforeRender?.();
     if (activeRoute && activeRoute.page !== route.page) screens[state.page]?.onLeave?.();
@@ -306,6 +324,7 @@ export function startInvestorApp(profile) {
     const screen = screens[route.page];
     if (moved) {
       if (activeRoute?.page !== route.page || activeRoute?.mode !== route.mode) screen.openMode?.(route.mode);
+      screen.openRoute?.(route);
       if (route.page === "assets") screen.openAsset?.(route.selection);
       if (route.selection && route.page === "compliance") screen.openDocument?.(route.selection);
     }
@@ -342,6 +361,7 @@ export function startInvestorApp(profile) {
     const hash = "#" + page + (mode === "sell" ? "/sell" : "") + (selection ? "/" + selection : "");
     if (location.hash !== hash) location.hash = hash;
     closeDialogs();
+    panelMenu.closeDrawer();
     shell();
     const target = selection && page === "compliance" ? $("#policy-document") :
       selection && page === "assets" ? $("#asset-detail-title") : null;
@@ -376,7 +396,9 @@ export function startInvestorApp(profile) {
         const areaInfo = education.getAreaGuide?.(control.dataset.page);
         if (areaInfo) window.__lina.prepareTourStep?.(areaInfo[3], areaInfo[4]);
       }
-      navigate(control.dataset.page, control.dataset.assetSide, control.dataset.selection);
+      const selection = control.dataset.selection ?? (control.dataset.page === "simulation" &&
+        (control.closest(".portfolio-actions") || (state.page === "pix" && control.closest("#investor-screen"))) ? "cambio" : undefined);
+      navigate(control.dataset.page, control.dataset.assetSide, selection);
       return;
     }
     if (control.dataset.lang) {
@@ -397,6 +419,21 @@ export function startInvestorApp(profile) {
     else screens[state.page].onClick?.(control);
   });
 
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    const search = $("#investor-search");
+    if (search?.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      search.close();
+    } else if ($("#jury-route")?.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      $("#jury-route").open = false;
+      $("#jury-route summary").focus();
+    }
+  }, true);
+
   document.addEventListener("input", event => {
     if (event.target.id === "investor-search-input") renderSearchResults(event.target.value);
     else screens[state.page].onInput?.(event);
@@ -413,7 +450,7 @@ export function startInvestorApp(profile) {
   window.addEventListener("hashchange", () => {
     if (["", "#login", "#historia", "#experiencia"].includes(location.hash)) return;
     const route = currentRoute();
-    if (route.page !== activeRoute?.page || route.mode !== activeRoute?.mode || route.selection !== activeRoute?.selection) {
+    if (routeChanged(route)) {
       closeDialogs();
       shell();
       window.scrollTo({top:0,behavior:"instant"});
