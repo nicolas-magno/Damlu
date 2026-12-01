@@ -18,13 +18,20 @@ let webhookSecret=process.env.PIX_WEBHOOK_SECRET||env.PIX_WEBHOOK_SECRET;
 if(!webhookSecret){webhookSecret=randomBytes(32).toString('hex');await appendFile(resolve(root,'.env'),`\nPIX_WEBHOOK_SECRET=${webhookSecret}\n`)}
 const service=new PaymentService({file:process.env.DAMLU_DATA_FILE||resolve(root,'data/payments.json'),webhookSecret});
 const port=Number(process.env.PORT||4173);
+const assistantPort=positiveSetting('DAMLU_ASSISTANT_PORT',8174);
 const publicOrigin=process.env.DAMLU_PUBLIC_ORIGIN||env.DAMLU_PUBLIC_ORIGIN;
 if(publicOrigin){
   const url=new URL(publicOrigin);
   if(url.protocol!=='https:'||url.origin!==publicOrigin)throw new Error('DAMLU_PUBLIC_ORIGIN deve ser uma origem HTTPS sem barra final.');
 }
 const logSecurity=createSecurityLogger();
-const security=createHttpSecurity({trustedProxy:process.env.DAMLU_TRUSTED_PROXY_IP,emit:logSecurity});
+function positiveSetting(name,fallback){
+  const value=Number(process.env[name]??fallback);
+  if(!Number.isSafeInteger(value)||value<1)throw new Error(`${name} deve ser inteiro positivo.`);
+  return value;
+}
+const security=createHttpSecurity({trustedProxy:process.env.DAMLU_TRUSTED_PROXY_IP,emit:logSecurity,
+  apiLimit:positiveSetting('DAMLU_API_RATE_LIMIT',90),windowMs:positiveSetting('DAMLU_API_RATE_WINDOW_MS',60_000)});
 const proxyKey=process.env.DAMLU_ASSISTANT_PROXY_KEY;
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.glb':'model/gltf-binary','.wasm':'application/wasm','.md':'text/markdown; charset=utf-8'};
 function sendJson(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data))}
@@ -41,7 +48,9 @@ const handler=async(req,res)=>{
     res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options','DENY');
     const gate = security.inspect(req,url);
-    if (gate.retryAfter) return send(res,429,{code:'RATE_LIMITED',message:'Aguarde antes de tentar novamente.'},{'Retry-After':String(gate.retryAfter)});
+    if (gate.retryAfter) return send(res,429,path==='/v1/assistant/turn'
+      ? {status:'rate_limited',claims:[],sources:[],abstention:'Aguarde antes de tentar novamente.'}
+      : {code:'RATE_LIMITED',message:'Aguarde antes de tentar novamente.'},{'Retry-After':String(gate.retryAfter)});
     res.once('finish',()=>security.record(gate,res.statusCode));
     const assistant = req.method === 'POST' && path === '/v1/assistant/turn'
       ? createAssistantProxy({ ...gate, proxyKey, emit:logSecurity }) : null;
@@ -58,7 +67,10 @@ const handler=async(req,res)=>{
       const raw = await body(req,quant ? 100_000 : 40_000);
       const input = parseJson(raw);
       try {
-        const response = await fetch((quant ? 'http://127.0.0.1:8175' : 'http://127.0.0.1:8174') + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
+        const response = await fetch((quant ? 'http://127.0.0.1:8175' : `http://127.0.0.1:${assistantPort}`) + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
+        if (response.status===429 && path==='/v1/assistant/turn') return send(res,429,
+          {status:'rate_limited',claims:[],sources:[],abstention:'Aguarde antes de tentar novamente.'},
+          {'Retry-After':response.headers.get('retry-after')||'60'});
         if (response.ok) return send(res, response.status, await response.json());
         if (response.status >= 400 && response.status < 500) return send(res, response.status, {status:'invalid_input'});
       } catch {
@@ -123,4 +135,5 @@ const handler=async(req,res)=>{
     res.end(req.method==='HEAD'?undefined:content);
   }catch(error){const status=error.status||500;if(status>=500)console.error(error);send(res,status,{code:status===500?'INTERNAL_ERROR':'REQUEST_ERROR',message:status===500?'Falha interna.':error.message,...error.remainingDays ? {remainingDays:error.remainingDays} : {}})}
 };
-createServer(handler).listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${port}/`));
+const server=createServer(handler);
+server.listen(port,'127.0.0.1',()=>console.log(`Damlu local: http://127.0.0.1:${server.address().port}/`));

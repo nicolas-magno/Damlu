@@ -27,6 +27,8 @@ export class JsonStore {
   }
 }
 
+export const SESSION_MAX_AGE_SECONDS = 24 * 60 * 60;
+
 export class PaymentService {
   constructor({file,webhookSecret,clock=()=>Date.now(), settlement=configuredSepoliaSettlement}){
     if(!webhookSecret||webhookSecret.length<24)throw new Error('PIX_WEBHOOK_SECRET must have at least 24 characters');
@@ -55,12 +57,18 @@ export class PaymentService {
       const legacyWallet = oldEmails.size === 1 && oldEmails.has(challenge.email) ? oldWalletId : null;
       const walletId = db.accounts[accountKey] ?? legacyWallet ?? 'demo:' + accountKey.slice(0,24);
       db.accounts[accountKey] = walletId;
-      db.sessions[sha(token)]={email:challenge.email,walletId,publicKey,journeyStartedAt:new Date(challenge.startedAt).toISOString(),createdAt:nowIso()};
+      db.sessions[sha(token)]={email:challenge.email,walletId,publicKey,journeyStartedAt:new Date(challenge.startedAt).toISOString(),createdAt:new Date(this.clock()).toISOString()};
       log(db,'demo_login',walletId);
       return {token,profile:{email:challenge.email,walletId}};
     });
   }
-  async session(token){const db=await this.store.read();return db.sessions[sha(token||'')]||null}
+  async session(token){
+    if(typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+    const db=await this.store.read();
+    const session=db.sessions[sha(token)];
+    const expiresAt=Date.parse(session?.createdAt)+SESSION_MAX_AGE_SECONDS*1000;
+    return this.clock()<expiresAt ? session : null;
+  }
   async logout(token) {
     if (!token) return;
     await this.store.transact(db => {

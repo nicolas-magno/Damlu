@@ -307,7 +307,7 @@ export async function requestAssistant(turn) {
     body: JSON.stringify(turn),
     signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw Error('Assistant offline');
+  if (!response.ok && response.status !== 429) throw Error('Assistant offline');
   const result = await response.json();
   if (!Array.isArray(result.claims) || !Array.isArray(result.sources)) throw Error('Missing evidence');
   return result;

@@ -153,10 +153,13 @@ export function localService(path, input) {
       typeof screen !== 'string' || screen.length > 40 || !['pt', 'en'].includes(locale)) return null;
   if (screen === 'compliance') {
     const answer = answerPolicy(question, locale);
-    return { status: answer.kind === 'answer' ? 'ok' : 'insufficient_evidence',
-      claims: answer.kind === 'answer' ? [answer.text] : [],
-      sources: answer.source ? [{ sourceId: answer.source }] : [],
-      abstention: answer.kind === 'answer' ? null : answer.text, mode: 'local' };
+    const historical = input.asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(question);
+    const accepted = answer.kind === 'answer' && !historical;
+    return { status: accepted ? 'ok' : answer.kind === 'injection_attempt' && !historical ? 'injection_blocked' : 'insufficient_evidence',
+      claims: accepted ? [answer.text] : [],
+      sources: accepted ? answer.sources ?? (answer.source ? [{sourceId:answer.source}] : []) : [],
+      abstention: accepted ? null : historical ? (locale === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.') : answer.text,
+      mode: 'local' };
   }
   if (input.exercise) {
     return { status: 'insufficient_evidence', claims: [], sources: [], mode: 'local',

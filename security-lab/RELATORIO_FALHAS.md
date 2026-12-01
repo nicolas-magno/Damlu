@@ -21,3 +21,7 @@ Os eventos do servidor incluem horário, pseudônimo rotativo por processo, cate
 Em instalações com proxy reverso, configure `DAMLU_TRUSTED_PROXY_IP` com o endereço exato do proxy e faça o proxy sobrescrever `X-Forwarded-For` com o IP do cliente. Para encaminhar a identidade ao orquestrador em loopback, injete o mesmo segredo `DAMLU_ASSISTANT_PROXY_KEY` nos processos Node e Python. Os limites e lotes de triagem são locais a cada processo.
 
 O registro assinado carrega somente os endereços de teste confirmados pela configuração. Adicione variáveis de contrato quando existirem implantações reconhecidas e regenere com `npm run prepare:trust`. A chave privada fica no ambiente local e o navegador usa uma âncora pública separada da lista assinada.
+
+Para publicar um registro de endereços oficiais, forneça um manifesto JSON com `version`, `issuedAt`, `expiresAt` e `addresses`. Cada endereço exige `address`, `chainId`, `purpose` e uma `source` HTTPS. Execute `node scripts/build-trust-registry.mjs --official-addresses caminho/manifesto.json` após conferir manualmente a titularidade e a implantação. O gerador rejeita datas, endereços e fontes inválidos; o verificador exige a assinatura e a rede informada. A lista padrão continua sendo uma demonstração fictícia.
+
+Os testes de integração em `security-lab/availability.test.mjs`, `http.test.mjs`, `registry.test.mjs` e `ui.browser.mjs` usam somente servidor local, dados fictícios e limites pequenos. A configuração `DAMLU_API_RATE_LIMIT` e `DAMLU_API_RATE_WINDOW_MS` permite reproduzir a cota em uma cópia isolada.

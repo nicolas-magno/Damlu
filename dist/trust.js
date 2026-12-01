@@ -20,16 +20,21 @@ export async function verifySignedRegistry(registry, now = Date.now()){
         typeof registry.signature !== 'string') return false;
     const {payload} = registry;
     const from = Date.parse(payload.issuedAt), until = Date.parse(payload.expiresAt);
-    if (!(from <= now && now < until) || !/^local-demo-v\d+$/.test(payload.version) ||
+    if (!(from <= now && now < until) || typeof payload.version !== 'string' ||
+        !/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(payload.version) ||
         !Array.isArray(payload.identifiers) || !payload.identifiers.every(value => typeof value === 'string')) return false;
     const key = await crypto.subtle.importKey('jwk', registryKey, {name:'Ed25519'}, false, ['verify']);
     return await crypto.subtle.verify('Ed25519',key,decodeBase64Url(registry.signature),new TextEncoder().encode(JSON.stringify(payload)));
   } catch { return false; }
 }
 
-export function checkRegisteredIdentifier(registry,value){
+export function checkRegisteredIdentifier(registry,value,{chainId}={}){
   const identifier=String(value||'').trim().toLowerCase();
   if(!identifier||identifier.length>240||/\s/.test(identifier))return {status:'unknown'};
+  if(chainId !== undefined && /^0x[0-9a-f]{40}$/.test(identifier)){
+    const known=registry?.payload?.officialAddresses?.some(entry=>entry.chainId===chainId&&entry.address===identifier);
+    return {status:known?'known':'unknown'};
+  }
   return {status:registry?.payload?.identifiers?.includes(identifier)?'known':'unknown'};
 }
 

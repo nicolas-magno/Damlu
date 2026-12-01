@@ -60,8 +60,10 @@ export function sqlSignal(raw) {
   return /\bunion\s+(?:all\s+)?select\b|;\s*(?:drop|alter|truncate)\s+table\b/i.test(text);
 }
 
-export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => {} } = {}) {
-  const counters = new SlidingWindowCounter({ now });
+export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => {}, apiLimit = 90, windowMs = 60_000 } = {}) {
+  if (!Number.isSafeInteger(apiLimit) || apiLimit < 1 || !Number.isSafeInteger(windowMs) || windowMs < 1000)
+    throw new Error('Limite HTTP inválido.');
+  const counters = new SlidingWindowCounter({ now, windowMs });
   const scans = new SlidingWindowCounter({ now });
   function inspect(req, url) {
     const ip = clientAddress(req, trustedProxy);
@@ -71,7 +73,7 @@ export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => 
       path === '/api/chat' || path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
     const signal = sqlSignal(path + url.search);
     const scan = scans.sample(ip, { limit: 15, count: false });
-    const quota = counters.sample(ip + ':' + scope, { limit: { health: 120, auth: 10, assistant: 24, api: 90, static: 240 }[scope] });
+    const quota = counters.sample(ip + ':' + scope, { limit: { health: 120, auth: 10, assistant: 24, api: apiLimit, static: 240 }[scope] });
     if (signal || !quota.allowed || !scan.allowed && scope !== 'health') {
       const category = signal ? 'sql_pattern' : !scan.allowed && scope !== 'health' ? 'scan' : scope === 'auth' ? 'brute_force' : 'rate_limit';
       const retryAfter = signal ? 60 : category === 'scan' ? scan.retryAfter : quota.retryAfter;

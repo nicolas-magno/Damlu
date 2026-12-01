@@ -7,9 +7,11 @@ const sourceLabels = [
   [/kyc/i, 'politica-kyc'],
   [/faq/i, 'faq-aprovado']
 ];
-export function localComplianceTurn({ question, locale, kycChecklist }) {
+export function localComplianceTurn({ question, locale, kycChecklist, asOf }) {
   if (typeof question !== 'string' || !question.trim() || question.length > 500 || !['pt','en'].includes(locale ?? 'pt')) return null;
   const answer = answerPolicy(question, locale);
+  if (asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(question)) return {mode:'local',status:'insufficient_evidence',
+    claims:[],sources:[],abstention:locale==='en'?'Historical evidence is unavailable.':'A evidência com a vigência solicitada está indisponível.'};
   if (kycChecklist !== undefined && answer.kind !== 'injection_attempt') {
     const comparison = compareKycChecklist(kycChecklist, locale);
     return comparison && { ...comparison, mode:'local' };
@@ -19,7 +21,8 @@ export function localComplianceTurn({ question, locale, kycChecklist }) {
   const sources = label ? [{ documentId: label.endsWith('-v') ? label + parsed[2] : label,
     version: parsed[2] + '.0', item: parsed[3] }] : [];
   return { mode: 'local', status: { answer:'ok', injection_attempt:'injection_blocked', insufficient:'insufficient_evidence' }[answer.kind],
-    claims: answer.kind === 'answer' ? [answer.text] : [], sources, abstention: answer.kind === 'answer' ? null : answer.text };
+    claims: answer.kind === 'answer' ? [answer.text] : [], sources:answer.sources ?? sources,
+    abstention: answer.kind === 'answer' ? null : answer.text };
 }
 
 function safeSources(items) {
