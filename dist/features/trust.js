@@ -41,6 +41,7 @@ export function createTrustPage({ app, $, T, heading, esc, shell, linaHelp }) {
     return `<div class="result ${state.trustResult === "known" ? "" : "warn"}" role="status" id="trust-result" tabindex="-1">
       <strong><span aria-hidden="true">${icon}</span> ${title}</strong>
       <p>${action}</p>
+      ${state.trustResult === "unavailable" ? `<button class="btn outline action-recovery" data-action="trust-retry">${T("Recarregar registro", "Reload registry")}</button>` : ""}
       ${state.identifier ? `<p>${T("Origem consultada", "Origin checked")} <code>${esc(state.identifier)}</code></p>` : ""}
       <p class="source">${T("Fonte", "Source")} · <a href="./fixtures/registro-assinado.json" target="_blank" rel="noopener noreferrer">${T("Registro assinado fictício", "Fictional signed registry")}</a>
       ${state.trustResult !== "invalid" && state.registryStatus === "ready" ? " · " + esc(state.trustRegistry.payload.version) : ""}</p>
@@ -159,7 +160,14 @@ export function createTrustPage({ app, $, T, heading, esc, shell, linaHelp }) {
     } catch {}
   }
 
-  function onClick(element) {
+  async function onClick(element) {
+    if (element.dataset.action === "trust-retry" && state.registryStatus === "unavailable") {
+      state.registryStatus = state.trustResult = "loading";
+      shell();
+      $("#trust-result")?.focus();
+      await init();
+      return;
+    }
     if (element.dataset.action === "trust-example" && Object.hasOwn(transactionExamples, element.dataset.example)) {
       analyze(transactionExamples[element.dataset.example]);
     }

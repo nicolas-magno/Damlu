@@ -1,3 +1,4 @@
+import { linaTrailName } from "./education-copy.js";
 import { createPanelMenu } from "./features/panel-menu.js";
 import { installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
@@ -40,35 +41,11 @@ const pages = [
   ["onboarding","Cadastro","Verification","▣"],
   ["succession","Sucessão","Succession","♧"],
   ["trust","Segurança","Security","◎"],
-  ["education","Hub Lina","Lina hub","✦"],
+  ["education",...linaTrailName,"✦"],
   ["compliance","Documentos e ajuda","Documents and help","✓"],
   ["sandbox","Laboratório","Sandbox","⚙"]
 ];
 
-const searchTopics = [
-  ["pix", "Depositar via Pix", "Deposit via Pix", "deposito aportar cobrar BRL"],
-  ["simulation", "Quanto vira em dólar?", "How much becomes dollars?", "cotas taxa spread IOF simulation share"],
-  ["simulation", "Converter BRL, USD ou EUR", "Convert BRL, USD or EUR", "câmbio taxa spread IOF currency foreign exchange", "cambio"],
-  ["advisor", "Painel do assessor e do gestor", "Advisor and manager dashboard", "carteira investidores consulta portfolio"],
-  ["assets", "Catálogo de ativos", "Asset catalog", "comprar investir resgatar treasury global equity ETF euro liquidity imobiliária"],
-  ["statement", "Extrato e informes fiscais", "Statement and tax reports", "tributação IR imposto exportar informes tax performance"],
-  ["token", "Custódia e comprovantes", "Custody and records", "carteira cota onchain token"],
-  ["market", "Mercado secundário", "Secondary market", "LIQUIDEZ ofertas ordens venda"],
-  ["onboarding", "Cadastro e verificação", "Registration and verification", "cpf kyc perfil identidade"],
-  ["succession", "Sucessão e beneficiários", "Succession and beneficiaries", "herança guardiões"],
-  ["compliance", "Regulamento, taxas e documentos", "Rules, fees and documents", "documentos FAQ politica W-8BEN ajuda fiscal"],
-  ["trust", "Conferir mensagens e canais", "Verify messages and channels", "golpe segurança verificar email link help"],
-  ["education", "Trilhas da Lina", "Lina lessons", "aprendizado quiz riscos voz token cotas"],
-  ["sandbox", "Laboratório de cenários", "Scenario sandbox", "sandbox testes demo"]
-];
-
-const searchEntries = [
-  ...searchTopics,
-  ...ASSETS.map(asset => ["assets", asset.name, asset.name, asset.type.join(" ") + " " + asset.currency, asset.id]),
-  ...policyLibrary.map(doc => ["compliance", doc.pt, doc.en, "documento policy", doc.id])
-];
-
-const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const image = pose => "./assets/lina-" + pose + ".webp";
 
 export function startInvestorApp(profile) {
@@ -192,7 +169,7 @@ export function startInvestorApp(profile) {
         <button type="button" class="panel-toggle" aria-controls="panel-sidebar" aria-label="${T("Menu de navegação","Navigation menu")}"><span class="menu-icon" aria-hidden="true"><span></span></span></button>
         <a href="#home" class="panel-brand" data-page="home" aria-label="Damlu"><img src="./favicon.svg" alt="">damlu.</a>
         <div id="investor-crumb" class="crumb"></div></div>
-        <div id="jury-route-slot"></div><div id="investor-controls" class="top-actions"></div>
+        <div id="investor-controls" class="top-actions"></div>
       </header>
       <div class="panel-shade" aria-hidden="true"></div>
       <aside class="sidebar" id="panel-sidebar"><nav id="investor-nav"></nav><div id="investor-side-foot" class="side-foot"></div></aside>
@@ -203,8 +180,7 @@ export function startInvestorApp(profile) {
     </div>
     <nav id="investor-mobile" class="mobile-nav investor-mobile"></nav><div id="lina-root"></div>
     <dialog id="investor-account" class="bridge-dialog investor-dialog" aria-labelledby="investor-account-title"></dialog>
-    <dialog id="investor-notices" class="bridge-dialog investor-dialog" aria-labelledby="investor-notices-title"></dialog>
-    <dialog id="investor-search" class="bridge-dialog investor-dialog" aria-labelledby="investor-search-title"></dialog>`);
+    <dialog id="investor-notices" class="bridge-dialog investor-dialog" aria-labelledby="investor-notices-title"></dialog>`);
     syncPortrait = installLinaPortrait($("#lina-root"));
     panelMenu.bind($(".app-shell"));
     for (const dialog of document.querySelectorAll(".investor-dialog")) {
@@ -232,10 +208,8 @@ export function startInvestorApp(profile) {
     $("#investor-nav").setAttribute("aria-label",T("Navegação principal","Main navigation"));
     $("#investor-mobile").setAttribute("aria-label",T("Navegação móvel","Mobile navigation"));
     updateFragment($("#investor-crumb"), `<strong>${current ? T(...current.names) : T("Laboratório","Sandbox")}</strong>`);
-    updateFragment($("#jury-route-slot"), panelMenu.renderJuryRoute(T, state.page));
     updateFragment($("#investor-controls"), `<span class="demo-label">${T("Simulação","Simulation")}</span>
       <select id="investor-currency" aria-label="${T("Moeda base","Base currency")}">${["BRL","USD","EUR"].map(code => `<option value="${code}" ${code === prefs.currency ? "selected" : ""}>${code}</option>`).join("")}</select>
-      <button class="investor-icon" type="button" data-action="investor-search" aria-label="${T("Buscar","Search")}" title="${T("Buscar","Search")}"><span aria-hidden="true">⌕</span></button>
       <button class="investor-icon" type="button" data-action="investor-private" aria-label="${privacyLabel}" title="${privacyLabel}" aria-pressed="${prefs.private}"><span class="privacy-icon ${prefs.private ? "private" : ""}" aria-hidden="true"></span></button>
       <button class="investor-icon" type="button" data-action="investor-notices" aria-label="${T("Notificações","Notifications")}${unread ? " · " + unread : ""}" title="${T("Notificações","Notifications")}"><span aria-hidden="true">♧</span>${unread ? `<sup>${unread}</sup>` : ""}</button>
       <div class="locale investor-locale" role="group" aria-label="${T("Idioma","Language")}"><button type="button" data-lang="pt" aria-pressed="${state.lang === "pt"}" class="${state.lang === "pt" ? "active" : ""}">PT</button><button type="button" data-lang="en" aria-pressed="${state.lang === "en"}" class="${state.lang === "en" ? "active" : ""}">EN</button></div>
@@ -285,15 +259,6 @@ export function startInvestorApp(profile) {
         `<p>${T("As atualizações das suas operações aparecem aqui.","Updates about your operations appear here.")}</p>`}`);
   }
 
-  function renderSearchResults(query = "") {
-    const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
-    const results = searchEntries.filter(topic => terms.every(term => normalize(topic.join(" ")).includes(term)));
-    const list = $("#investor-search-results");
-    updateFragment(list, results.length ? results.map(([id,pt,en,keywords,selection]) => `<li><button type="button" class="search-result" data-page="${id}" ${selection ? `data-selection="${esc(selection)}"` : ""}>${T(pt,en)} <span aria-hidden="true">↗</span></button></li>`).join("") :
-      `<li role="status">${T("Nenhum resultado para essa busca.","No results for that search.")}</li>`);
-    $("#investor-search-count").textContent = results.length + " " + T("resultados","results");
-  }
-
   function openDialog(id, trigger) {
     lastDialogTrigger = trigger;
     const dialog = $("#investor-" + id);
@@ -304,13 +269,7 @@ export function startInvestorApp(profile) {
       paintNotices();
       paintChrome(investor.get());
     }
-    if (id === "search") updateFragment(dialog, `<div class="investor-dialog-head"><h2 id="investor-search-title">${T("Buscar na Damlu","Search Damlu")}</h2>${closeButton()}</div>
-      <label class="field">${T("Ativo, documento ou ação","Asset, document or action")}
-      <input id="investor-search-input" type="search" autofocus placeholder="${T("Ex.: câmbio ou regulamento","E.g. currency or rules")}"></label>
-      <p id="investor-search-count" class="sr-only" role="status"></p>
-      <ul class="investor-search-list" id="investor-search-results"></ul>`);
     if (!dialog.open) dialog.showModal();
-    if (id === "search") renderSearchResults();
   }
 
   function shell() {
@@ -409,7 +368,7 @@ export function startInvestorApp(profile) {
       return;
     }
     const action = control.dataset.action;
-    if (["investor-account","investor-notices","investor-search"].includes(action)) openDialog(action.slice(9), control);
+    if (["investor-account","investor-notices"].includes(action)) openDialog(action.slice(9), control);
     else if (action === "investor-more") panelMenu.openDrawer(control);
     else if (action === "investor-skip") { event.preventDefault(); $("#investor-main").focus(); }
     else if (action === "investor-private") investor.setPreference("private", !investor.get().prefs.private);
@@ -422,28 +381,17 @@ export function startInvestorApp(profile) {
 
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape") return;
-    const search = $("#investor-search");
-    if (search?.open) {
-      event.preventDefault();
-      event.stopPropagation();
-      search.close();
-    } else if (event.target.closest?.('details[id^="lina-help-"][open]')) {
+    if (event.target.closest?.('details[id^="lina-help-"][open]')) {
       const help = event.target.closest('details[id^="lina-help-"][open]');
       event.preventDefault();
       event.stopPropagation();
       help.open = false;
       help.querySelector("summary").focus();
-    } else if ($("#jury-route")?.open) {
-      event.preventDefault();
-      event.stopPropagation();
-      $("#jury-route").open = false;
-      $("#jury-route summary").focus();
     }
   }, true);
 
   document.addEventListener("input", event => {
-    if (event.target.id === "investor-search-input") renderSearchResults(event.target.value);
-    else screens[state.page].onInput?.(event);
+    screens[state.page].onInput?.(event);
   });
   document.addEventListener("change", event => {
     if (event.target.id === "investor-currency") investor.setPreference("currency",event.target.value);

@@ -37,16 +37,26 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
       issue: T("Emissão", "Issuance"), transfer: T("Transferência", "Transfer"), redeem: T("Resgate", "Redemption"),
       blocked: T("Carteira bloqueada", "Wallet blocked"), approved: T("Carteira aprovada", "Wallet approved")
     };
-    return `<section class="surface invest-stack"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
-      <ol class="button-row">${stages.map(([pt, en], index) => `<li><button class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>${index < stages.length - 1 ? ' <span aria-hidden="true">→</span>' : ""}</li>`).join("")}</ol>
-      <p aria-live="polite">${T(...stages[stage].slice(2))}</p>
-      <p>${T("Fonte: contrato de cotas em Sepolia, consultado via RPC público.", "Source: the Sepolia shares contract, queried via public RPC.")} ${T(...ownership)}</p>
-      <form id="token-sepolia-lookup" class="invest-stack">
-        <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
-          <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
-        <button class="btn" ${lookup?.pending ? "disabled" : ""}>${T("Consultar saldo e eventos", "Look up balance and events")}</button>
-      </form>
-      <div role="status">${lookup?.message || ""}</div>
+    return `<section class="surface invest-stack protection-section" aria-labelledby="token-verifier-title">
+      <header><h2 id="token-verifier-title">${T("Verifique sua cota", "Verify your share")}</h2>
+        <p>${T("Explore o ciclo da cota e consulte os registros de uma carteira na rede de teste Sepolia.", "Explore the share lifecycle and look up a wallet on the Sepolia test network.")}</p></header>
+      <div class="token-verifier-grid">
+        <div class="review-card invest-stack">
+          <h3>${T("Ciclo da cota", "Share lifecycle")}</h3>
+          <div class="token-stages" role="group" aria-label="${T("Etapas da cota", "Share stages")}">
+            ${stages.map(([pt, en], index) => `<button type="button" class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>`).join("")}
+          </div>
+          <p role="status">${T(...stages[stage].slice(2))}</p>
+        </div>
+        <form id="token-sepolia-lookup" class="review-card invest-stack" aria-labelledby="token-lookup-title">
+          <h3 id="token-lookup-title">${T("Consultar carteira", "Look up a wallet")}</h3>
+          <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
+            <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
+          <button type="submit" class="btn" ${lookup?.pending ? "disabled" : ""}>${T("Consultar saldo e eventos", "Look up balance and events")}</button>
+          <small class="muted">${T("Fonte: contrato de cotas em Sepolia, consultado via RPC público.", "Source: the Sepolia shares contract, queried via public RPC.")}</small>
+          <div id="token-lookup-status" role="status">${esc(lookup?.message)}</div>
+        </form>
+      </div>
       ${lookup?.data ? `<dl class="invest-facts">
         <div><dt>balanceOf</dt><dd>${esc(lookup.data.balance)}</dd></div>
         <div><dt>${T("Soma dos eventos", "Event sum")}</dt><dd>${esc(lookup.data.indexedBalance)}</dd></div>
@@ -166,7 +176,6 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     const pending = portfolio.orders.filter(order => ["issuance", "buy", "sell", "redemption", "market"].includes(order.kind) && ["pending", "processing", "review", "open"].includes(order.status));
     const lockedPositions = positions.filter(position => position.quantity > (position.availableQuantity ?? position.quantity));
     return `${heading(T("CARTEIRA", "WALLET"), T("Minhas posições e custódia", "My holdings and custody"), T("Veja as cotas confirmadas, o que aguarda liquidação e os comprovantes da conta simulada.", "Review confirmed shares, activity awaiting settlement, and receipts from your simulated account."), "bracos-cruzados")}
-      ${renderVerifier()}
       <section class="surface"><h2>${T("Posições confirmadas", "Confirmed holdings")}</h2>
       ${positions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
       <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${amount(position.quantity * position.price, position.currency)}</td></tr>`).join("")}</tbody></table></div>` :
@@ -179,6 +188,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
         ${activity.length ? `<ul class="line-list">${activity.map(move => `<li><span><strong>${esc(app.lang === "en" ? move.labelEn ?? move.label : move.label)}</strong><br><time datetime="${esc(move.at)}">${esc(new Date(move.at).toLocaleString(app.lang === "en" ? "en-US" : "pt-BR"))}</time></span><button class="btn outline" data-action="token-account-receipt" data-receipt="${esc(move.id)}">${T("Ver comprovante técnico", "View technical receipt")}</button></li>`).join("")}</ul>` : `<p>${T("Nenhum comprovante disponível.", "No receipts available.")}</p>`}
         </section>
       </div>
+      ${renderVerifier()}
       <dialog class="bridge-dialog" id="token-account-evidence" aria-labelledby="token-account-evidence-title">
         <h2 id="token-account-evidence-title">${T("Comprovante técnico", "Technical receipt")}</h2>
         <p>${T("Registro da conta simulada neste dispositivo.", "Record from the simulated account on this device.")}</p>

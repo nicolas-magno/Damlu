@@ -58,21 +58,22 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     const receipt = order && verifyBridgeReceipt(order) ? order.receipt : null;
     return `${heading(T("INVESTIR", "INVEST"), T("Depositar com Pix", "Deposit via Pix"),
       T("Emita cotas de teste ou deposite reais fictícios na Conta Global.", "Issue test shares or deposit fictional reais in your Global Account."), "cofrinho")}
-    <div class="invest-stack pix-invest-page" aria-busy="${busy || loading}">
+    <div class="invest-stack pix-invest-page">
       ${!loading && (order ? !deposit(order) : state.issueShares) ? `<p>${T("Tempo da jornada", "Journey time")} · <output id="pix-live-time">00:00</output></p>` : ""}
-      ${error ? `<div class="result warn" role="alert">${esc(error)}</div>` : ""}
-      ${notice ? `<div class="result" role="status">${esc(notice)}</div>` : ""}
-      ${loading ? `<section class="surface" role="status"><h2>${T("Consultando sua conta", "Checking your account")}</h2><span class="invest-loading"></span></section>` :
+      <div class="action-blocked${error ? " result warn" : ""}" id="pix-error" role="alert">${esc(error)}</div>
+      <div id="pix-status" role="status">${loading ? T("Consultando sua conta…", "Checking your account…") : busy ? T("Processando…", "Processing…") : esc(notice)}</div>
+      <div class="invest-stack" aria-busy="${busy || loading}">
+      ${loading ? `<section class="surface" aria-hidden="true"><span class="invest-loading"></span></section>` :
         `<div class="invest-layout">
           <section class="surface invest-stack">${!state.session ? expiredSession() : !state.historyReady ? reconnect() : order ? renderCharge(order) : depositForm()}</section>
           <aside class="surface invest-stack">${renderTracker(order)}${history()}</aside>
         </div>`}
       ${!loading && state.session && state.historyReady ? renderWalletSettings() : ""}
-      ${busy && !loading ? `<p class="muted" role="status">${T("Processando…", "Processing…")}</p>` : ""}
       ${receipt ? renderReceipt(order) : ""}
       ${receipt && !deposit(order) ? renderRedemption(order) : ""}
       ${investor.get().prefs.sandbox && state.session && state.historyReady ? renderSandbox(order) : ""}
       ${state.modal && order ? renderDialog(order) : ""}
+      </div>
     </div>`;
   }
 
@@ -83,7 +84,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
 
   function reconnect() {
     return `<h2>${T("Pix temporariamente indisponível", "Pix temporarily unavailable")}</h2>
-      <button class="btn outline" data-action="pix-reload">${T("Tentar novamente", "Retry")}</button>`;
+      <button class="btn outline action-recovery" data-action="pix-reload">${T("Tentar novamente", "Retry")}</button>`;
   }
 
   function depositForm() {
@@ -148,7 +149,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     const pending = order.status === "PENDING" && !expired;
     return `<div><span class="invest-asset-type">${T("Pix de demonstração", "Demo Pix")}</span>
       <h2 aria-live="polite">${expired ? T("Cobrança vencida", "Charge expired") : statusName(order)}</h2>
-      <p class="invest-preview">${fmtMoney(order.amountCents / 100, "BRL")}</p></div>
+      <p class="invest-preview transaction-total">${fmtMoney(order.amountCents / 100, "BRL")}</p></div>
       ${pending ? `<div class="pix-scan">
         <div><img src="./assets/pix-demo.png" width="165" height="165" alt="${T("QR Code ilustrativo da Damlu", "Illustrative Damlu QR code")}">
         <strong>DEMO</strong></div>
@@ -159,7 +160,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         <button class="btn" data-pix-scenario="confirmed" ${state.busy || hideAmounts ? "disabled" : ""}>${T("Simular pagamento", "Simulate payment")}</button></div>
         ${hideAmounts ? `<p class="muted">${T("Mostre os valores no cabeçalho para revisar o pagamento.", "Show amounts in the header to review the payment.")}</p>` : ""}
         <small class="muted">${T("Válido até", "Valid until")} ${new Date(order.expiresAt).toLocaleTimeString(T("pt-BR", "en-US"), { hour: "2-digit", minute: "2-digit" })}</small>` : ""}
-      ${order.status === "REQUIRES_REVIEW" ? `<button class="btn" data-action="pix-reconcile" ${state.busy ? "disabled" : ""}>${T("Retomar processamento", "Retry processing")}</button>` : ""}
+      ${order.status === "REQUIRES_REVIEW" ? `<button class="btn action-recovery" data-action="pix-reconcile" ${state.busy ? "disabled" : ""}>${T("Retomar processamento", "Retry processing")}</button>` : ""}
       ${order.status === "RECEIPT_READY" || order.status === "REJECTED" || expired ? `<button class="btn outline" data-action="pix-new-order" ${state.busy ? "disabled" : ""}>${T("Novo Pix", "New Pix")}</button>` : ""}`;
   }
 
@@ -169,7 +170,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     const confirmation = new Date(receipt.confirmedAt).toLocaleString(T("pt-BR", "en-US"), { dateStyle: "medium", timeStyle: "short" });
     return `<section class="surface invest-stack"><h2>${T("Comprovante Pix", "Pix receipt")}</h2>
       <dl class="invest-facts">
-        <div><dt>${deposit(order) ? T("Valor creditado", "Amount credited") : T("Valor pago", "Amount paid")}</dt><dd>${fmtMoney(amount, "BRL")}</dd></div>
+        <div><dt>${deposit(order) ? T("Valor creditado", "Amount credited") : T("Valor pago", "Amount paid")}</dt><dd class="transaction-total">${fmtMoney(amount, "BRL")}</dd></div>
         <div><dt>${T("Destino", "Destination")}</dt><dd>${deposit(order) ? T("Conta Global em BRL", "BRL Global Account")
           : `${showShares(receipt.shares)} ${T("cotas Damlu Treasury USD", "Damlu Treasury USD shares")}`}</dd></div>
         <div><dt>${T("Data", "Date")}</dt><dd>${confirmation}</dd></div>
@@ -236,7 +237,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       <h2 id="pix-authorization-title">${redemption ? T("Revise seu resgate", "Review your redemption") : T("Revise seu Pix", "Review your Pix")}</h2>
       <dl class="invest-facts">
         <div><dt>${redemption ? T("Quanto recebo?", "How much do I receive?") : T("Quanto pago?", "How much do I pay?")}</dt>
-        <dd><b>${fmtMoney(total, currency)}</b></dd></div>
+        <dd><b class="transaction-total">${fmtMoney(total, currency)}</b></dd></div>
         <div><dt>${T("O que é movimentado?", "What is being moved?")}</dt><dd>${credit ? T("Reais para a Conta Global", "Reais into your Global Account")
           : `${showShares(redemption ? state.redemptionIntent.shares : order.shares)} ${T("cotas Damlu Treasury USD", "Damlu Treasury USD shares")}`}</dd></div>
         <div><dt>${T("Quando liquida?", "When does it settle?")}</dt><dd>${T("Após confirmar a operação na demonstração.", "After you confirm the operation in the demo.")}</dd></div>

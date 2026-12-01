@@ -21,7 +21,6 @@
   pointer-events: none;
   background:
     radial-gradient(ellipse 68% 60% at 50% 48%, #1d4e57 0%, #0c2b35 44%, #05161f 86%);
-  transition: opacity 0.28s ease, filter 0.28s ease, scale 0.28s ease;
 }
 
 .cinematic-stage::after {
@@ -59,17 +58,6 @@
 .cinematic-main {
   position: relative;
   z-index: 2;
-  transition: opacity 0.26s ease, transform 0.26s ease;
-}
-
-.cinematic-landing.is-exiting .cinematic-stage {
-  opacity: 0.34;
-  filter: blur(4px);
-  scale: 1.03;
-}
-
-.cinematic-landing.is-exiting .cinematic-main {
-  opacity: 0.1;
 }
 
 /* Login screen continuity */
@@ -721,11 +709,6 @@
   font-weight: 700;
 }
 
-.cinematic-landing :focus-visible {
-  outline: 2px solid #b9eadc;
-  outline-offset: 4px;
-}
-
 @keyframes cinematic-scroll {
   0%, 100% { translate: 0 -2px; }
   50% { translate: 0 4px; }
@@ -737,9 +720,6 @@
   }
   .chapter-opening .split-heading span:last-child {
     animation: cinematic-reveal-right 0.8s 0.34s both cubic-bezier(0.18, 0.72, 0.2, 1);
-  }
-  .chapter-opening .opening-bottom {
-    animation: cinematic-rise 0.7s 0.55s both;
   }
   .cinematic-nav {
     animation: cinematic-rise 0.6s 0.08s both;
@@ -862,7 +842,10 @@
     gap: 0.65rem;
   }
   .opening-lead {
-    font-size: 0.78rem;
+    padding: .5rem .65rem;
+    border-radius: .65rem;
+    background: #071c25;
+    font-size: 0.88rem;
   }
   .chapter-scroll {
     display: none;
@@ -955,6 +938,35 @@
   }
 }
 
+@media (max-width: 300px) {
+  .chapter-opening {
+    min-height: max(100svh, 35rem);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 5.25rem 5% 1.5rem;
+  }
+  .chapter-opening :is(.chapter-index, .split-heading, .opening-bottom) {
+    position: static;
+  }
+  .chapter-opening .split-heading {
+    font-size: clamp(1.45rem, 12vw, 2.25rem);
+    overflow-wrap: anywhere;
+  }
+  .chapter-opening .chapter-index span { white-space: nowrap; }
+  .chapter-opening .opening-bottom { margin-top: auto; scroll-margin-top: 64px; }
+  .chapter-opening .chapter-cta { max-width: 100%; text-align: center; }
+  .cinematic-fallback { background-position: center 82%; }
+}
+
+@media (max-width: 240px) {
+  .cinematic-brand { font-size: 0; gap: 0; }
+  .cinematic-brand img { width: 26px; height: 26px; }
+  .cinematic-account { white-space: nowrap; }
+  .cinematic-menu { flex: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cinematic-canvas {
     display: none;
@@ -962,8 +974,7 @@
   .chapter-scroll span {
     animation: none;
   }
-  .cinematic-stage,
-  .cinematic-main {
+  .cinematic-fallback {
     transition: none;
   }
 }

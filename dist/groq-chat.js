@@ -92,10 +92,10 @@ export const linaAreas = [
   ],
   [
     'education',
-    'Hub Lina',
-    'Lina Hub',
-    'No Hub Lina você pratica cinco conceitos essenciais (cota, tokenização, carteira, registro e risco), compara cenários de diversificação em 10 anos e conversa comigo por texto ou voz.',
-    'In the Lina Hub you practice five core concepts (share, tokenization, wallet, record and risk), compare 10-year fictional diversification paths, and talk with me by chat or voice.'
+    'Trilha da Lina',
+    'Lina Learning Path',
+    'Na Trilha da Lina você pratica cinco conceitos essenciais (cota, tokenização, carteira, registro e risco), compara cenários de diversificação em 10 anos e conversa comigo por texto ou voz.',
+    'In the Lina Learning Path you practice five core concepts (share, tokenization, wallet, record and risk), compare 10-year fictional diversification paths, and talk with me by chat or voice.'
   ],
   [
     'compliance',
@@ -120,8 +120,8 @@ export function linaTourLocale(question) {
 
 function linaOverview(en) {
   return en
-    ? 'Damlu is an educational demo with fictional amounts and transactions — I never recommend investments or ask for passwords or keys. Everything connects in four steps: (1) Start in Portfolio, add fictional BRL via Pix deposit, convert currencies in Currency exchange, and simulate orders in Assets; (2) Track records in My shares, test rules in Secondary market, and review FX vs. asset effects in Statement; (3) Set up and protect the account in Verification, Succession, and Security; (4) Practice concepts in the Lina Hub or verify demo rules in Documents and help. Which area would you like to explore in detail?'
-    : 'A Damlu é uma demonstração educativa com valores e operações fictícios — eu nunca recomendo investimentos nem peço senhas ou chaves. Tudo se conecta em quatro etapas: (1) Comece no Portfólio, adicione reais simulados em Depósito Pix, converta moedas em Câmbio e explore Ativos; (2) Acompanhe comprovantes em Cotas, veja travas de negociação no Mercado e separe efeito do ativo e do câmbio no Extrato; (3) Prepare e proteja a conta em Cadastro, Sucessão e Segurança; (4) Pratique conceitos no Hub Lina e confira regulamentos em Documentos e ajuda. Qual área você quer aprofundar ou abrir agora?';
+    ? 'Damlu is an educational demo with fictional amounts and transactions — I never recommend investments or ask for passwords or keys. Everything connects in four steps: (1) Start in Portfolio, add fictional BRL via Pix deposit, convert currencies in Currency exchange, and simulate orders in Assets; (2) Track records in My shares, test rules in Secondary market, and review FX vs. asset effects in Statement; (3) Set up and protect the account in Verification, Succession, and Security; (4) Practice concepts in the Lina Learning Path or verify demo rules in Documents and help. Which area would you like to explore in detail?'
+    : 'A Damlu é uma demonstração educativa com valores e operações fictícios — eu nunca recomendo investimentos nem peço senhas ou chaves. Tudo se conecta em quatro etapas: (1) Comece no Portfólio, adicione reais simulados em Depósito Pix, converta moedas em Câmbio e explore Ativos; (2) Acompanhe comprovantes em Cotas, veja travas de negociação no Mercado e separe efeito do ativo e do câmbio no Extrato; (3) Prepare e proteja a conta em Cadastro, Sucessão e Segurança; (4) Pratique conceitos na Trilha da Lina e confira regulamentos em Documentos e ajuda. Qual área você quer aprofundar ou abrir agora?';
 }
 
 export function linaAreaForQuestion(question) {
@@ -214,8 +214,8 @@ function baseLocalLinaAnswer(question, page, lang) {
   }
   if (/\b(?:qual (?:ativo|investimento) (?:comprar|melhor)|onde investir|recomenda|vale a pena comprar|should i buy|what should i invest|best investment)\b/.test(query)) {
     return en
-      ? 'I do not recommend investments or promise returns. In this fictional demo, I can explain how costs, lockups and risks work in Assets or the Lina Hub.'
-      : 'Eu não recomendo investimentos nem prometo rentabilidade. Nesta demonstração fictícia, posso explicar como funcionam custos, carência e riscos em Ativos ou no Hub Lina.';
+      ? 'I do not recommend investments or promise returns. In this fictional demo, I can explain how costs, lockups and risks work in Assets or the Lina Learning Path.'
+      : 'Eu não recomendo investimentos nem prometo rentabilidade. Nesta demonstração fictícia, posso explicar como funcionam custos, carência e riscos em Ativos ou na Trilha da Lina.';
   }
   const knowledge = [
     [/^(?:oi|ola|bom dia|boa tarde|boa noite|hello|hi|hey)[!., ]*$/, 'Olá! Sou a Lina. Posso explicar cotas, riscos, custos ou o caminho pelo aplicativo. Qual assunto você quer primeiro?', 'Hello! I am Lina. I can explain shares, risks, costs or where to go in the app. What would you like to start with?'],
@@ -317,7 +317,7 @@ export function citeSource(s) {
   return s.sourceId || (s.documentId + ' v' + s.version + ' §' + s.item);
 }
 
-export async function assistantTurn(turn) {
+export async function assistantTurn(turn, { withSource = false } = {}) {
   const response = await fetch('/api/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(turn),
     signal: AbortSignal.timeout(10000)
@@ -325,5 +325,6 @@ export async function assistantTurn(turn) {
   if (!response.ok) throw Error('Chat offline');
   const result = await response.json();
   if (typeof result.reply !== 'string') throw Error('Invalid chat reply');
-  return result.reply;
+  if (!withSource) return result.reply;
+  return { reply: result.reply, source: result.source === "local" || result.source === "groq" ? result.source : null };
 }

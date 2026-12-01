@@ -45,6 +45,10 @@ test('server chat accepts conversation history and falls back when Groq is absen
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
   assert.equal(sent.messages.filter(message => message.content === input.question).length, 1);
+  const repeated = await answerLinaChat(input, { apiKey: 'test-key', fetcher: async () => ({
+    ok: true, json: async () => ({ choices: [{ message: { content: 'Uma cota é participação.' } }] })
+  }) });
+  assert.deepEqual(repeated, offline);
 });
 
 test('sending clears both state and DOM before reply, sends history, and removes Listen', async () => {

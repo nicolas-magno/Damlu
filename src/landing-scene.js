@@ -282,7 +282,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   try {
     renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: false,
       alpha: true,
       powerPreference: 'high-performance'
     });
@@ -292,6 +292,10 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   }
 
   const maxDpr = mobileAsset ? 1.3 : 1.65;
+  const gl = renderer.getContext();
+  const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = rendererInfo && /swiftshader|llvmpipe|software/i.test(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL));
+  let pixelBudget = software ? 280_000 : 1_650_000;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.28;
 
@@ -571,17 +575,18 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     }
   });
 
-  // Responsive Framebuffer Cap (≤ 1.65M pixels for silky 60fps)
-  const resizeObserver = new ResizeObserver(() => {
+  function resizeBuffer() {
     const width = host.clientWidth;
     const height = host.clientHeight;
     if (!width || !height) return;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    const ratio = Math.min(maxDpr, Math.sqrt(1_650_000 / (width * height)));
+    const ratio = Math.min(maxDpr, Math.sqrt(pixelBudget / (width * height)));
     renderer.setDrawingBufferSize(width, height, ratio);
     starfield.material.uniforms.uPixelRatio.value = ratio;
-  });
+  }
+  const resizeObserver = new ResizeObserver(resizeBuffer);
+  resizeBuffer();
   resizeObserver.observe(host);
 
   // Five-Chapter Reversible Choreography Keyframes (world[4] = +0.62 centers Brazil & Atlantic!)
@@ -676,7 +681,23 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   let targetX = 0;
   let targetY = 0;
   let displayedGesture = 'entering';
-  let exiting = false;
+  let renderSampleStart = lastNow;
+  let renderedFrames = 0;
+  let framesInSample = 0;
+
+  function updateFrameBudget(now) {
+    stage.dataset.renderFrames = String(++renderedFrames);
+    framesInSample++;
+    const sampleDuration = now - renderSampleStart;
+    if (sampleDuration < 1_500) return;
+    const fps = 1_000 * framesInSample / sampleDuration;
+    if (fps < 24 && pixelBudget > 140_000) {
+      pixelBudget = Math.max(140_000, Math.floor(pixelBudget * 0.7));
+      resizeBuffer();
+    }
+    renderSampleStart = now;
+    framesInSample = 0;
+  }
 
   lina.setState(displayedGesture);
 
@@ -724,7 +745,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     raf = requestAnimationFrame(tick);
 
     const now = performance.now();
-    const dt = Math.min(0.1, (now - lastNow) / 1000);
+    const dt = Math.min(0.25, (now - lastNow) / 1000);
     lastNow = now;
     elapsed += dt;
 
@@ -806,7 +827,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     // Lina Choreography across all 5 Chapters
     const chapter = Math.round(progress);
     const isIntro = chapter === 0 && (linaReadyAt === undefined || now - linaReadyAt < 1900);
-    const nextGesture = exiting ? 'exiting' : isIntro ? 'entering' : linaGestures[chapter];
+    const nextGesture = isIntro ? 'entering' : linaGestures[chapter];
     stage.dataset.linaGesture = nextGesture;
     if (nextGesture !== displayedGesture) {
       lina.setState(nextGesture);
@@ -814,8 +835,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     }
 
     const poses = mobile
-      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.64, -0.53, -0.42, -0.69, -0.62], size: [0.27, 0.25, 0.23, 0.48, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
-      : { x: [-0.48, 0.54, 0.68, 0.0, 0.54], y: [-0.75, -0.72, -0.61, -0.84, -0.73], size: [0.30, 0.31, 0.29, 0.53, 0.34], yaw: [0.26, -0.38, -0.32, 0.04, -0.24] };
+      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.42, -0.53, -0.42, -0.69, -0.62], size: [0.23, 0.25, 0.23, 0.48, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
+      : { x: [-0.48, 0.54, 0.68, 0.0, 0.54], y: [tablet ? -0.53 : -0.75, -0.72, -0.61, -0.84, -0.73], size: [0.30, 0.31, 0.29, 0.53, 0.34], yaw: [0.26, -0.38, -0.32, 0.04, -0.24] };
 
     const segIdx = Math.min(3, Math.max(0, Math.floor(progress)));
     const segFrac = THREE.MathUtils.smoothstep(progress - segIdx, 0, 1);
@@ -881,6 +902,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     }
 
     renderer.render(scene, camera);
+    updateFrameBudget(now);
     if (textureLoaded) stage.classList.add('scene-ready');
   }
 
@@ -891,7 +913,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
       cancelAnimationFrame(raf);
       raf = 0;
     } else if (!raf && !lostContext) {
-      lastNow = performance.now();
+      lastNow = renderSampleStart = performance.now();
+      framesInSample = 0;
       raf = requestAnimationFrame(tick);
     }
   }
@@ -917,9 +940,6 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     },
     setCostStep(index) {
       activeCostStep = index;
-    },
-    exit() {
-      exiting = true;
     },
     dispose() {
       cancelAnimationFrame(raf);

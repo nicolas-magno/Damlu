@@ -154,7 +154,7 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
       <section class="surface"><div class="flow-steps">${steps().map((label, i) => `<div class="flow-step" ${i === step ? 'aria-current="step"' : ""}>${i + 1} · ${label}</div>`).join("")}</div>
       <p id="kyc-feedback" role="status">${esc(feedback)}</p>
       ${status === "review" ? `<div class="result"><strong>${T("Enviado para revisão simulada", "Submitted for simulated review")}</strong><p>${T("O status fica registrado nesta conta. Você pode voltar ao cadastro para corrigir os dados fictícios.", "The status is saved in this account. You can return to edit the fictional details.")}</p></div><button class="btn outline" data-action="kyc-edit" data-step="0">${T("Editar cadastro", "Edit application")}</button>` :
-        `${rejected() ? `<div class="result warn"><strong>${reason === "expired" ? T("Comprovante vencido", "Expired proof") : T("Documento com reflexo", "Document with glare")}</strong><p>${reason === "expired" ? T("Adicione um comprovante de exemplo atualizado em Residência e envie novamente.", "Add a current sample proof under Residence and submit again.") : T("Adicione uma cópia de exemplo legível, sem reflexo, em Residência e envie novamente.", "Add a readable sample copy without glare under Residence and submit again.")}</p><button class="btn outline" data-action="kyc-edit" data-step="1">${T("Corrigir comprovante", "Fix proof")}</button></div>` : ""}
+        `${rejected() ? `<div class="result warn" role="alert"><strong class="action-blocked">${reason === "expired" ? T("Comprovante vencido", "Expired proof") : T("Documento com reflexo", "Document with glare")}</strong><p>${reason === "expired" ? T("Adicione um comprovante de exemplo atualizado em Residência e envie novamente.", "Add a current sample proof under Residence and submit again.") : T("Adicione uma cópia de exemplo legível, sem reflexo, em Residência e envie novamente.", "Add a readable sample copy without glare under Residence and submit again.")}</p><button class="btn outline action-recovery" data-action="kyc-edit" data-step="1">${T("Corrigir comprovante", "Fix proof")}</button></div>` : ""}
         <h2 id="kyc-current-step" tabindex="-1">${steps()[step]}</h2>${fields()}<div class="button-row">
         ${step > 0 ? `<button class="btn outline" data-action="kyc-back">${T("Voltar", "Back")}</button>` : ""}
         <button class="btn" data-action="${step === 3 ? "kyc-submit" : "kyc-next"}">${step === 3 ? T("Enviar para revisão simulada", "Submit for simulated review") : T("Continuar", "Continue")}</button></div>`}
@@ -163,8 +163,39 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor 
       </section>${renderVault()}<section class="surface"><h2>${T('Prova seletiva de atributos','Selective attribute proof')}</h2><p>${T('Demonstração SD-JWT com SHA-256: revela apenas maioridade e residência. Emissor fictício sem assinatura confiável.','SD-JWT SHA-256 demo: reveals age threshold and residence only. Fictional issuer without a trusted signature.')}</p><button class="btn outline" data-action="kyc-credential">${T('Gerar e verificar prova','Create and verify proof')}</button>${verification ? `<p role="status">${verification.valid ? T('Atributos confirmados','Attributes confirmed') : T('Atributos não confirmados','Attributes not confirmed')} · ${T('Emissor não confiável para uso real','Issuer not trusted for real use')}</p><code>${esc(JSON.stringify(verification.values))}</code>` : ''}</section>`;
   }
 
+  function renderVaultDocument(doc, index) {
+    const fields = Object.entries(doc.fields);
+    const labels = { nome: T("Nome", "Name"), endereco: T("Endereço", "Address"), renda: T("Renda", "Income") };
+    const review = doc.confirmed ? T("Campos confirmados", "Fields confirmed")
+      : fields.length ? T("Aguardando revisão", "Awaiting review") : T("Sem campos simulados", "No simulated fields");
+    return `<li class="review-card invest-stack" data-key="vault-document-${index}">
+      <div class="vault-document-head"><div><h3>${esc(doc.kind)}</h3><p class="muted">${esc(doc.name)}</p></div>
+        <span class="pill ${doc.confirmed ? "" : "orange"}" role="status">${review}</span></div>
+      ${fields.length ? `<div class="grid two">${fields.map(([key, value]) => `<label class="field"><span>${esc(labels[key] ?? key)}</span>
+        <input data-vault-field="${index}:${esc(key)}" value="${esc(value)}" maxlength="200"></label>`).join("")}</div>` : ""}
+      <button type="button" class="btn outline" data-action="kyc-vault-confirm" data-index="${index}" aria-label="${esc(T("Confirmar campos de", "Confirm fields for") + " " + doc.name)}">${T("Confirmar campos", "Confirm fields")}</button>
+    </li>`;
+  }
+
   function renderVault() {
-    return `<section class="surface"><h2>${T('Cofre de documentos fictícios','Fictional document vault')}</h2><p>${T('Selecione um arquivo local: apenas nome e campos editados ficam nesta simulação; o conteúdo não é enviado.','Select a local file: only its name and edited fields stay in this demo; content is not uploaded.')}</p><input id="kyc-file" type="file" accept="image/*,.pdf" aria-label="${T('Selecionar documento','Select document')}"><button class="btn outline" data-action="kyc-vault-sample">${T('Adicionar comprovante fictício','Add fictional proof')}</button><ul class="line-list">${vault.map((doc, i) => `<li><b>${esc(doc.kind)}</b> · ${esc(doc.name)} · ${doc.confirmed ? T('Confirmado','Confirmed') : T('OCR pendente de confirmação','OCR awaiting confirmation')}<div>${Object.entries(doc.fields).map(([key, value]) => `<label>${esc(key)} <input data-vault-field="${i}:${esc(key)}" value="${esc(value)}"></label>`).join('')}</div><button class="btn outline" data-action="kyc-vault-confirm" data-index="${i}">${T('Confirmar campos','Confirm fields')}</button></li>`).join('')}</ul><label for="kyc-vault-question">${T('Buscar em linguagem natural','Natural-language search')}</label><input id="kyc-vault-question" placeholder="qual o endereço do cliente?"><button class="btn outline" data-action="kyc-vault-search">${T('Buscar','Search')}</button><p role="status">${esc(vaultAnswer)}</p></section>`;
+    return `<section class="surface invest-stack protection-section" aria-labelledby="kyc-vault-title">
+      <header><h2 id="kyc-vault-title">${T("Cofre de documentos fictícios", "Fictional document vault")}</h2>
+        <p>${T("Revise os campos preenchidos pela simulação. Use apenas arquivos fictícios.", "Review the fields filled in by the simulation. Use only fictional files.")}</p></header>
+      <div class="vault-add">
+        <label class="field"><span>${T("Selecionar arquivo fictício", "Select fictional file")}</span>
+          <input id="kyc-file" type="file" accept="image/*,.pdf" aria-describedby="kyc-file-hint"></label>
+        <button type="button" class="btn outline" data-action="kyc-vault-sample">${T("Adicionar comprovante fictício", "Add fictional proof")}</button>
+      </div>
+      <small class="muted" id="kyc-file-hint">${T("PDF ou imagem. O dispositivo guarda apenas o nome e os campos. A simulação não lê nem envia o conteúdo do arquivo.", "PDF or image. The device keeps only the file name and fields. The simulation does not read or upload the file contents.")}</small>
+      ${vault.length ? `<ul class="vault-documents invest-stack">${vault.map(renderVaultDocument).join("")}</ul>`
+        : `<p class="muted">${T("Nenhum documento adicionado.", "No documents added.")}</p>`}
+      <div class="invest-stack vault-search">
+        <label class="field"><span>${T("Consultar campos confirmados", "Look up confirmed fields")}</span>
+          <input id="kyc-vault-question" name="question" type="search" placeholder="${T("Ex.: qual é o endereço?", "E.g. What is the address?")}"></label>
+        <button type="button" class="btn outline" data-action="kyc-vault-search">${T("Consultar documentos", "Look up documents")}</button>
+        <p id="kyc-vault-answer" role="status">${esc(vaultAnswer)}</p>
+      </div>
+    </section>`;
   }
 
   function renderAnalyst() {

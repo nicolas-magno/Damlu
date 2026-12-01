@@ -123,7 +123,7 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
     url.hash = "simulation?brl=" + q.inputBRL + (ui.scenario ? "&cenario=" + scenarios[ui.scenario].id : "");
     return `<section class="surface share-receipt" aria-labelledby="share-receipt-title">
       <h2 id="share-receipt-title">${T("Recibo da simulação", "Simulation receipt")}</h2>
-      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong>${lines.at(-1)[2]}</strong></p>
+      <p>${T("Cenário", "Scenario")} ${scenarios[ui.scenario].id} · <strong class="transaction-total">${lines.at(-1)[2]}</strong></p>
       <ol class="share-receipt-lines">${lines.map(([label, before, after, , , narration]) => `<li><b>${label}</b><span>${before} → ${after}</span><small>Lina · ${narration}</small></li>`).join("")}</ol>
       <p><b>${T("Custo total", "Total cost")} · ${percent(cost)}</b> <small>${T("IOF, spread e tarifa em relação ao valor bruto, pela cotação comercial.", "Tax, spread and fee relative to gross amount at the commercial rate.")}</small></p>
       <p id="share-ceiling-status" role="status">${ui.ceiling && !(ceiling >= 0 && ceiling <= 100) ? T("Informe um teto entre 0% e 100%.", "Enter a ceiling between 0% and 100%.") : cost > ceiling ?

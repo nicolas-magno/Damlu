@@ -52,7 +52,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
         <button class="btn outline" data-action="p2p-open" ${active ? "disabled" : ""}>${T("Abrir oferta por 30 segundos", "Open offer for 30 seconds")}</button>
         <button class="btn outline" data-action="p2p-expire" ${active ? "" : "disabled"}>${T("Simular expiração da oferta", "Simulate offer expiry")}</button>
       </div>
-      ${p2pFeedback ? `<p role="status">${esc(p2pFeedback)}</p>` : ""}
+      <p id="market-p2p-feedback" role="status" class="${p2pFeedback?.ok === false ? "action-blocked" : ""}">${esc(p2pFeedback?.text)}</p>
       ${transfer.render(selectedCurrency)}
       <p><a href="./testnet-market.html" target="_blank" rel="noopener noreferrer">${T("Operar em Sepolia", "Trade on Sepolia")} ↗</a></p>
     </section><section class="surface invest-stack"><h2>${T("Prova de Lastro", "Proof of Reserves")}</h2>
@@ -91,7 +91,9 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
   }
 
   function renderP2PResult(result, pt, en) {
-    p2pFeedback = result.ok ? T(pt, en) : T(marketBlockReason(result, "pt"), marketBlockReason(result, "en"));
+    const text = result.ok ? T(pt, en)
+      : T(marketBlockReason(result, "pt"), marketBlockReason(result, "en")) + " " + marketNextSteps(result.reasons, T);
+    p2pFeedback = {ok: result.ok, text};
     shell();
   }
   const book = () => {

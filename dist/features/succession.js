@@ -89,9 +89,12 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $,
     const title = heading(T("SUCESSÃO", "SUCCESSION"), T("Um plano que pode ser conferido.", "A plan people can verify."),
       T("Planeje a sucessão de uma família fictícia e simule as decisões dos beneficiários.", "Plan succession for a fictional family and simulate beneficiary decisions."), "pensando");
     const family = current();
-    if (!family) return title + '<p role="status">' + (state.loadError
-      ? T("Não foi possível carregar os cenários de sucessão.", "Could not load the succession scenarios.")
-      : T("Carregando famílias fictícias…", "Loading fictional families…")) + '</p>';
+    if (!family) return title + `<div id="succession-loading" class="invest-stack">
+      <p role="status">${state.loadError
+        ? T("Não foi possível carregar os cenários de sucessão.", "Could not load the succession scenarios.")
+        : T("Carregando famílias fictícias…", "Loading fictional families…")}</p>
+      ${state.loadError ? `<button class="btn outline action-recovery" data-action="succession-retry">${T("Tentar novamente", "Try again")}</button>` : ""}
+    </div>`;
     const rule = check(family);
     const jurisdiction = opinion(family);
     const flow = progress(family);
@@ -189,6 +192,13 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $,
   }
 
   function onClick(el) {
+    if (el.dataset.action === "succession-retry" && state.loadError) {
+      state.loadError = false;
+      shell();
+      $("#investor-screen h1")?.focus();
+      init();
+      return;
+    }
     const family = current();
     if (!family) return;
     const flow = progress(family);
