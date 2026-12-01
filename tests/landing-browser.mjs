@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, copyFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { spawn } from 'node:child_process';
+import { checkInvestorJourney } from './investor-browser.mjs';
 
 const port = Number(process.env.LANDING_TEST_PORT || 4179);
 const server = process.env.LANDING_URL ? null : spawn(process.execPath, ['server/server.mjs'], {
@@ -111,6 +112,8 @@ try {
       await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
       await page.locator('.lina-portrait canvas').evaluate(canvas => { canvas.dataset.qa = 'persistent'; });
       await page.screenshot({path: `${out}/painel-portfolio.png`});
+      const linaOptions = page.getByRole('button', {name: 'Mostrar opções da Lina'});
+      await linaOptions.press('Enter');
       await page.getByRole('button', {name: 'Abrir chat'}).press('Enter');
       const chat = page.locator('#chat-input');
       await chat.fill('Lina, me explique tudo sobre a aplicação');
@@ -169,6 +172,7 @@ try {
       await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({path: `${out}/painel-cotas.png`});
+      await checkInvestorJourney(page, base);
     }
     await context.close();
   }

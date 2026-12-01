@@ -122,7 +122,6 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
 
 .share-simulator { display: grid; gap: 1rem; }
 .share-simulator h2 { font-size: clamp(1.25rem, 2.5vw, 1.75rem); }
-.share-input { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
 .share-scenarios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
 .share-scenarios button {
   display: grid;
@@ -178,7 +177,6 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
   .education-layout { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .share-input { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .statement-overview .statement-fiscal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .statement-overview .statement-fiscal-summary > div:last-child { grid-column: 1 / -1; }
 }

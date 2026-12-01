@@ -59,7 +59,6 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
           period: row.period,
           opening: format(row.openingCents), closing: format(row.closingCents),
           closingBRL: row.closingCents / 100, closingUSD: row.closingUSDCents / 100,
-          netBRL: (row.closingCents - row.openingCents - row.contributionCents + row.withdrawalCents) / 100,
           ...Object.fromEntries(Object.entries(values).map(([key, cents]) => [key, format(cents)])),
           performance: format(values.asset + values.fx + values.fee),
           entries: [
@@ -78,7 +77,6 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     for (const row of rows) {
       const snapshot = snapshots.findLast(({ at }) => monthKey(at) <= row.period);
       const balance = row.period === current ? state : snapshot;
-      row.netBRL = convert(row.performance, currency, "BRL");
       if (!balance) continue;
       row.closing = portfolioTotals(balance, currency, convert).total;
       row.closingBRL = currency === "BRL" ? row.closing : portfolioTotals(balance, "BRL", convert).total;
@@ -149,6 +147,7 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
   }
 
   function matchesSource(entry, key, currency) {
+    if (key === "performance") return ["asset", "fx", "fee"].some(component => matchesSource(entry, component, currency));
     if (entry.component) return entry.component === key;
     return movementKinds[key]?.includes(entry.kind) || (key === "fee" && movementFee(entry, currency, convert) > 0);
   }
@@ -205,12 +204,17 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const { rows, fixture } = data;
     const row = selectedRow(rows);
     const response = prefs.private ? null : answer(data, row, prefs);
+    const netLabel = T("Variação líquida do mês", "Net monthly change");
+    const [, sourcePt, sourceEn] = components.find(([key]) => key === ui.source) ?? [];
+    const sourceLabel = ui.source === "performance" ? netLabel : T(sourcePt, sourceEn);
+    const sourceHeading = T("Linhas de origem", "Source records");
     return `<section class="surface portfolio-surface statement-overview">
       <h2>${T("Patrimônio e variação do mês", "Portfolio value and monthly change")}</h2>
       <div class="statement-fiscal-summary">
         <div><span>BRL</span><strong>${row.closingBRL == null ? "—" : money(row.closingBRL, "BRL")}</strong></div>
         <div><span>USD</span><strong>${row.closingUSD == null ? "—" : money(row.closingUSD, "USD")}</strong></div>
-        <div><span>${T("Variação líquida do mês (sem aportes e resgates)", "Net monthly change (excluding deposits and withdrawals)")}</span><strong>${money(row.netBRL, "BRL", true)}</strong></div>
+        <div><span>${netLabel}</span><strong>${money(row.performance, prefs.currency, true)}</strong>
+          <button type="button" class="tab" data-statement-source="performance" aria-haspopup="dialog">${T("Ver origem da variação", "View change sources")}</button></div>
       </div>
     </section>
     <section class="surface portfolio-surface">
@@ -232,7 +236,7 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
         <ul class="line-list statement-components">
           ${fixture ? `<li><span>${T("Saldo inicial", "Opening balance")}</span><b>${money(row.opening, prefs.currency)}</b></li>` : ""}
           ${components.filter(([key]) => !fixture || key in demoSources).map(([key, pt, en]) => `<li>
-            <button type="button" data-statement-source="${key}" aria-controls="statement-sources" aria-pressed="${ui.source === key}">${T(pt, en)} ↘</button>
+            <button type="button" data-statement-source="${key}" aria-haspopup="dialog">${T(pt, en)} ↘</button>
             <b>${money(row[key], prefs.currency, true)}</b></li>`).join("")}
           ${row.closing == null ? "" : `<li><span>${T("Patrimônio registrado", "Recorded portfolio value")}</span><b>${money(row.closing, prefs.currency)}</b></li>`}
         </ul>
@@ -246,9 +250,12 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
         <div role="status" aria-live="polite">${response ? `<div class="result"><p>${esc(response.text)}</p>${response.sources.length ? `<details><summary>${T("Ver linhas de origem", "View source records")} (${response.sources.length})</summary>${sourcesTable(response.sources, prefs.currency)}</details>` : ""}</div>` : ""}</div>
       </section>
     </div>
-    <section class="surface portfolio-surface" id="statement-sources" aria-labelledby="statement-sources-title"><h2 id="statement-sources-title" tabindex="-1">${T("Linhas de origem", "Source records")} · ${month(row.period)}</h2>
-      <p role="status">${ui.source && !row.entries.some(entry => matchesSource(entry, ui.source, prefs.currency)) ? T("Nenhuma linha de origem para esta categoria no mês.", "No source records for this category this month.") : ""}</p>
-      ${sourcesTable(row.entries, prefs.currency, ui.source)}</section>`;
+    ${ui.source ? `<dialog class="bridge-dialog investor-dialog" id="statement-sources" aria-labelledby="statement-sources-title">
+      <div class="investor-dialog-head"><h2 id="statement-sources-title" tabindex="-1" autofocus>${sourceHeading} · ${sourceLabel}</h2>
+        <button type="button" class="btn outline" data-action="statement-close-source">${T("Voltar ao extrato", "Back to statement")}</button></div>
+      <p>${esc(fixture?.[0].investor ?? T("Minha conta", "My account"))} · ${month(row.period)} · ${prefs.currency}</p>
+      <p role="status">${!row.entries.some(entry => matchesSource(entry, ui.source, prefs.currency)) ? T("Nenhuma linha de origem para esta categoria no mês.", "No source records for this category this month.") : ""}</p>
+      ${sourcesTable(row.entries, prefs.currency, ui.source)}</dialog>` : ""}`;
   }
 
   function renderFiscal(state) {
@@ -305,6 +312,24 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     }
   }
 
+  function closeSource() {
+    const source = ui.source;
+    document.querySelector("#statement-sources")?.close();
+    ui.source = "";
+    shell();
+    document.querySelector(`[data-statement-source="${source}"]`)?.focus({ preventScroll: true });
+  }
+
+  function afterRender() {
+    const dialog = document.querySelector("#statement-sources");
+    if (!dialog || dialog.open) return;
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      closeSource();
+    });
+    dialog.showModal();
+  }
+
   function onClick(element) {
     const { statementTab, statementPeriod, statementAsk, statementExport, statementDemo, statementSource, action } = element.dataset;
     if (statementDemo !== undefined && (!statementDemo || Object.hasOwn(demoStatements, statementDemo))) {
@@ -314,12 +339,13 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       shell();
       return;
     }
-    if (statementSource && Object.hasOwn(movementKinds, statementSource)) {
+    if (action === "statement-close-source") {
+      closeSource();
+      return;
+    }
+    if (statementSource === "performance" || Object.hasOwn(movementKinds, statementSource)) {
       ui.source = statementSource;
       shell();
-      const target = document.querySelector("#statement-sources-title");
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: "start" });
       return;
     }
     if (["performance", "fiscal"].includes(statementTab) && statementTab !== ui.tab) {
@@ -368,5 +394,5 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     shell();
   }
 
-  return { render, onClick, onChange, onInput, onSubmit, latestStatement };
+  return { render, afterRender, onLeave() { ui.source = ""; }, onClick, onChange, onInput, onSubmit, latestStatement };
 }
