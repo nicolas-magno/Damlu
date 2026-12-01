@@ -40,7 +40,7 @@ export function quoteConversion({ from, to, amount, rate, side = "debit" }) {
 }
 
 export function createSimulationPage(context) {
-  const { $, T, heading, esc, shell, fmtMoney, investor } = context;
+  const { $, T, heading, esc, shell, fmtMoney, investor, linaFeedback } = context;
   const shares = createShareSimulator(context);
   let converter = false;
   const state = { from: "BRL", to: "USD", amount: "500", side: "debit",
@@ -210,7 +210,10 @@ export function createSimulationPage(context) {
     if (remaining <= 0) {
       state.lock = null;
       state.error = T("A cotação expirou. Trave uma nova cotação para continuar.", "Your rate expired. Lock a new quote to continue.");
-      if ($("#fx-title")) shell();
+      if ($("#fx-title")) {
+        shell();
+        linaFeedback?.("error", state.error);
+      }
       return;
     }
     const countdown = $("#fx-countdown");
@@ -283,6 +286,9 @@ export function createSimulationPage(context) {
       default: return;
     }
     shell();
+    if (state.done) linaFeedback?.("success", "Câmbio simulado concluído. Você pode conferir os novos saldos na Conta Global.",
+      "Simulated exchange completed. You can review your new balances in the Global Account.");
+    else if (state.error) linaFeedback?.("error", state.error);
     if (action === "fx-lock" && state.lock) $(`[data-action="fx-confirm"]`)?.focus();
   }
 

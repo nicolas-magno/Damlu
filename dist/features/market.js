@@ -9,7 +9,7 @@ const pricingGuide = ["O spread remunera a estrutura pelo serviço de liquidaç�
 const marketInventory = { "euro-liquidity": 15, "global-equity": 12 };
 const marketBook = ASSETS.filter(asset => Object.hasOwn(marketInventory, asset.id));
 
-export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, shell, investor, $ }) {
+export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, shell, investor, $, linaFeedback }) {
   let marketDemo = createMarketDemo();
   let last = null;
   let guide = null;
@@ -103,6 +103,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
   function renderP2PResult(result, pt, en) {
     p2pFeedback = result.ok ? T(pt, en) : T(marketBlockReason(result, "pt"), marketBlockReason(result, "en"));
     shell();
+    if (!result.ok) linaFeedback?.("error", marketBlockReason(result, "pt"), marketBlockReason(result, "en"));
   }
   const book = () => {
     const portfolio = investor.get();
@@ -267,7 +268,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
       return;
     }
     if (investor && app?.page !== "sandbox") return;
-    if (last && !last.ok) window.__lina?.say("alerta", marketBlockReason(last, "pt"), marketBlockReason(last, "en"));
+    if (last && !last.ok) linaFeedback?.("error", marketBlockReason(last, "pt"), marketBlockReason(last, "en"));
     else if (guide === "pricing") window.__lina?.say("comparando", ...pricingGuide);
     else if (guide === "history") window.__lina?.say("comparando", ...historyGuide);
   }

@@ -1,16 +1,15 @@
 """Generate the stylized 3D Lina asset (.blend) and optimized web GLBs with Blender 4.5.
 
-Art direction: Stylized 3D Pixar/Clay aesthetic faithful to the official Hacklab Glina 2D kit:
+Art direction: Soft toy character based on the supplied Lina reference:
 - Warm peachy skin with soft airbrushed cheek blush baked into a smooth UV texture (zero hard edges).
-- Upturned friendly smile (curved corners, tucked upper teeth, coral tongue, expressive jaw/visemes).
+- A small upturned smile, articulated eyebrows, soft eyelids, and mouth morphs.
 - Full chestnut cranium cap seamlessly blended into asymmetric swept bangs, temple sideburns,
-  two iconic arched top flyaway strands, and lush S-curve high ponytail with burnt-orange tie.
+  a fine crown flyaway, and a loose high side ponytail with an upturned tip.
 - Signature round burnt-orange glasses resting cleanly on nose bridge and ears.
 - Continuous smooth-skinned arms emerging from short cream sleeves (zero segmented gaps).
-- Vibrant petrol-blue wide-leg denim overalls with bib pocket, silver buttons, rounded knee patches,
-  and rolled light-ice-blue cuffs over burnt-orange/cream sneakers.
+- Powder-blue denim overalls with a chest pocket, silver buttons and rolled hems over beige slip-ons.
 - Crossbody craft bag with scalloped orange/teal awning flap, dark-teal star patch, and
-  four colorful modeling-clay sticks.
+  three rounded yellow, cream, and coral tokens.
 """
 
 from pathlib import Path
@@ -46,7 +45,7 @@ def hex_srgb(hex_str):
     return tuple(int(h[i : i + 2], 16) / 255.0 for i in (0, 2, 4))
 
 
-def make_material(name, hex_color, roughness=0.62, metallic=0.0, sheen=0.0, coat=0.0):
+def make_material(name, hex_color, roughness=0.62, metallic=0.0, sheen=0.0, coat=0.0, subsurface=0.0):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     rgb = hex_rgb(hex_color)
@@ -61,31 +60,33 @@ def make_material(name, hex_color, roughness=0.62, metallic=0.0, sheen=0.0, coat
     if "Coat Weight" in bsdf.inputs and coat > 0:
         bsdf.inputs["Coat Weight"].default_value = coat
         bsdf.inputs["Coat Roughness"].default_value = 0.30
+    if subsurface:
+        bsdf.inputs["Subsurface Weight"].default_value = subsurface
+        bsdf.inputs["Subsurface Scale"].default_value = 0.045
     return mat
 
 
 MAT = {
-    "skin": make_material("Skin_Peach", "#F4C2A0", roughness=0.58, sheen=0.14),
-    "face_skin": make_material("Face_Peach_Blush", "#F4C2A0", roughness=0.56, sheen=0.16),
+    "skin": make_material("Skin_Peach", "#EDB58D", roughness=0.57, subsurface=0.08),
+    "face_skin": make_material("Face_Peach_Blush", "#EDB58D", roughness=0.56, subsurface=0.08),
     "lip": make_material("Smile_Lip_Warm", "#C46B58", roughness=0.52),
-    "hair": make_material("Hair_Chestnut", "#5B3222", roughness=0.58, sheen=0.12),
-    "orange": make_material("Glasses_Sneaker_Orange", "#EA6D30", roughness=0.34, metallic=0.05, coat=0.18),
-    "denim": make_material("Overalls_Petrol", "#3D839B", roughness=0.72, sheen=0.28),
-    "denim_dark": make_material("Overalls_Patch_Dark", "#214E60", roughness=0.75, sheen=0.22),
-    "cuff": make_material("Overalls_Cuff_Light", "#C0D7E0", roughness=0.70, sheen=0.25),
-    "shirt": make_material("Blouse_Cream", "#FAF0EA", roughness=0.68, sheen=0.22),
-    "sole": make_material("Sneaker_Toe_Cream", "#F2E7DA", roughness=0.58),
-    "tread": make_material("Sneaker_Tread_Brown", "#5A3324", roughness=0.74),
+    "hair": make_material("Hair_Chestnut", "#51311F", roughness=0.52, sheen=0.10),
+    "orange": make_material("Glasses_Terracotta", "#CC7649", roughness=0.46, coat=0.10),
+    "denim": make_material("Overalls_Light_Denim", "#839FAE", roughness=0.72, sheen=0.28),
+    "denim_dark": make_material("Overalls_Patch_Dark", "#31536A", roughness=0.75, sheen=0.22),
+    "cuff": make_material("Overalls_Cuff_Light", "#A9BDCA", roughness=0.70, sheen=0.25),
+    "shirt": make_material("Blouse_Cream", "#F1E4D5", roughness=0.68, sheen=0.22),
+    "sole": make_material("SlipOn_Beige", "#D8BAA4", roughness=0.58),
+    "tread": make_material("SlipOn_Sole_Brown", "#754D36", roughness=0.74),
     "silver": make_material("Button_Silver", "#D6D3CB", roughness=0.28, metallic=0.72),
     "strap": make_material("Bag_Strap_Leather", "#884825", roughness=0.55),
     "bag": make_material("Bag_Body_Beige", "#E5DACD", roughness=0.64, sheen=0.16),
     "bag_flap": make_material("Bag_Flap_Terracotta", "#E06633", roughness=0.52, sheen=0.15),
-    "clay_red": make_material("Clay_Brick", "#8E3323", roughness=0.50),
-    "clay_ochre": make_material("Clay_Ochre", "#DF812C", roughness=0.50),
-    "clay_sand": make_material("Clay_Sand", "#D6BA9F", roughness=0.50),
-    "clay_coral": make_material("Clay_Coral", "#F27944", roughness=0.50),
+    "clay_ochre": make_material("Clay_Ochre", "#D6A54F", roughness=0.50),
+    "clay_sand": make_material("Clay_Sand", "#DDCBAD", roughness=0.50),
+    "clay_coral": make_material("Clay_Coral", "#DB7B50", roughness=0.50),
     "sclera": make_material("Eye_Sclera", "#FFFDF9", roughness=0.22, coat=0.35),
-    "iris": make_material("Eye_Iris", "#522B1B", roughness=0.22, coat=0.45),
+    "iris": make_material("Eye_Iris", "#68432B", roughness=0.22, coat=0.45),
     "ink": make_material("Eye_Lash_Ink", "#24120D", roughness=0.38),
     "mouth_in": make_material("Mouth_Interior", "#7A2A25", roughness=0.68),
     "tongue": make_material("Mouth_Tongue", "#E87463", roughness=0.52),
@@ -93,8 +94,8 @@ MAT = {
 
 # 1a. Soft Airbrushed Face Blush Texture (128x128 smooth peach skin + rosy cheeks & subtle nose warmth)
 face_img = bpy.data.images.new("Face_Blush_Map", 128, 128, alpha=False)
-skin_sr, skin_sg, skin_sb = hex_srgb("#F4C2A0")
-blush_sr, blush_sg, blush_sb = hex_srgb("#E6836B")
+skin_sr, skin_sg, skin_sb = hex_srgb("#EDB58D")
+blush_sr, blush_sg, blush_sb = hex_srgb("#D88368")
 face_pixels = []
 for py in range(128):
     v = py / 127.0  # 0 bottom chin .. 1 top forehead
@@ -116,14 +117,14 @@ face_tex = face_nodes.new("ShaderNodeTexImage")
 face_tex.image = face_img
 MAT["face_skin"].node_tree.links.new(face_tex.outputs["Color"], face_nodes["Principled BSDF"].inputs["Base Color"])
 
-# 1b. Subtle 64x64 Petrol-Blue Denim Twill Texture
+# 1b. Denim twill color for glTF and micro-bump for the Blender source
 weave = bpy.data.images.new("Denim_Twill", 64, 64, alpha=False)
-den_r, den_g, den_b = hex_srgb("#3D839B")
+den_r, den_g, den_b = hex_srgb("#839FAE")
 den_pixels = []
 for py in range(64):
     for px in range(64):
-        diag = 0.016 if ((px + py * 2) % 6) < 2 else -0.010
-        slub = 0.008 * math.sin(px * 0.4) * math.cos(py * 0.35)
+        diag = 0.007 if ((px + py * 2) % 6) < 2 else -0.005
+        slub = 0.009 * math.sin(px * 0.83) * math.cos(py * 1.29)
         den_pixels.extend((
             max(0.0, min(1.0, den_r + diag + slub)),
             max(0.0, min(1.0, den_g + diag * 1.1 + slub)),
@@ -135,7 +136,33 @@ weave.pack()
 denim_nodes = MAT["denim"].node_tree.nodes
 tex_node = denim_nodes.new("ShaderNodeTexImage")
 tex_node.image = weave
-MAT["denim"].node_tree.links.new(tex_node.outputs["Color"], denim_nodes["Principled BSDF"].inputs["Base Color"])
+denim_links = MAT["denim"].node_tree.links
+denim_links.new(tex_node.outputs["Color"], denim_nodes["Principled BSDF"].inputs["Base Color"])
+# Encode the derivative of the weave as a tangent-space normal map. The normal
+# stays valid in glTF, where a Blender height-only Bump node is unavailable.
+weave_normal = bpy.data.images.new("Denim_Twill_Normal", 64, 64, alpha=False)
+weave_normal.colorspace_settings.name = "Non-Color"
+
+
+def weave_height(x, y):
+    return 0.055 * math.sin((x + 2 * y) * math.tau / 8) + 0.021 * math.sin(x * math.tau / 4)
+
+
+normal_pixels = []
+for py in range(64):
+    for px in range(64):
+        dx = weave_height(px + 1, py) - weave_height(px - 1, py)
+        dy = weave_height(px, py + 1) - weave_height(px, py - 1)
+        normal = Vector((-dx, -dy, 1.0)).normalized()
+        normal_pixels.extend((*((component + 1.0) * 0.5 for component in normal), 1.0))
+weave_normal.pixels.foreach_set(normal_pixels)
+weave_normal.pack()
+normal_texture = denim_nodes.new("ShaderNodeTexImage")
+normal_texture.image = weave_normal
+normal_map = denim_nodes.new("ShaderNodeNormalMap")
+normal_map.inputs["Strength"].default_value = 0.5
+denim_links.new(normal_texture.outputs["Color"], normal_map.inputs["Color"])
+denim_links.new(normal_map.outputs["Normal"], denim_nodes["Principled BSDF"].inputs["Normal"])
 
 
 # ---------------------------------------------------------------------------
@@ -168,12 +195,25 @@ add_bone("Ponytail", (-0.19, 0.08, 1.58), (-0.38, 0.12, 1.66), "Head")
 add_bone("PonytailTip", (-0.38, 0.12, 1.66), (-0.48, 0.09, 1.36), "Ponytail", connect=True)
 add_bone("Jaw", (0, -0.18, 1.30), (0, -0.26, 1.26), "Head")
 add_bone("Bag", (-0.23, -0.06, 0.72), (-0.24, -0.06, 0.50), "Body")
+for index, x in enumerate((-0.30, -0.24, -0.18), start=1):
+    add_bone(f"Token.{index}", (x, -0.065, 0.69), (x, -0.065, 0.76), "Bag")
+
+FINGER_SPACING = ((-0.024, 0.043), (-0.008, 0.043), (0.009, 0.040), (0.024, 0.031))
+
+
+def finger_base(index, side):
+    spacing, _ = FINGER_SPACING[index]
+    return (0.400 + index * 0.003) * side, -0.045 + spacing * 0.85, 0.672 - abs(spacing) * 0.15
+
 
 for side, s in (("L", 1.0), ("R", -1.0)):
     # Relaxed 32-deg A-pose for clean shoulder deformation
     add_bone(f"Arm.{side}", (0.172 * s, 0.0, 1.068), (0.282 * s, 0.004, 0.892), "Chest")
     add_bone(f"Forearm.{side}", (0.282 * s, 0.004, 0.892), (0.368 * s, -0.028, 0.730), f"Arm.{side}", connect=True)
     add_bone(f"Hand.{side}", (0.368 * s, -0.028, 0.730), (0.412 * s, -0.052, 0.650), f"Forearm.{side}", connect=True)
+    for index, (_, length) in enumerate(FINGER_SPACING):
+        x, y, z = finger_base(index, s)
+        add_bone(f"Finger{index}.{side}", (x, y, z), (x + 0.020 * s, y - 0.016, z - length), f"Hand.{side}")
     add_bone(f"Leg.{side}", (0.112 * s, 0.0, 0.67), (0.122 * s, -0.008, 0.39), "Body")
     add_bone(f"Shin.{side}", (0.122 * s, -0.008, 0.39), (0.130 * s, -0.010, 0.12), f"Leg.{side}", connect=True)
     add_bone(f"Foot.{side}", (0.130 * s, -0.010, 0.12), (0.133 * s, -0.16, 0.06), f"Shin.{side}", connect=True)
@@ -385,7 +425,7 @@ for v in head_obj.data.vertices:
         ry *= 1.0 - 0.09 * taper
     if ny < -0.25:
         ry *= 0.94
-    # Carve clean recessed smile pocket so mouth sits INSIDE face plane rather than protruding
+    # Seat the smile just inside the facial contour.
     smile_z = -0.37 + 0.14 * ((nx / 0.25) ** 2)  # Upturned smile curve!
     mouth_mask = math.exp(-((nx / 0.23) ** 2 + ((nz - smile_z) / 0.10) ** 2)) * (1.0 if ny < -0.60 else 0.0)
     v.co = Vector((nx * rx, ny * ry + 0.026 * mouth_mask, nz * rz)) + Vector((0.0, -0.015, 1.425))
@@ -443,8 +483,8 @@ create_curve_tube(
         ((0.058, -0.214, 1.345), 0.50),
     ],
     bevel_depth=0.0042,
-    res_u=8,
-    bevel_res=3,
+    res_u=4,
+    bevel_res=1,
     mat=MAT["lip"],
     bones="Head",
     mobile_ratio=0.80,
@@ -459,50 +499,36 @@ create_curve_tube(
         ((0.055, -0.213, 1.344), 0.45),
     ],
     bevel_depth=0.0040,
-    res_u=8,
-    bevel_res=3,
+    res_u=4,
+    bevel_res=1,
     mat=MAT["lip"],
     bones=["Head", "Jaw"],
     falloff=0.045,
     mobile_ratio=0.80,
 )
-# Recessed D-shaped mouth cavity, clean upper teeth & warm coral tongue
-bpy.ops.mesh.primitive_uv_sphere_add(segments=18, ring_count=10, radius=1.0, location=(0, 0, 0))
+# Recessed smile and tongue for the open-mouth shapes
+bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=8, radius=1.0, location=(0, 0, 0))
 mouth_cav = bpy.context.object
 mouth_cav.name = "Mouth_Cavity"
 for v in mouth_cav.data.vertices:
     nx, ny, nz = v.co.x, v.co.y, v.co.z
-    # Flatten top into D-smile with upturned corners!
+    # The closed smile opens into this flattened cavity.
     if nz > 0.15:
         nz = 0.15 + (nz - 0.15) * 0.25
     upturn = 0.011 * (nx ** 2)
     px = nx * 0.048
     py = -0.214 + ny * (0.009 if ny < 0 else 0.004) + 0.006 * (nx ** 2)
-    pz = 1.323 + nz * 0.016 + upturn
+    pz = 1.323 + nz * 0.010 + upturn
     v.co = Vector((px, py, pz))
 register_mesh(mouth_cav, MAT["mouth_in"], ["Head", "Jaw"], falloff=0.045, mobile_ratio=0.75)
 
-create_curve_tube(
-    "Mouth_Teeth_Row",
-    [
-        ((-0.036, -0.219, 1.331), 0.70),
-        ((0.0, -0.225, 1.327), 1.00),
-        ((0.036, -0.219, 1.331), 0.70),
-    ],
-    bevel_depth=0.0048,
-    res_u=6,
-    bevel_res=2,
-    mat=MAT["sclera"],
-    bones="Head",
-    mobile_ratio=0.75,
-)
 create_ellipsoid(
     "Mouth_Tongue",
     (0.0, -0.218, 1.314),
-    (0.030, 0.008, 0.007),
+    (0.022, 0.006, 0.004),
     rot=(0.12, 0.0, 0.0),
-    segs=12,
-    rings=8,
+    segs=8,
+    rings=6,
     mat=MAT["tongue"],
     bones="Jaw",
     mobile_ratio=0.70,
@@ -561,7 +587,7 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_ellipsoid(
         f"Catchlight_Main.{side}",
         (ex * 0.97 - 0.011, ey - 0.035, ez + 0.014),
-        (0.0085, 0.004, 0.0095),
+        (0.0068, 0.0035, 0.0075),
         segs=10,
         rings=6,
         mat=MAT["sclera"],
@@ -571,7 +597,7 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_ellipsoid(
         f"Catchlight_Sub.{side}",
         (ex * 0.97 + 0.011, ey - 0.034, ez - 0.010),
-        (0.0045, 0.003, 0.0045),
+        (0.0035, 0.0025, 0.0035),
         segs=8,
         rings=6,
         mat=MAT["sclera"],
@@ -588,8 +614,8 @@ for side, s in (("L", 1.0), ("R", -1.0)):
             ((ex + 0.053 * s, ey - 0.014, ez + 0.022), 0.70),
         ],
         bevel_depth=0.0048,
-        res_u=7,
-        bevel_res=2,
+        res_u=4,
+        bevel_res=1,
         mat=MAT["ink"],
         bones="Head",
         mobile_ratio=0.80,
@@ -602,8 +628,8 @@ for side, s in (("L", 1.0), ("R", -1.0)):
                 ((ex + tip_x * s, ey + dy_off + 0.004, ez + tip_z), 0.15),
             ],
             bevel_depth=0.0035,
-            res_u=4,
-            bevel_res=2,
+            res_u=2,
+            bevel_res=1,
             mat=MAT["ink"],
             bones="Head",
             mobile_ratio=0.80,
@@ -630,8 +656,8 @@ for side, s in (("L", 1.0), ("R", -1.0)):
             ((0.154 * s, -0.213, 1.478), 0.45),
         ],
         bevel_depth=0.0072,
-        res_u=7,
-        bevel_res=2,
+        res_u=4,
+        bevel_res=1,
         mat=MAT["hair"],
         bones=f"Brow.{side}",
         mobile_ratio=0.80,
@@ -716,11 +742,11 @@ register_mesh(hair_cap, MAT["hair"], "Head", subsurf=1, mobile_ratio=0.62)
 create_curve_tube(
     "Hair_Bangs_SweepRight",
     [
-        ((-0.052, -0.175, 1.648), 0.72, 0.25),
-        ((0.045, -0.225, 1.596), 1.28, 0.32),
-        ((0.148, -0.226, 1.536), 1.30, 0.38),
-        ((0.228, -0.170, 1.468), 1.02, 0.50),
-        ((0.266, -0.075, 1.408), 0.48, 0.65),
+        ((-0.053, -0.165, 1.655), 0.40, 0.10),
+        ((0.043, -0.203, 1.605), 1.25, 0.21),
+        ((0.148, -0.195, 1.535), 1.32, 0.32),
+        ((0.226, -0.150, 1.465), 0.92, 0.45),
+        ((0.260, -0.069, 1.422), 0.23, 0.58),
     ],
     bevel_depth=0.056,
     res_u=10,
@@ -728,15 +754,15 @@ create_curve_tube(
     mat=MAT["hair"],
     bones="Head",
     mobile_ratio=0.68,
-    scale_profile=(1.28, 0.56),
+    scale_profile=(1.15, 0.85),
 )
 create_curve_tube(
     "Hair_Bangs_SweepLeft",
     [
-        ((-0.062, -0.175, 1.646), 0.68, -0.25),
-        ((-0.148, -0.212, 1.582), 1.08, -0.35),
-        ((-0.222, -0.168, 1.498), 0.94, -0.48),
-        ((-0.258, -0.080, 1.415), 0.45, -0.62),
+        ((-0.063, -0.169, 1.646), 0.40, -0.23),
+        ((-0.149, -0.184, 1.581), 1.13, -0.36),
+        ((-0.220, -0.150, 1.500), 0.95, -0.40),
+        ((-0.253, -0.073, 1.420), 0.23, -0.53),
     ],
     bevel_depth=0.048,
     res_u=9,
@@ -744,7 +770,7 @@ create_curve_tube(
     mat=MAT["hair"],
     bones="Head",
     mobile_ratio=0.68,
-    scale_profile=(1.22, 0.55),
+    scale_profile=(1.11, 0.80),
 )
 
 for side, s in (("L", 1.0), ("R", -1.0)):
@@ -763,47 +789,31 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         mobile_ratio=0.65,
     )
 
-# Two iconic thin arched flyaway strands on top of crown
+# A single fine lock follows the curvature of the crown.
 create_curve_tube(
-    "Hair_Flyaway_Upper",
+    "Hair_Crown_Lock",
     [
-        ((-0.05, -0.07, 1.692), 0.35),
-        ((0.05, -0.09, 1.748), 0.95),
-        ((0.16, -0.10, 1.725), 0.80),
-        ((0.24, -0.11, 1.656), 0.15),
+        ((-0.02, -0.072, 1.702), 0.35),
+        ((0.065, -0.057, 1.759), 0.95),
+        ((0.151, -0.049, 1.743), 0.70),
+        ((0.232, -0.065, 1.669), 0.16),
     ],
-    bevel_depth=0.0068,
-    res_u=8,
-    bevel_res=2,
-    mat=MAT["hair"],
-    bones="Head",
-    mobile_ratio=0.75,
-)
-create_curve_tube(
-    "Hair_Flyaway_Lower",
-    [
-        ((-0.03, -0.09, 1.688), 0.35),
-        ((0.06, -0.11, 1.726), 0.85),
-        ((0.15, -0.12, 1.704), 0.70),
-        ((0.22, -0.12, 1.646), 0.15),
-    ],
-    bevel_depth=0.0055,
+    bevel_depth=0.0062,
     res_u=7,
     bevel_res=2,
     mat=MAT["hair"],
     bones="Head",
-    mobile_ratio=0.75,
 )
 
 # High Ponytail Tie + Lush S-Curve Ponytail
 create_ellipsoid(
-    "Ponytail_Scrunchie",
-    (-0.185, 0.075, 1.595),
-    (0.050, 0.054, 0.052),
+    "Ponytail_Tie",
+    (-0.205, 0.082, 1.619),
+    (0.039, 0.049, 0.034),
     rot=(0.2, -0.5, 0.2),
     segs=14,
     rings=10,
-    mat=MAT["orange"],
+    mat=MAT["hair"],
     bones="Head",
     mobile_ratio=0.60,
 )
@@ -874,10 +884,10 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_lofted_tube(
         f"Short_Sleeve.{side}",
         [
-            ((0.152 * s, 0.002, 1.076), 0.074, 0.070, arm_rot),
-            ((0.195 * s, 0.002, 1.015), 0.080, 0.076, arm_rot),
-            ((0.236 * s, 0.003, 0.955), 0.083, 0.079, arm_rot),
-            ((0.228 * s, 0.003, 0.964), 0.053, 0.051, arm_rot),
+            ((0.146 * s, 0.002, 1.076), 0.067, 0.066, arm_rot),
+            ((0.183 * s, 0.002, 1.030), 0.071, 0.068, arm_rot),
+            ((0.219 * s, 0.003, 0.988), 0.068, 0.065, arm_rot),
+            ((0.214 * s, 0.003, 0.996), 0.049, 0.047, arm_rot),
         ],
         segs=18,
         cap_end=False,
@@ -891,7 +901,7 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_lofted_tube(
         f"Arm_Continuous.{side}",
         [
-            ((0.210 * s, 0.002, 0.994), 0.045, 0.044, arm_rot),
+            ((0.195 * s, 0.002, 1.014), 0.046, 0.043, arm_rot),
             ((0.248 * s, 0.003, 0.938), 0.043, 0.042, arm_rot),
             ((0.282 * s, 0.004, 0.892), 0.040, 0.040, arm_rot),
             ((0.298 * s, -0.002, 0.864), 0.040, 0.039, arm_rot),
@@ -923,10 +933,8 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         falloff=0.05,
         mobile_ratio=0.55,
     )
-    for fi, (lat_off, length_off) in enumerate([(-0.024, 0.038), (-0.008, 0.043), (0.009, 0.040), (0.024, 0.031)]):
-        bx = (0.400 + fi * 0.003) * s
-        by = -0.045 + lat_off * 0.85
-        bz = 0.672 - abs(lat_off) * 0.15
+    for fi, (_, length_off) in enumerate(FINGER_SPACING):
+        bx, by, bz = finger_base(fi, s)
         create_curve_tube(
             f"Finger_{fi}.{side}",
             [
@@ -938,13 +946,13 @@ for side, s in (("L", 1.0), ("R", -1.0)):
             res_u=4,
             bevel_res=2,
             mat=MAT["skin"],
-            bones=f"Hand.{side}",
+            bones=f"Finger{fi}.{side}",
             mobile_ratio=0.55,
         )
 
 
 # ---------------------------------------------------------------------------
-# 7. Vibrant Petrol-Blue Wide-Leg Denim Overalls, Buttons, Knee Patches & Sneakers
+# 7. Light Denim Overalls, Silver Buttons, Folded Hems & Beige Slip-ons
 # ---------------------------------------------------------------------------
 create_lofted_tube(
     "Overalls_Torso_Pelvis",
@@ -997,10 +1005,29 @@ for v in pocket.data.vertices:
     pz = 0.845 + t * 0.108
     if t < 0.15:
         pz -= 0.010 * (1.0 - abs(v.co.x) * 2.0)
-    curve_y = -math.sqrt(max(0.1, 1.0 - (px / 0.21) ** 2)) * 0.138
+    curve_y = -math.sqrt(max(0.1, 1.0 - (px / 0.21) ** 2)) * 0.150
     py = curve_y + v.co.y * 0.012
     v.co = Vector((px, py, pz))
-register_mesh(pocket, MAT["denim_dark"], ["Body", "Chest"], falloff=0.10, subsurf=1, mobile_ratio=0.55)
+register_mesh(pocket, MAT["denim"], ["Body", "Chest"], falloff=0.10, subsurf=1, mobile_ratio=0.55)
+
+create_curve_tube(
+    "Overalls_Pocket_Seam",
+    [
+        ((-0.072, -0.146, 0.932), 0.65),
+        ((-0.071, -0.148, 0.874), 1.0),
+        ((-0.044, -0.152, 0.851), 1.0),
+        ((0.000, -0.156, 0.841), 1.0),
+        ((0.044, -0.152, 0.851), 1.0),
+        ((0.071, -0.148, 0.874), 1.0),
+        ((0.072, -0.146, 0.932), 0.65),
+    ],
+    bevel_depth=0.0017,
+    res_u=5,
+    bevel_res=2,
+    mat=MAT["cuff"],
+    bones=["Body", "Chest"],
+    falloff=0.10,
+)
 
 for side, s in (("L", 1.0), ("R", -1.0)):
     create_curve_tube(
@@ -1036,10 +1063,10 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         f"Overalls_WideLeg.{side}",
         [
             ((0.102 * s, 0.004, 0.675), 0.114, 0.126),
-            ((0.114 * s, 0.002, 0.535), 0.116, 0.120),
-            ((0.124 * s, -0.004, 0.395), 0.125, 0.123),
-            ((0.130 * s, -0.008, 0.255), 0.136, 0.128),
-            ((0.132 * s, -0.010, 0.195), 0.138, 0.130),
+            ((0.122 * s, 0.002, 0.535), 0.116, 0.132),
+            ((0.135 * s, -0.004, 0.395), 0.124, 0.126),
+            ((0.143 * s, -0.008, 0.255), 0.132, 0.128),
+            ((0.143 * s, -0.010, 0.183), 0.132, 0.130),
         ],
         segs=20,
         mat=MAT["denim"],
@@ -1052,9 +1079,9 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_lofted_tube(
         f"Overalls_Cuff.{side}",
         [
-            ((0.132 * s, -0.010, 0.228), 0.143, 0.135),
-            ((0.132 * s, -0.010, 0.192), 0.147, 0.138),
-            ((0.132 * s, -0.010, 0.158), 0.142, 0.134),
+            ((0.143 * s, -0.010, 0.226), 0.137, 0.135),
+            ((0.143 * s, -0.010, 0.192), 0.140, 0.138),
+            ((0.143 * s, -0.010, 0.137), 0.136, 0.134),
         ],
         segs=20,
         mat=MAT["cuff"],
@@ -1063,27 +1090,7 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         mobile_ratio=0.45,
     )
 
-    # Flush rounded-square knee patch hugging front cylinder of pant leg cleanly!
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, 0))
-    patch_obj = bpy.context.object
-    patch_obj.name = f"Knee_Patch.{side}"
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.subdivide(number_cuts=3)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    rot_z = math.radians(24 * s)
-    for v in patch_obj.data.vertices:
-        lx, lz = v.co.x * 0.082, v.co.z * 0.082
-        rx = lx * math.cos(rot_z) - lz * math.sin(rot_z)
-        rz = lx * math.sin(rot_z) + lz * math.cos(rot_z)
-        px = 0.128 * s + rx
-        pz = 0.345 + rz
-        leg_radius_z = 0.126 + (0.395 - pz) * 0.06
-        curve_y = -0.005 - math.sqrt(max(0.05, 1.0 - (rx / 0.130) ** 2)) * leg_radius_z
-        py = curve_y - 0.004 + v.co.y * 0.008
-        v.co = Vector((px, py, pz))
-    register_mesh(patch_obj, MAT["denim_dark"], [f"Leg.{side}", f"Shin.{side}"], falloff=0.08, subsurf=1, mobile_ratio=0.50)
-
-    # Ankle & Burnt-Orange Sneaker
+    # Ankle and rounded slip-on.
     create_lofted_tube(
         f"Ankle.{side}",
         [
@@ -1098,44 +1105,21 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         mobile_ratio=0.45,
     )
     create_ellipsoid(
-        f"Sneaker_Upper.{side}",
-        (0.133 * s, -0.052, 0.078),
-        (0.082, 0.136, 0.056),
-        rot=(0.0, 0.0, -0.06 * s),
-        segs=18,
-        rings=12,
-        mat=MAT["orange"],
-        bones=f"Foot.{side}",
-        mobile_ratio=0.45,
-    )
-    create_ellipsoid(
-        f"Sneaker_ToeCap.{side}",
-        (0.135 * s, -0.120, 0.060),
-        (0.083, 0.078, 0.044),
-        rot=(0.06, 0.0, -0.06 * s),
-        segs=18,
+        f"SlipOn_Upper.{side}",
+        (0.133 * s, -0.058, 0.061),
+        (0.081, 0.131, 0.052),
+        rot=(0.04, 0.0, -0.09 * s),
+        segs=20,
         rings=12,
         mat=MAT["sole"],
         bones=f"Foot.{side}",
-        mobile_ratio=0.75,
     )
     create_lofted_tube(
-        f"Sneaker_Midsole.{side}",
+        f"SlipOn_Sole.{side}",
         [
-            ((0.133 * s, -0.056, 0.048), 0.086, 0.146),
-            ((0.133 * s, -0.056, 0.022), 0.088, 0.148),
-        ],
-        segs=18,
-        mat=MAT["sole"],
-        bones=f"Foot.{side}",
-        subsurf=0,
-        mobile_ratio=0.45,
-    )
-    create_lofted_tube(
-        f"Sneaker_Tread.{side}",
-        [
-            ((0.133 * s, -0.056, 0.022), 0.088, 0.148),
-            ((0.133 * s, -0.056, 0.004), 0.086, 0.145),
+            ((0.133 * s, -0.060, 0.032), 0.082, 0.132),
+            ((0.133 * s, -0.060, 0.018), 0.083, 0.135),
+            ((0.133 * s, -0.060, 0.005), 0.077, 0.129),
         ],
         segs=18,
         mat=MAT["tread"],
@@ -1143,25 +1127,51 @@ for side, s in (("L", 1.0), ("R", -1.0)):
         subsurf=0,
         mobile_ratio=0.45,
     )
-    for li, ly in enumerate([-0.082, -0.112]):
-        create_curve_tube(
-            f"Sneaker_Lace_{li}.{side}",
-            [
-                ((0.100 * s, ly, 0.108 - li * 0.009), 0.9),
-                ((0.134 * s, ly - 0.008, 0.118 - li * 0.009), 1.0),
-                ((0.168 * s, ly, 0.108 - li * 0.009), 0.9),
-            ],
-            bevel_depth=0.0065,
-            res_u=4,
-            bevel_res=2,
-            mat=MAT["shirt"],
-            bones=f"Foot.{side}",
-            mobile_ratio=0.50,
-        )
+
+
+def merge_denim_legs():
+    names = ("Overalls_Torso_Pelvis", "Overalls_WideLeg.L", "Overalls_WideLeg.R")
+    parts = [bpy.data.objects[name] for name in names]
+    bpy.ops.object.select_all(action="DESELECT")
+    for part in parts:
+        part.select_set(True)
+    bpy.context.view_layer.objects.active = pants = parts[0]
+    bpy.ops.object.join()
+    pants.name = "Overalls_Trousers"
+    pants.modifiers.clear()
+    pants.vertex_groups.clear()
+    pants.data.remesh_voxel_size = 0.014
+    bpy.ops.object.voxel_remesh()
+    smooth = pants.modifiers.new("Tailor crotch and hip transition", "SMOOTH")
+    smooth.factor = 0.86
+    smooth.iterations = 4
+    bpy.ops.object.modifier_apply(modifier=smooth.name)
+
+    register_mesh(pants, MAT["denim"], "Body")
+    pants.vertex_groups.clear()
+    deform_bones = ("Body", "Leg.L", "Shin.L", "Leg.R", "Shin.R")
+    groups = {name: pants.vertex_groups.new(name=name) for name in deform_bones}
+
+    def smoothstep(edge):
+        t = max(0.0, min(1.0, edge))
+        return t * t * (3.0 - 2.0 * t)
+
+    for vertex in pants.data.vertices:
+        x, _, z = vertex.co
+        side = "L" if x > 0 else "R"
+        leg = smoothstep((0.66 - z) / 0.20)
+        shin = smoothstep((0.52 - z) / 0.22)
+        weights = (("Body", 1.0 - leg), (f"Leg.{side}", leg * (1.0 - shin)), (f"Shin.{side}", leg * shin))
+        for bone, weight in weights:
+            if weight > 0:
+                groups[bone].add([vertex.index], weight, "REPLACE")
+
+
+merge_denim_legs()
 
 
 # ---------------------------------------------------------------------------
-# 8. Signature Craft Messenger Bag (Scalloped Flap + Star Patch + 4 Clay Bulbs)
+# 8. Crossbody Bag with Terracotta Scallops, Blue Star and Three Tokens
 # ---------------------------------------------------------------------------
 create_curve_tube(
     "Bag_Strap_Front",
@@ -1227,37 +1237,37 @@ create_ellipsoid(
     mobile_ratio=0.55,
 )
 
-bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, 0))
-flap_trim = bpy.context.object
-flap_trim.name = "Craft_Bag_Flap_Trim"
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.subdivide(number_cuts=4)
-bpy.ops.object.mode_set(mode="OBJECT")
-for v in flap_trim.data.vertices:
-    u = v.co.x
-    t = v.co.z + 0.5
-    scallop = abs(math.sin((u + 0.5) * 4.0 * math.pi)) * 0.024 if t < 0.35 else 0.0
-    lx = u * 0.222
-    ly = -0.066 + v.co.y * 0.016
-    lz = 0.012 + t * 0.098 - scallop * (1.0 - t / 0.35 if t < 0.35 else 0.0)
-    v.co = bag_pt(lx, ly, lz)
-register_mesh(flap_trim, MAT["denim_dark"], "Bag", subsurf=1, mobile_ratio=0.60)
+def create_bag_flap(name, width, front_y, bottom, depth, material):
+    samples = 29
+    lower = []
+    for index in range(samples):
+        u = index / (samples - 1)
+        scallop = depth * abs(math.sin(u * math.pi * 4)) ** 0.8
+        lower.append(((u - 0.5) * width, bottom - scallop))
+    upper = [(x, 0.109) for x, _ in lower]
+    vertices = [bag_pt(x, y, z) for y in (front_y, front_y + 0.009) for x, z in lower + upper]
+    faces = []
+    back = 2 * samples
+    for i in range(samples - 1):
+        faces.extend((
+            (i, i + 1, i + samples + 1, i + samples),
+            (back + i, back + i + samples, back + i + samples + 1, back + i + 1),
+            (i, back + i, back + i + 1, i + 1),
+            (i + samples, i + samples + 1, back + i + samples + 1, back + i + samples),
+        ))
+    faces.extend(((0, samples, back + samples, back), (samples - 1, back + samples - 1, 4 * samples - 1, back - 1)))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    flap = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(flap)
+    register_mesh(flap, material, "Bag")
+    normal = bag_rot @ Vector((0, -1, 0))
+    for polygon in mesh.polygons:
+        polygon.use_smooth = abs(polygon.normal.dot(normal)) < 0.98
+    return flap
 
-bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, 0))
-flap_orange = bpy.context.object
-flap_orange.name = "Craft_Bag_Flap_Orange"
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.subdivide(number_cuts=4)
-bpy.ops.object.mode_set(mode="OBJECT")
-for v in flap_orange.data.vertices:
-    u = v.co.x
-    t = v.co.z + 0.5
-    scallop = abs(math.sin((u + 0.5) * 4.0 * math.pi)) * 0.021 if t < 0.35 else 0.0
-    lx = u * 0.198
-    ly = -0.072 + v.co.y * 0.012
-    lz = 0.024 + t * 0.086 - scallop * (1.0 - t / 0.35 if t < 0.35 else 0.0)
-    v.co = bag_pt(lx, ly, lz)
-register_mesh(flap_orange, MAT["bag_flap"], "Bag", subsurf=1, mobile_ratio=0.60)
+create_bag_flap("Craft_Bag_Flap_Trim", 0.214, -0.069, 0.022, 0.022, MAT["denim_dark"])
+create_bag_flap("Craft_Bag_Flap_Orange", 0.195, -0.076, 0.032, 0.021, MAT["bag_flap"])
 
 bm = bmesh.new()
 star_verts = []
@@ -1276,30 +1286,59 @@ star_obj = bpy.data.objects.new("Craft_Bag_Star", star_mesh)
 scene.collection.objects.link(star_obj)
 register_mesh(star_obj, MAT["denim_dark"], "Bag", mobile_ratio=0.80)
 
-clay_specs = [
-    ("Clay_1_Red", -0.072, 0.005, 0.145, 0.22, MAT["clay_red"]),
-    ("Clay_2_Ochre", -0.024, -0.006, 0.162, 0.08, MAT["clay_ochre"]),
-    ("Clay_3_Sand", 0.026, 0.004, 0.164, -0.06, MAT["clay_sand"]),
-    ("Clay_4_Coral", 0.074, -0.008, 0.142, -0.22, MAT["clay_coral"]),
-]
-for cname, cx, cy, cz, tilt, cmat in clay_specs:
-    create_lofted_tube(
-        cname,
-        [
-            (bag_pt(cx * 0.75, cy, 0.085), 0.028, 0.024),
-            (bag_pt(cx, cy, cz - 0.022), 0.038, 0.032),
-            (bag_pt(cx + math.sin(tilt) * 0.012, cy, cz + 0.024), 0.034, 0.029),
-        ],
-        segs=14,
-        mat=cmat,
-        bones="Bag",
-        subsurf=1,
-        mobile_ratio=0.55,
+token_specs = (
+    (-0.062, 0.002, 0.135, -0.27, MAT["clay_ochre"]),
+    (-0.006, 0.008, 0.146, 0.06, MAT["clay_sand"]),
+    (0.058, -0.007, 0.139, 0.24, MAT["clay_coral"]),
+)
+for index, (cx, cy, cz, tilt, material) in enumerate(token_specs, start=1):
+    create_ellipsoid(
+        f"Bag_Token_{index}",
+        bag_pt(cx, cy, cz),
+        (0.038, 0.032, 0.065),
+        rot=(0.04, tilt, -0.20),
+        segs=16,
+        rings=10,
+        mat=material,
+        bones=f"Token.{index}",
     )
 
 
 # ---------------------------------------------------------------------------
-# 9. Calibrated Expressive 30fps Animations + Sparse Keyframing (Compact GLBs!)
+# 9. Facial Shape Keys Shared by the Blender Source and Both GLBs
+# ---------------------------------------------------------------------------
+def add_expression(obj, name, deform):
+    if not obj.data.shape_keys:
+        obj.shape_key_add(name="Basis")
+    shape = obj.shape_key_add(name=name)
+    for vertex, target in zip(obj.data.vertices, shape.data):
+        target.co = deform(*vertex.co)
+
+
+for side, sign in (("L", 1.0), ("R", -1.0)):
+    # A soft squash toward the upper lash line keeps the entire eye closing together.
+    eye_prefixes = ("Sclera", "Iris", "Pupil", "Catchlight_Main", "Catchlight_Sub", "Upper_Lash", "Outer_Flick_0", "Outer_Flick_1")
+    for prefix in eye_prefixes:
+        eye_piece = bpy.data.objects[f"{prefix}.{side}"]
+        closure = 0.22 if prefix in ("Upper_Lash", "Outer_Flick_0", "Outer_Flick_1") else 0.045
+        depth = 0.0 if closure == 0.22 else 0.016
+        add_expression(eye_piece, f"blink_{side}", lambda x, y, z: (x, y + depth, 1.416 + (z - 1.416) * closure))
+    eyebrow = bpy.data.objects[f"Eyebrow.{side}"]
+    add_expression(eyebrow, "curious", lambda x, y, z: (x, y - 0.001, z + (0.012 if side == "L" else 0.003) - (x * sign - 0.09) * sign * 0.075))
+
+for name in ("Smile_Upper_Lip", "Smile_Lower_Lip", "Mouth_Cavity", "Mouth_Tongue"):
+    mouth = bpy.data.objects[name]
+    for vertex in mouth.data.vertices:
+        vertex.co.x *= 0.88
+        vertex.co.z = 1.315 + (vertex.co.z - 1.325) * 0.70
+    add_expression(mouth, "smile", lambda x, y, z: (x * 1.12, y - 0.002, z + 0.005 * (abs(x) / 0.052) ** 2))
+    add_expression(mouth, "mouth_open", lambda x, y, z: (x * 0.94, y - 0.004, 1.307 + (z - 1.315) * 1.72))
+    add_expression(mouth, "mouth_o", lambda x, y, z: (x * 0.63, y - 0.006, 1.311 + (z - 1.315) * 1.55))
+    add_expression(mouth, "mouth_e", lambda x, y, z: (x * 1.09, y - 0.003, 1.315 + (z - 1.315) * 1.18))
+
+
+# ---------------------------------------------------------------------------
+# 10. Calibrated Expressive 30fps Animations + Sparse Keyframing (Compact GLBs!)
 # ---------------------------------------------------------------------------
 for pb in rig.pose.bones:
     pb.rotation_mode = "XYZ"
@@ -1366,6 +1405,10 @@ POSES = {
         "Arm.L": (-20, -56, -32),
         "Forearm.L": (-10, -14, -24),
         "Hand.L": (-4, -6, -10),
+        "Finger0.L": (4, -2, -8),
+        "Finger1.L": (-58, 0, -27),
+        "Finger2.L": (-63, 0, -31),
+        "Finger3.L": (-66, 0, -35),
         "Arm.R": (-8, -4, -10),
         "Forearm.R": (-34, -28, -22),
     },
@@ -1396,14 +1439,14 @@ POSES = {
         "Forearm.R": (-38, 8, 18),
     },
     "Explain": {
-        "Chest": (-3, 0, 0),
-        "Head": (-3, 4, 4),
-        "Arm.L": (-26, -18, -24),
-        "Forearm.L": (-46, -18, -22),
-        "Hand.L": (-10, -12, -10),
-        "Arm.R": (-24, 16, 24),
-        "Forearm.R": (-42, 16, 22),
-        "Hand.R": (-10, 10, 10),
+        "Chest": (-2, 0, 0),
+        "Head": (-3, 5, 5),
+        "Arm.L": (-4, -8, -12),
+        "Forearm.L": (-12, -70, -14),
+        "Hand.L": (45, -9, -5),
+        "Arm.R": (-4, 8, 12),
+        "Forearm.R": (-12, 70, 14),
+        "Hand.R": (45, 9, 5),
     },
     "Celebrate": {
         "Chest": (-6, 0, 0),
@@ -1431,28 +1474,37 @@ POSES = {
     "Viseme_M": {},
 }
 
-TRANSLATED_BONES = {"Root", "Eye.L", "Eye.R", "Brow.L", "Brow.R"}
-SCALED_BONES = {"Lid.L", "Lid.R", "Jaw"}
+TRANSLATED_BONES = {"Root", "Eye.L", "Eye.R", "Brow.L", "Brow.R", "Token.1", "Token.2", "Token.3"}
+SCALED_BONES = {"Lid.L", "Lid.R", "Jaw", "Chest"}
 ROTATED_BONES = {
     "Body", "Chest", "Head", "Ponytail", "PonytailTip", "Jaw", "Bag",
     "Arm.L", "Forearm.L", "Hand.L", "Arm.R", "Forearm.R", "Hand.R",
-    "Leg.L", "Shin.L", "Leg.R", "Shin.R",
+    "Leg.L", "Shin.L", "Leg.R", "Shin.R", "Finger0.L", "Finger1.L", "Finger2.L", "Finger3.L",
+}
+
+EXPORT_CLIPS = {
+    "Idle": "idle", "Wave": "wave_hello", "Explain": "explain_open_hands",
+    "Point": "point_focus", "Think": "think", "Listen": "listen",
+    "Speak": "talk", "Celebrate": "celebrate", "Float": "walk_float",
 }
 
 rig.animation_data_create()
 KEY_FRAMES = (1, 13, 25, 37, 49, 53, 56, 61)
+# A longer idle loop keeps the two baked eyelid closures unevenly spaced.
+IDLE_BLINKS = {87: 0.01, 90: 1.03, 94: 0.01, 199: 0.01, 202: 1.03, 207: 0.01}
+IDLE_FRAMES = tuple(sorted({1, 31, 61, 121, 151, 181, 211, 241} | IDLE_BLINKS.keys()))
 SPEAK_PATTERN = (0.06, 0.84, 0.22, 0.86, 0.18, 0.64, 0.24, 0.06)
 EXPLAIN_PATTERN = (0.04, 0.44, 0.16, 0.52, 0.14, 0.38, 0.14, 0.04)
 
 for clip_name, gesture in POSES.items():
-    action = bpy.data.actions.new(clip_name)
+    action = bpy.data.actions.new(EXPORT_CLIPS.get(clip_name, clip_name))
     action.use_fake_user = True
     rig.animation_data.action = action
     is_viseme = clip_name.startswith("Viseme_")
-    frames = (1, 31, 61) if is_viseme else KEY_FRAMES
+    frames = (1, 31, 61) if is_viseme else IDLE_FRAMES if clip_name == "Idle" else KEY_FRAMES
 
     for idx, frame in enumerate(frames):
-        u = (frame - 1) / 60.0
+        u = (frame - 1) / (frames[-1] - 1)
         s1 = math.sin(u * math.tau)
         c1 = math.cos(u * math.tau)
         s2 = math.sin(u * math.tau * 2.0)
@@ -1483,11 +1535,17 @@ for clip_name, gesture in POSES.items():
                 elif clip_name == "Celebrate":
                     z_off = 0.064 * abs(s1)
                 else:
-                    z_off = 0.008 * (1.0 - c1)
+                    z_off = 0.004 * (1.0 - math.cos(2.0 * u * math.tau))
                 pb.location = (0.0, z_off, 0.0)
 
+            elif pb.name == "Body" and clip_name == "Idle":
+                ry += 1.3 * s1
             elif pb.name == "Chest":
-                rx += 1.5 * s1
+                if clip_name == "Idle":
+                    rx += 0.8 * s2
+                    pb.scale = (1.0 + 0.011 * (1.0 + s2), 1.0, 1.0 + 0.011 * (1.0 + s2))
+                else:
+                    rx += 1.5 * s1
             elif pb.name == "Head":
                 ry += 2.2 * s1
                 rz += 1.8 * math.sin((u - 0.08) * math.tau)
@@ -1502,6 +1560,10 @@ for clip_name, gesture in POSES.items():
                 ry += 10.0 * math.sin((u - 0.22) * math.tau)
             elif pb.name == "Bag":
                 ry += 3.2 * pony_lag
+            elif pb.name.startswith("Token.") and clip_name in ("Celebrate", "Explain"):
+                offset = int(pb.name[-1]) * 0.07
+                lift = 0.015 if clip_name == "Celebrate" else 0.005
+                pb.location.y = lift * max(0.0, math.sin((u - offset) * math.tau))
             elif pb.name == "Forearm.R" and clip_name in ("Wave", "Enter", "Exit"):
                 ry += 22.0 * s2
             elif pb.name == "Hand.R" and clip_name in ("Wave", "Enter"):
@@ -1510,13 +1572,17 @@ for clip_name, gesture in POSES.items():
                 rx += 5.0 * s1
             elif pb.name in ("Forearm.L", "Forearm.R") and clip_name in ("Explain", "Speak"):
                 sign = 1.0 if pb.name.endswith(".L") else -1.0
-                rx += 10.5 * math.sin(u * math.tau * 2.0 + (0.0 if sign > 0 else 1.2))
-                ry += 6.5 * sign * s1
+                rx += (3.0 if clip_name == "Explain" else 10.5) * math.sin(u * math.tau * 2.0 + (0.0 if sign > 0 else 1.2))
+                ry += (3.0 if clip_name == "Explain" else 6.5) * sign * s1
             elif pb.name in ("Arm.L", "Arm.R") and clip_name == "Celebrate":
                 sign = -1.0 if pb.name.endswith(".L") else 1.0
                 ry += 8.5 * sign * abs(s1)
             elif pb.name.startswith("Lid."):
-                pb.scale = (1.03, 1.03, 1.03) if frame == 53 else (0.01, 0.01, 0.01)
+                lid = IDLE_BLINKS.get(frame, 0.01) if clip_name == "Idle" else 0.01
+                pb.scale = (lid, lid, lid)
+            elif clip_name == "Float" and pb.name.startswith(("Leg.", "Shin.")):
+                stride = s1 if pb.name.endswith(".L") else -s1
+                rx = -18.0 * stride if pb.name.startswith("Leg.") else 10.0 + 14.0 * max(0.0, stride)
             elif pb.name.startswith("Eye."):
                 gx = 0.009 * s1
                 gz = 0.0
@@ -1546,27 +1612,37 @@ for clip_name, gesture in POSES.items():
                 pb.scale = (1.0, 1.0 + 0.35 * max(0.0, open_amt), 1.0)
 
             pb.rotation_euler = world_to_pose_euler(pb.name, rx, ry, rz)
-            is_endpoint = frame in (1, 61)
+            is_endpoint = frame in (frames[0], frames[-1])
             if pb.name in TRANSLATED_BONES and (pb.name in ("Root", "Eye.L", "Eye.R") or is_endpoint or clip_name in ("Celebrate", "Wave", "Explain", "Enter", "Speak")):
                 pb.keyframe_insert(data_path="location", frame=frame, group=pb.name)
             if pb.name in ROTATED_BONES:
-                always_rot = pb.name in ("Chest", "Head", "Ponytail", "PonytailTip", "Bag", "Arm.L", "Forearm.L", "Arm.R", "Forearm.R")
+                always_rot = pb.name in ("Body", "Chest", "Head", "Ponytail", "PonytailTip", "Bag", "Arm.L", "Forearm.L", "Arm.R", "Forearm.R")
                 if always_rot or pb.name in gesture or (pb.name == "Jaw" and clip_name in ("Speak", "Explain", "Wave", "Celebrate", "Enter")) or is_endpoint:
                     pb.keyframe_insert(data_path="rotation_euler", frame=frame, group=pb.name)
             if pb.name in SCALED_BONES:
-                if pb.name.startswith("Lid.") or (pb.name == "Jaw" and clip_name in ("Speak", "Explain", "Wave", "Celebrate", "Enter")) or is_endpoint:
+                if pb.name.startswith("Lid.") or (pb.name == "Chest" and clip_name == "Idle") or (pb.name == "Jaw" and clip_name in ("Speak", "Explain", "Wave", "Celebrate", "Enter")) or is_endpoint:
                     pb.keyframe_insert(data_path="scale", frame=frame, group=pb.name)
 
     rig.animation_data.action = None
 
-rig.animation_data.action = bpy.data.actions["Idle"]
+# Muted NLA tracks leave the individual clips ready to preview or edit in Blender.
+for name in POSES:
+    if name.startswith("Viseme_"):
+        continue
+    clip = bpy.data.actions[EXPORT_CLIPS.get(name, name)]
+    track = rig.animation_data.nla_tracks.new()
+    track.name = clip.name
+    track.strips.new(clip.name, 1, clip)
+    track.mute = True
+
+rig.animation_data.action = bpy.data.actions["idle"]
 scene.frame_start = 1
-scene.frame_end = 61
+scene.frame_end = IDLE_FRAMES[-1]
 scene.frame_set(1)
 
 
 # ---------------------------------------------------------------------------
-# 10. Save Editable Source (.blend) & Export Compact Draco-Compressed Web GLBs
+# 11. Save Editable Source (.blend) & Export Compact Draco-Compressed Web GLBs
 # ---------------------------------------------------------------------------
 bpy.context.preferences.filepaths.save_version = 0
 BLEND_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -1575,14 +1651,15 @@ bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
 
 
 def merge_and_export(filename, decimate_scale=None):
-    # Work on clean reload of saved .blend so desktop and mobile each merge cleanly into 1 mesh per material!
+    # Reload the source so each LOD is generated from the same original geometry.
     bpy.ops.wm.open_mainfile(filepath=str(BLEND_PATH))
     rig_obj = bpy.data.objects["Lina"]
     by_mat = {}
     for child in list(rig_obj.children):
         if child.type != "MESH" or not child.data.materials:
             continue
-        if decimate_scale is not None:
+        keeps_detail = child.data.shape_keys or child.name.startswith("Craft_Bag_Flap")
+        if decimate_scale is not None and not keeps_detail:
             # Preserve facial detail higher than body/shoes
             is_face = any(tag in child.name for tag in ("Head", "Nose", "Smile", "Mouth", "Sclera", "Iris", "Pupil", "Catchlight", "Lash", "Flick", "Brow", "Glasses", "Bangs", "Flyaway", "Star"))
             ratio = min(1.0, (0.66 if is_face else 0.36) * decimate_scale)
@@ -1596,9 +1673,12 @@ def merge_and_export(filename, decimate_scale=None):
                 bpy.ops.object.modifier_apply(modifier=dec.name)
                 new_arm = child.modifiers.new("LinaRig", "ARMATURE")
                 new_arm.object = rig_obj
-        by_mat.setdefault(child.data.materials[0].name, []).append(child)
+        # Joining different target sets would pair deformation with the wrong face parts.
+        keys = child.data.shape_keys
+        morph_names = tuple(keys.key_blocks.keys()) if keys else ()
+        by_mat.setdefault((child.data.materials[0].name, morph_names), []).append(child)
 
-    for mat_name, objs in by_mat.items():
+    for (mat_name, morph_names), objs in by_mat.items():
         bpy.ops.object.select_all(action="DESELECT")
         for o in objs:
             o.select_set(True)
@@ -1606,18 +1686,19 @@ def merge_and_export(filename, decimate_scale=None):
         if len(objs) > 1:
             bpy.ops.object.join()
         merged = bpy.context.object
-        merged.name = mat_name
+        merged.name = f"{mat_name}_{morph_names[1]}" if morph_names else mat_name
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
     tris = sum(sum(len(p.vertices) - 2 for p in c.data.polygons) for c in rig_obj.children if c.type == "MESH")
     bpy.ops.export_scene.gltf(
         filepath=str(ASSETS_DIR / filename),
         export_yup=True,
+        export_morph=True,
+        export_morph_normal=False,
         export_animations=True,
         export_animation_mode="ACTIONS",
         export_force_sampling=False,
-        export_image_format="JPEG",
-        export_jpeg_quality=82,
+        export_image_format="AUTO",
         export_frame_range=True,
         export_optimize_animation_size=True,
         export_draco_mesh_compression_enable=True,

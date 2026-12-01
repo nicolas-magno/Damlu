@@ -186,9 +186,13 @@
   pointer-events: auto;
 }
 
-body:has(dialog.investor-dialog[open]) #lina-root .lina-companion {
+body:has(dialog[open]) #lina-root .lina-companion {
+  visibility: hidden;
   opacity: 0;
-  pointer-events: none;
+}
+
+@media (min-width: 701px) {
+  .investor-shell .content { padding-inline-end: 92px; }
 }
 
 .lina-speech-bubble {
@@ -217,7 +221,8 @@ body:has(dialog.investor-dialog[open]) #lina-root .lina-companion {
   line-height: 1.45;
 }
 
-.lina-hint-dismiss {
+.lina-hint-dismiss,
+.lina-hint-open {
   border: 0;
   background: none;
   color: #165648;
@@ -226,6 +231,8 @@ body:has(dialog.investor-dialog[open]) #lina-root .lina-companion {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.lina-hint-open { display: inline-block; padding: .25rem 0 0; }
 
 .lina-companion-bar { position: relative; }
 

@@ -30,7 +30,7 @@ export function renderPolicyMarkdown(markdown, esc) {
   }).join("");
 }
 
-export function createCompliancePage({ app, $, T, heading, esc, shell }) {
+export function createCompliancePage({ app, $, T, heading, esc, shell, linaFeedback }) {
   const state = { question: "", answer: null, query: "", selected: "", docs: POLICY_DOCUMENTS, loading: false, protocol: null, checklist: {}, kyc: null };
   let loaded = false;
 
@@ -123,6 +123,10 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
       if (request !== checklistId || app.page !== "compliance") return;
       state.kyc = formatted(result);
       shell();
+      if (result.missing?.length || result.status !== "ok") {
+        linaFeedback?.("error", "Confira os itens pendentes e o que a Política KYC pede em cada um.",
+          "Review the outstanding items and what the KYC policy asks for in each one.");
+      }
       return;
     }
     if (event.target.id !== "policy-chat") return;
@@ -140,6 +144,10 @@ export function createCompliancePage({ app, $, T, heading, esc, shell }) {
       state.answer = answerPolicy(question, app.lang);
     }
     shell();
+    if (app.page === "compliance" && state.answer.kind !== "answer") {
+      linaFeedback?.("error", "Posso ajudar a localizar a política aplicável ou indicar o caminho para análise humana.",
+        "I can help find the applicable policy or point you to human review.");
+    }
   }
 
   async function onEnter() {

@@ -27,6 +27,11 @@ try {
     const context=await browser.newContext({viewport,deviceScaleFactor:1,hasTouch:name==='mobile'});
     const page=await context.newPage();
     page.on('pageerror',error=>failures.push(`${name}: ${error.message}`));
+    page.on('console', message => {
+      if (message.type() === 'error' && /webgl|gl_invalid|shader error/i.test(message.text())) {
+        failures.push(`${name}: ${message.text()}`);
+      }
+    });
     await page.goto(base);
     const heading=page.getByRole('heading',{level:1});
     assert.equal((await heading.getAttribute('aria-label')),'Seu dinheiro sem fronteiras.');
@@ -51,6 +56,20 @@ try {
         assert.match(await page.locator('.globe-connections [role="status"]').textContent(), /euros/);
       }
       await page.screenshot({path:`${out}/${name}-${Math.round(index*25)}.png`,animations:'disabled'});
+      if (index === 3) {
+        const lina = page.getByRole('button', {name: 'Interagir com a Lina'});
+        if (name === 'mobile') await lina.tap();
+        else {
+          await lina.hover();
+          await page.waitForFunction(() => document.querySelector('.cinematic-stage').dataset.linaGesture === 'curious');
+          await lina.press('Enter');
+        }
+        const chatLink = page.getByRole('link', {name: 'Abrir chat com a Lina'});
+        assert.equal(await chatLink.getAttribute('href'), '#home?lina=chat');
+        assert.equal(await lina.getAttribute('aria-expanded'), 'true');
+        await page.keyboard.press('Escape');
+        assert.equal(await lina.getAttribute('aria-expanded'), 'false');
+      }
     }
     // Reverse scroll must return the same shared scene to its opening state.
     await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -89,6 +108,15 @@ try {
       await routePage.getByRole('link', {name:/Entenda o câmbio/i}).click();
       await routePage.getByRole('heading', {name:/login/i}).waitFor();
       await context.clearCookies();
+      await routePage.goto(base);
+      await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
+      await routePage.getByRole('button', {name: 'Interagir com a Lina'}).click();
+      await routePage.getByRole('link', {name: 'Abrir chat com a Lina'}).click();
+      await routePage.getByRole('heading', {name: /login/i}).waitFor();
+      await routePage.getByLabel('E-mail').fill('landing-lina-chat@example.test');
+      await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
+      await routePage.locator('#chat-input').waitFor();
+      await context.clearCookies();
       await routePage.close();
       await page.route('**/vapi-sdk.js', route => route.fulfill({
         contentType: 'text/javascript',
@@ -102,7 +130,7 @@ try {
         }`
       }));
       let assistantRequests = 0;
-      await page.route('**/v1/assistant/turn', route => {
+      await page.route('**/api/chat', route => {
         assistantRequests++;
         return route.fulfill({status: 503});
       });
@@ -111,6 +139,7 @@ try {
       await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
       await page.locator('.lina-portrait canvas').evaluate(canvas => { canvas.dataset.qa = 'persistent'; });
       await page.screenshot({path: `${out}/painel-portfolio.png`});
+      await page.getByRole('button', {name: 'Mostrar opções da Lina'}).press('Enter');
       await page.getByRole('button', {name: 'Abrir chat'}).press('Enter');
       const chat = page.locator('#chat-input');
       await chat.fill('Lina, me explique tudo sobre a aplicação');
@@ -118,7 +147,7 @@ try {
       await page.getByText(/demonstração educativa com valores/).waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Câmbio', exact: true}).click();
       await page.getByRole('link', {name: 'Abrir tela · Câmbio'}).press('Enter');
-      await page.waitForURL('**/#simulation');
+      await page.waitForURL('**/#simulation/cambio');
       await page.getByRole('button', {name: 'Fechar conversa'}).click();
       assert.equal(await page.locator('.lina-portrait canvas').getAttribute('data-qa'), 'persistent');
       await page.screenshot({path: `${out}/painel-cambio.png`});
@@ -144,10 +173,11 @@ try {
       await page.evaluate(() => { window.DAMLU_VAPI = null; });
       await page.getByRole('button', {name: 'Iniciar voz'}).click();
       await page.locator('.lina-companion[data-animation="unavailable"]').waitFor();
+      assert.equal(assistantRequests, 0, 'The guided tours and their follow-ups stay local');
       await chat.fill('Qual é o saldo exato?');
       await chat.press('Enter');
       await page.getByText(/Não consigo confirmar esse valor/).waitFor();
-      assert.equal(assistantRequests, 1, 'The two guided tours and their follow-ups stay local');
+      assert.equal(assistantRequests, 1, 'A regular question attempts the configured text endpoint');
 
       // Inject SDK events locally so this check requires neither credentials nor microphone access.
       await page.evaluate(() => { window.DAMLU_VAPI = {publicKey: 'test', assistantId: 'test'}; });
@@ -176,6 +206,10 @@ try {
   await page.goto(base);
   await page.locator('.cinematic-stage.scene-ready').waitFor();
   assert.equal(await page.locator('.cinematic-canvas canvas').count(),1);
+  await page.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
+  await page.waitForFunction(() => document.querySelector('.cinematic-stage').dataset.renderProgress === '3.000');
+  await page.getByRole('button', {name: 'Interagir com a Lina'}).click();
+  await page.getByRole('link', {name: 'Abrir chat com a Lina'}).waitFor();
   await page.close();
 
   const noWebGL = await browser.newPage();

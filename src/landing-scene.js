@@ -274,6 +274,7 @@ function createTransparencyStage() {
 export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () => {} } = {}) {
   const stage = host.closest('.cinematic-stage');
   const mobileAsset = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   host.append(canvas);
@@ -311,9 +312,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   rimLight.position.set(5.4, 2.2, -4.5);
   scene.add(rimLight);
 
-  const warmFill = new THREE.PointLight(0xf09b67, 36, 18);
-  warmFill.position.set(2.8, -1.2, 4.6);
-  scene.add(warmFill);
+  const fillLight = new THREE.PointLight(0xb5d5ff, 28, 18);
+  fillLight.position.set(2.8, 0.5, 4.6);
+  scene.add(fillLight);
 
   // Volumetric Backdrop & Multi-Plane Starfield
   const backdrop = createVolumetricBackdrop();
@@ -329,6 +330,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   let textureLoaded = false;
   const earthTex = new THREE.TextureLoader().load('./assets/earth-damlu.webp', () => {
     textureLoaded = true;
+    schedule();
   });
   earthTex.colorSpace = THREE.SRGBColorSpace;
   earthTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -537,11 +539,10 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   scene.add(transparencyStage.group);
 
   // Lina 3D Hero Instance inside Shared Scene + Ground Aura Halo
-  let linaReadyAt;
+  let introPlayed = false;
   const linaAuraMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
     uniforms: { uOpacity: { value: 0.42 } },
     vertexShader: `
       varying vec2 vUv;
@@ -552,21 +553,28 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
       varying vec2 vUv;
       void main() {
         float d = length(vUv - 0.5) * 2.0;
-        float glow = exp(-d * d * 3.8);
-        gl_FragColor = vec4(0.38, 0.84, 0.82, glow * uOpacity);
+        float core = exp(-d * d * 13.0);
+        float glow = exp(-d * d * 5.6);
+        vec3 tint = mix(vec3(0.27, 0.68, 0.67), vec3(0.015, 0.05, 0.07), core);
+        gl_FragColor = vec4(tint, glow * uOpacity);
       }
     `
   });
   const linaAura = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), linaAuraMat);
   linaAura.rotation.x = -Math.PI / 2;
+  linaAura.position.y = -0.012;
 
   const lina = mountLinaModel(scene, {
     mobile: mobileAsset,
+    reducedMotion: motion.matches,
+    onGestureFinished(gesture) {
+      if (gesture === 'entering') introPlayed = true;
+    },
     onReady(ready) {
       if (ready && !lostContext) {
         lina.group.add(linaAura);
-        linaReadyAt = performance.now();
         stage.dataset.lina3d = 'ready';
+        schedule();
       }
     }
   });
@@ -578,9 +586,10 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     if (!width || !height) return;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    const ratio = Math.min(maxDpr, Math.sqrt(1_650_000 / (width * height)));
+    const ratio = Math.min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(1_650_000 / (width * height)));
     renderer.setDrawingBufferSize(width, height, ratio);
     starfield.material.uniforms.uPixelRatio.value = ratio;
+    schedule();
   });
   resizeObserver.observe(host);
 
@@ -658,6 +667,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   const mobileCoinCenters = [-0.65, 0.65, 0];
   const cameraRay = new THREE.Ray();
   const linaPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.2);
+  const linaScreenCenter = new THREE.Vector3();
+  let linaScreenSize = 0;
   const raycaster = new THREE.Raycaster();
   const cursor = new THREE.Vector2();
 
@@ -665,6 +676,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   let hoveredPoint = -1;
   let activeCostStep = -1;
   let lostContext = false;
+  let visible = true;
   let raf = 0;
   let elapsed = 0;
   let lastNow = performance.now();
@@ -676,6 +688,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   let targetX = 0;
   let targetY = 0;
   let displayedGesture = 'entering';
+  let linaInteraction = null;
   let exiting = false;
 
   lina.setState(displayedGesture);
@@ -720,20 +733,21 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
 
   function tick() {
     raf = 0;
-    if (document.hidden || lostContext) return;
-    raf = requestAnimationFrame(tick);
+    if (!visible || document.hidden || lostContext) return;
+    const reduced = motion.matches;
+    if (!reduced) raf = requestAnimationFrame(tick);
 
     const now = performance.now();
     const dt = Math.min(0.1, (now - lastNow) / 1000);
     lastNow = now;
-    elapsed += dt;
+    if (!reduced) elapsed += dt;
 
-    progress = THREE.MathUtils.damp(progress, targetProgress, 5.2, dt);
+    progress = reduced ? targetProgress : THREE.MathUtils.damp(progress, targetProgress, 5.2, dt);
     stage.dataset.renderProgress = progress.toFixed(3);
-    pointerX = THREE.MathUtils.damp(pointerX, targetX, 3.2, dt);
-    pointerY = THREE.MathUtils.damp(pointerY, targetY, 3.2, dt);
+    pointerX = reduced ? 0 : THREE.MathUtils.damp(pointerX, targetX, 3.2, dt);
+    pointerY = reduced ? 0 : THREE.MathUtils.damp(pointerY, targetY, 3.2, dt);
 
-    const entrance = targetProgress > 0.12 ? 1 : THREE.MathUtils.smoothstep((now - bornAt) / 1000, 0, 1.15);
+    const entrance = reduced || targetProgress > 0.12 ? 1 : THREE.MathUtils.smoothstep((now - bornAt) / 1000, 0, 1.15);
     const cam = sampleTrack('cam', progress);
     const w = sampleTrack('world', progress);
     const bState = sampleTrack('brl', progress);
@@ -772,8 +786,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     const hubLon = activeHub >= 0 ? -HUB_COORDS[activeHub].lon : null;
     const targetLonRad = hubLon !== null ? THREE.MathUtils.degToRad(hubLon) - 0.12 : 0.68 + Math.sin(elapsed * 0.22) * 0.15;
     const desiredRotY = mix(w[4] + Math.sin(elapsed * 0.18) * 0.16, targetLonRad, brazilFocus);
-    world.rotation.y = THREE.MathUtils.damp(world.rotation.y, desiredRotY + pointerX * 0.14, 4.2, dt);
-    world.rotation.x = THREE.MathUtils.damp(world.rotation.x, 0.08 + pointerY * 0.06, 4.2, dt);
+    world.rotation.y = reduced ? desiredRotY : THREE.MathUtils.damp(world.rotation.y, desiredRotY + pointerX * 0.14, 4.2, dt);
+    world.rotation.x = reduced ? 0.08 : THREE.MathUtils.damp(world.rotation.x, 0.08 + pointerY * 0.06, 4.2, dt);
 
     earthMat.uniforms.uTime.value = elapsed;
     earthMat.uniforms.uFocus.value = brazilFocus;
@@ -805,8 +819,10 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
 
     // Lina Choreography across all 5 Chapters
     const chapter = Math.round(progress);
-    const isIntro = chapter === 0 && (linaReadyAt === undefined || now - linaReadyAt < 1900);
-    const nextGesture = exiting ? 'exiting' : isIntro ? 'entering' : linaGestures[chapter];
+    if (chapter !== 0) introPlayed = true;
+    const isIntro = !reduced && !introPlayed && chapter === 0;
+    const nextGesture = exiting ? 'exiting' : linaInteraction ||
+      (isIntro ? 'entering' : reduced && chapter === 0 ? 'idle' : linaGestures[chapter]);
     stage.dataset.linaGesture = nextGesture;
     if (nextGesture !== displayedGesture) {
       lina.setState(nextGesture);
@@ -814,7 +830,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     }
 
     const poses = mobile
-      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.64, -0.53, -0.42, -0.69, -0.62], size: [0.27, 0.25, 0.23, 0.48, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
+      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.64, -0.53, -0.42, -0.59, -0.62], size: [0.27, 0.25, 0.23, 0.39, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
       : { x: [-0.48, 0.54, 0.68, 0.0, 0.54], y: [-0.75, -0.72, -0.61, -0.84, -0.73], size: [0.30, 0.31, 0.29, 0.53, 0.34], yaw: [0.26, -0.38, -0.32, 0.04, -0.24] };
 
     const segIdx = Math.min(3, Math.max(0, Math.floor(progress)));
@@ -829,11 +845,19 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     const viewHeight = (camera.position.z - 2.2) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2;
     lina.group.scale.setScalar((viewHeight * samplePose('size')) / 1.76);
     lina.group.rotation.y = samplePose('yaw') + pointerX * 0.12;
+    linaScreenCenter.copy(lina.group.position);
+    linaScreenCenter.y += 0.91 * lina.group.scale.y;
+    linaScreenCenter.project(camera);
+    linaScreenSize = samplePose('size');
     linaAuraMat.uniforms.uOpacity.value = 0.26 + 0.22 * Math.max(0, 1 - Math.abs(progress - 3));
-    lina.update(dt, pointerX, pointerY);
+    const rimIntensity = linaInteraction ? 2.75 : 1.7;
+    rimLight.intensity = reduced ? rimIntensity : THREE.MathUtils.damp(rimLight.intensity, rimIntensity, 7, dt);
+    const focusX = activeHub >= 0 && chapter === 1 ? -0.36 : 0;
+    lina.update(dt, pointerX + focusX, pointerY);
 
     // Sculptural Currency Medallions
     const tokenStates = [bState, uState, eState];
+    const mobileCoinFloor = 0.54 + 0.14 * THREE.MathUtils.smoothstep(1 - Math.abs(progress - 3), 0, 1);
     tokens.forEach((tok, idx) => {
       const st = tokenStates[idx];
       tok.group.position.set(
@@ -853,7 +877,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
       const padding = 0.93 - margin / camera.aspect;
       const horizontal = mobile ? mobileCoinCenters[idx] + coinProjection.x * 0.15 : coinProjection.x;
       coinProjection.x = THREE.MathUtils.clamp(horizontal, -padding, padding);
-      const floor = Math.max(mobile ? 0.54 : -1, linaTop + margin + 0.09);
+      const floor = Math.max(mobile ? mobileCoinFloor : -1, linaTop + margin + 0.09);
       coinProjection.y = THREE.MathUtils.clamp(coinProjection.y, floor, 0.94 - margin);
       tok.group.position.copy(coinProjection.unproject(camera));
       tok.group.rotation.y = (idx === 0 ? 0.36 : -0.36) + Math.sin(elapsed * 0.65 + idx) * 0.24 + pointerX * 0.18;
@@ -869,12 +893,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
       transparencyStage.flowPulse.position.copy(transparencyStage.flowCurve.getPoint((elapsed * 0.24) % 1));
       transparencyStage.steps.forEach((step, idx) => {
         const active = activeCostStep === idx || (activeCostStep < 0 && Math.floor((elapsed * 0.9) % 4) === idx);
-        step.pillarMat.emissiveIntensity = THREE.MathUtils.damp(
-          step.pillarMat.emissiveIntensity,
-          active ? 0.78 : 0.22 + transpFocus * 0.12,
-          6,
-          dt
-        );
+        const intensity = active ? 0.78 : 0.22 + transpFocus * 0.12;
+        step.pillarMat.emissiveIntensity = reduced ? intensity : THREE.MathUtils.damp(step.pillarMat.emissiveIntensity, intensity, 6, dt);
         step.orb.position.y = step.baseHeight + 0.16 + Math.sin(elapsed * 2.4 + idx) * 0.035;
         step.halo.scale.setScalar(active ? 1.18 : 1.0);
       });
@@ -884,18 +904,35 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     if (textureLoaded) stage.classList.add('scene-ready');
   }
 
-  tick();
-
-  function onVisibilityChange() {
-    if (document.hidden) {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    } else if (!raf && !lostContext) {
+  function schedule() {
+    if (!raf && visible && !document.hidden && !lostContext) {
       lastNow = performance.now();
       raf = requestAnimationFrame(tick);
     }
   }
-  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  function updatePlayback() {
+    if (!visible || document.hidden) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    } else {
+      schedule();
+    }
+  }
+
+  function onMotionChange() {
+    lina.setReducedMotion(motion.matches);
+    schedule();
+  }
+
+  const intersectionObserver = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    updatePlayback();
+  });
+  intersectionObserver.observe(host);
+  document.addEventListener('visibilitychange', updatePlayback);
+  motion.addEventListener('change', onMotionChange);
+  schedule();
 
   function onContextLost(event) {
     event.preventDefault();
@@ -911,21 +948,38 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   return {
     setProgress(value) {
       targetProgress = THREE.MathUtils.clamp(Number(value) || 0, 0, 4);
+      if (motion.matches) schedule();
     },
     setPoint(index) {
       selectedPoint = index;
+      if (motion.matches) schedule();
     },
     setCostStep(index) {
       activeCostStep = index;
+      if (motion.matches) schedule();
+    },
+    setLinaInteraction(state) {
+      linaInteraction = state;
+      if (motion.matches) schedule();
+    },
+    hitLina(x, y) {
+      if (stage.dataset.lina3d !== 'ready' || !linaScreenSize) return false;
+      const dx = (2 * x / window.innerWidth - 1 - linaScreenCenter.x) * camera.aspect;
+      const dy = 1 - 2 * y / window.innerHeight - linaScreenCenter.y;
+      const size = linaScreenSize;
+      return (dx / (size * 0.43)) ** 2 + (dy / size) ** 2 < 1;
     },
     exit() {
       exiting = true;
     },
     dispose() {
+      lostContext = true;
       cancelAnimationFrame(raf);
       raf = 0;
       resizeObserver.disconnect();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      intersectionObserver.disconnect();
+      document.removeEventListener('visibilitychange', updatePlayback);
+      motion.removeEventListener('change', onMotionChange);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerleave', onPointerLeave);
       canvas.removeEventListener('webglcontextlost', onContextLost);
