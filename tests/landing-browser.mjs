@@ -378,6 +378,16 @@ try {
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
   await page.goto(base);
   await page.locator('.cinematic-fallback').waitFor();
+  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await page.getByRole('heading', { name: 'Your money without borders.' }).waitFor();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await page.reload();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  assert.equal(await page.getByRole('button', { name: 'EN', exact: true }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'PT', exact: true }).click();
+  await page.getByRole('button', { name: 'Abrir menu' }).click();
+  await page.getByRole('heading', { name: 'Seu dinheiro sem fronteiras.' }).waitFor();
   assert.equal(await page.locator('.cinematic-canvas canvas').count(),0);
   await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
