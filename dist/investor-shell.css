@@ -164,55 +164,344 @@
   .investor-shell *, .investor-mobile *, #lina-root * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
 
-.lina-dock {
-  display: grid;
-  grid-template-columns: auto minmax(9rem, 1fr) auto;
-  align-items: center;
-  gap: .6rem 1rem;
-  padding: .3rem .8rem;
-  margin: 0 0 .8rem;
+/* Unified Persistent 3D Lina Companion */
+#lina-root [hidden] {
+  display: none !important;
+}
+
+#lina-root .lina-companion {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.55rem;
+  pointer-events: none;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+#lina-root .lina-companion > * {
+  pointer-events: auto;
+}
+
+@media (min-width: 1240px) {
+  #lina-root .lina-companion[data-spot='guide']:not(.lina-widget--open) {
+    flex-direction: column-reverse;
+    transform: translate3d(0, calc(-100dvh + 302px), 0);
+  }
+  #lina-root .lina-companion[data-spot='guide']:not(.lina-widget--open) .lina-speech-bubble {
+    width: min(26rem, 38vw);
+  }
+}
+
+body:has(dialog.investor-dialog[open]) #lina-root .lina-companion {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lina-speech-bubble {
+  width: min(21.5rem, calc(100vw - 2rem));
+  padding: 0.72rem 0.88rem;
+  border-radius: 0.95rem;
+  background: #ffffff;
+  border: 1px solid #bfd8cf;
   color: var(--investor-ink);
-  background: linear-gradient(115deg, #dcebe3, #f8fcf9 62%);
-  border: 1px solid var(--investor-line);
-  border-radius: .9rem;
+  box-shadow: 0 14px 34px rgba(10, 40, 44, 0.16);
 }
-.lina-portrait { position: relative; width: 72px; height: 88px; }
-.lina-portrait img, .lina-portrait canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
-.lina-portrait canvas { position: absolute; inset: 0; visibility: hidden; }
-.lina-portrait[data-lina3d="ready"] canvas { visibility: visible; }
-.lina-portrait[data-lina3d="ready"] img { visibility: hidden; }
-.lina-dock[data-animation="pointing"] .lina-portrait canvas { translate: 6px 0; }
-.lina-dock[data-animation="celebrating"] .lina-portrait canvas { translate: -4px 0; }
-.lina-portrait canvas { transition: translate .25s ease; }
-.lina-dock[data-presence="hidden"] { grid-template-columns: minmax(7rem, 1fr) auto; padding-block: .45rem; }
-.lina-dock[data-presence="hidden"] .lina-portrait { display: none; }
-.lina-dock-label strong, .lina-dock-label span { display: block; }
-.lina-dock-label span, .lina-dock-label p { font-size: .82rem; margin: 0; }
-.lina-hint-dismiss { border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
-.lina-dock-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .35rem; }
-.lina-dock-actions .btn, .lina-tour-areas .btn { min-height: 40px; font-size: .75rem; }
-.lina-dock-actions [aria-pressed="true"] { background: #d8eae0; }
-.lina-dock-actions [hidden] { display: none; }
-.lina-tour-areas { margin-top: .55rem; display: flex; flex-wrap: wrap; gap: .28rem; }
-.lina-tour-areas .btn { padding: .2rem .55rem; }
-.lina-tour-link { display: inline-block; margin-top: .5rem; font-weight: 750; color: #16493d; }
-.lina-widget-footer { display: flex; flex-wrap: wrap; gap: .25rem; }
-.lina-widget-footer .btn { flex: 1 1 auto; width: auto; font-size: .75rem; padding-inline: .5rem; }
-@media (max-width: 950px) {
-  .lina-dock, .lina-dock[data-presence="hidden"] { grid-template-columns: auto 1fr; padding: .35rem .65rem; }
-  .lina-dock[data-presence="hidden"] .lina-dock-label { grid-column: 1 / -1; }
-  .lina-dock-actions { grid-column: 1 / -1; justify-content: start; }
+
+.lina-speech-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.73rem;
+  color: #145044;
 }
+
+.lina-speech-bubble p {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.lina-hint-dismiss {
+  border: 0;
+  background: none;
+  color: #165648;
+  font-size: 0.73rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.lina-companion-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.75rem 0.5rem 0.45rem;
+  border-radius: 1.15rem;
+  background: linear-gradient(135deg, rgba(11, 43, 49, 0.96), rgba(20, 62, 66, 0.95));
+  border: 1px solid rgba(143, 204, 192, 0.42);
+  box-shadow: 0 16px 38px rgba(8, 32, 37, 0.28);
+  backdrop-filter: blur(12px);
+  color: #f4faf7;
+}
+
+.lina-portrait {
+  position: relative;
+  width: 96px;
+  height: 112px;
+  margin: -22px 0 -6px;
+  flex: none;
+  border-radius: 0.95rem;
+  background: radial-gradient(circle at 50% 58%, rgba(110, 224, 214, 0.24), rgba(14, 52, 58, 0.04) 70%);
+  overflow: hidden;
+}
+
+.lina-companion[data-animation='speaking'] .lina-portrait {
+  background: radial-gradient(circle at 50% 58%, rgba(244, 169, 118, 0.38), rgba(14, 52, 58, 0.05) 72%);
+}
+
+.lina-companion[data-animation='listening'] .lina-portrait {
+  background: radial-gradient(circle at 50% 58%, rgba(108, 238, 204, 0.36), rgba(14, 52, 58, 0.05) 72%);
+}
+
+.lina-companion[data-animation='unavailable'] .lina-portrait {
+  background: radial-gradient(circle at 50% 58%, rgba(218, 134, 108, 0.28), rgba(14, 52, 58, 0.05) 72%);
+}
+
+.lina-portrait img,
+.lina-portrait canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lina-portrait canvas {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  transition: translate 0.25s ease;
+}
+
+.lina-portrait[data-lina3d='ready'] canvas {
+  visibility: visible;
+}
+
+.lina-portrait[data-lina3d='ready'] img {
+  visibility: hidden;
+}
+
+.lina-companion[data-animation='pointing'] .lina-portrait canvas {
+  translate: 4px 0;
+}
+
+.lina-companion[data-animation='celebrating'] .lina-portrait canvas {
+  translate: 0 -3px;
+}
+
+.lina-companion[data-presence='hidden'] .lina-portrait {
+  display: none;
+}
+
+.lina-companion[data-presence='hidden'] .lina-companion-bar {
+  padding: 0.42rem 0.68rem;
+}
+
+.lina-companion-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.lina-companion-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+}
+
+.lina-companion-meta strong {
+  font-size: 0.86rem;
+  letter-spacing: -0.01em;
+}
+
+.lina-status-pill {
+  font-size: 0.7rem;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(196, 238, 226, 0.16);
+  color: #cbeee4;
+}
+
+.lina-companion[data-animation='unavailable'] .lina-status-pill {
+  background: rgba(244, 162, 128, 0.24);
+  color: #ffd8c4;
+}
+
+.lina-companion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.lina-chip {
+  appearance: none;
+  border: 1px solid rgba(154, 210, 199, 0.36);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef8f4;
+  border-radius: 999px;
+  min-height: 32px;
+  padding: 0.24rem 0.62rem;
+  font: 700 0.72rem/1.1 inherit;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.lina-chip:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(238, 179, 138, 0.72);
+}
+
+.lina-chip--primary {
+  background: #eb9f72;
+  border-color: #eb9f72;
+  color: #082329;
+}
+
+.lina-chip--primary:hover:not(:disabled) {
+  background: #f5b48c;
+  border-color: #f5b48c;
+}
+
+.lina-chip[aria-pressed='true'] {
+  background: #cbead9;
+  border-color: #cbead9;
+  color: #0b2d31;
+}
+
+.lina-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.lina-header-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #84e3d4;
+  box-shadow: 0 0 10px rgba(132, 227, 212, 0.75);
+  flex: none;
+}
+
+.lina-tour-areas {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.lina-tour-areas .btn {
+  min-height: 34px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.74rem;
+}
+
+.lina-tour-link {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-weight: 750;
+  color: #16493d;
+}
+
+.lina-widget-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.lina-widget-footer .btn {
+  flex: 1 1 auto;
+  width: auto;
+  font-size: 0.75rem;
+  padding-inline: 0.5rem;
+}
+
+@media (max-width: 700px) {
+  #lina-root .lina-companion {
+    right: 0.55rem;
+    left: 0.55rem;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .lina-companion-bar {
+    max-width: 100%;
+    padding: 0.38rem 0.55rem 0.38rem 0.35rem;
+    gap: 0.45rem;
+  }
+  .lina-portrait {
+    width: 68px;
+    height: 82px;
+    margin: -10px 0 -4px;
+  }
+  .lina-chip {
+    min-height: 30px;
+    padding: 0.2rem 0.48rem;
+    font-size: 0.67rem;
+  }
+  #lina-root .lina-widget-panel {
+    width: 100%;
+    height: min(460px, calc(100dvh - 210px - env(safe-area-inset-bottom)));
+  }
+}
+
 dialog.voice-overlay {
-  width: min(100% - 2rem, 400px);
+  width: min(100% - 2rem, 410px);
   height: auto;
   padding: 0;
   margin: auto;
   border: 0;
-  border-radius: 20px;
-  background: white;
+  border-radius: 22px;
+  background: linear-gradient(165deg, #0d2f37, #16464e);
+  color: #f4faf7;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
-dialog.voice-overlay:not([open]) { display: none; }
-dialog.voice-overlay::backdrop { background: #041c23b3; }
-.voice-panel .lina-portrait { width: 106px; height: 120px; }
-body:has(.lina-dock[data-presence="hidden"]) .voice-panel .lina-portrait { display: none; }
+
+dialog.voice-overlay:not([open]) {
+  display: none;
+}
+
+dialog.voice-overlay::backdrop {
+  background: rgba(4, 24, 31, 0.74);
+  backdrop-filter: blur(6px);
+}
+
+.voice-panel {
+  background: transparent;
+  color: inherit;
+}
+
+.voice-panel .voice-status-badge {
+  background: rgba(196, 238, 226, 0.16);
+  color: #dff7f0;
+  font-weight: 700;
+}
+
+.voice-panel .btn.outline {
+  border-color: rgba(180, 226, 216, 0.5);
+  color: #ffffff;
+}
+
+.voice-panel .lina-portrait {
+  width: 164px;
+  height: 186px;
+  margin: 0;
+  border-radius: 1.2rem;
+  background: radial-gradient(circle at 50% 54%, rgba(120, 232, 222, 0.28), transparent 72%);
+}
+
+body:has(.lina-companion[data-presence='hidden']) .voice-panel .lina-portrait {
+  display: none;
+}

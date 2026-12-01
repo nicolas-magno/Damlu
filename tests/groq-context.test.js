@@ -17,8 +17,17 @@ test('sensitive account screens omit visible text from the chat prompt', () => {
 });
 
 test('offline Lina routes a question without inventing rates or financial outcomes', async () => {
-  const {localLinaAnswer}=await import('../dist/groq-chat.js');
+  const {localLinaAnswer, linaTourLocale, linaAreaForQuestion, linaAreas}=await import('../dist/groq-chat.js');
   assert.match(localLinaAnswer('Onde faço um depósito?', 'home','pt'), /Investir.*Depositar/);
   assert.match(localLinaAnswer('How do I redeem?', 'assets','en'), /Explore assets/);
   assert.match(localLinaAnswer('Qual o valor exato do imposto em 2032?', 'home','pt'), /Dados fictícios|consultar uma pessoa|Extrato/);
+  assert.equal(linaTourLocale('Lina, me explique tudo sobre a aplicação'), 'pt');
+  assert.equal(linaTourLocale('Lina, tell me everything about the app'), 'en');
+  assert.match(localLinaAnswer('Lina, me explique tudo sobre a aplicação', 'home', 'pt'), /quatro etapas.*Portfólio.*Depósito Pix.*Câmbio/i);
+  assert.match(localLinaAnswer('Lina, tell me everything about the app', 'home', 'en'), /four steps.*Portfolio.*Pix deposit.*Currency exchange/i);
+  assert.match(localLinaAnswer('Qual investimento você recomenda comprar?', 'assets', 'pt'), /não recomendo investimentos/i);
+  assert.match(localLinaAnswer('Should I share my private key?', 'trust', 'en'), /Never share passwords/i);
+  assert.equal(linaAreas.length, 12);
+  assert.equal(linaAreaForQuestion('Quero entender o Câmbio')?.[0], 'simulation');
+  assert.equal(linaAreaForQuestion('Tell me about Succession')?.[0], 'succession');
 });

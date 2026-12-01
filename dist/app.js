@@ -134,13 +134,11 @@ export function startInvestorApp(profile) {
 
   let syncPortrait;
   function paintWidget() {
-    const dock = $("#lina-dock");
-    if (dock) {
-      updateFragment(dock, education.renderDock(window.__lina?.hint));
+    const root = $("#lina-root");
+    if (root) {
+      updateFragment(root, education.renderWidget(window.__lina?.hint, getArea(state.page)?.names ? T(...getArea(state.page).names) : ""));
       syncPortrait?.();
     }
-    const root = $("#lina-root");
-    if (root) updateFragment(root, education.renderWidget(window.__lina?.hint, getArea(state.page)?.names ? T(...getArea(state.page).names) : ""));
   }
   installLinaPresence(() => state.lang, paintWidget);
 
@@ -182,14 +180,14 @@ export function startInvestorApp(profile) {
       <aside class="sidebar" id="panel-sidebar"><nav id="investor-nav"></nav><div id="investor-side-foot" class="side-foot"></div></aside>
       <main class="main" id="investor-main" tabindex="-1"><div class="content">
         <nav id="investor-tabs" class="investor-tabs" aria-label="${T("Nesta área","In this area")}"></nav>
-        <div id="investor-flash"></div><div id="lina-dock"></div><div id="investor-screen"></div><div id="investor-footer" class="footer-note"></div>
+        <div id="investor-flash"></div><div id="investor-screen"></div><div id="investor-footer" class="footer-note"></div>
       </div></main>
     </div>
     <nav id="investor-mobile" class="mobile-nav investor-mobile"></nav><div id="lina-root"></div>
     <dialog id="investor-account" class="bridge-dialog investor-dialog" aria-labelledby="investor-account-title"></dialog>
     <dialog id="investor-notices" class="bridge-dialog investor-dialog" aria-labelledby="investor-notices-title"></dialog>
     <dialog id="investor-search" class="bridge-dialog investor-dialog" aria-labelledby="investor-search-title"></dialog>`);
-    syncPortrait = installLinaPortrait($("#lina-dock"));
+    syncPortrait = installLinaPortrait($("#lina-root"));
     panelMenu.bind($(".app-shell"));
     for (const dialog of document.querySelectorAll(".investor-dialog")) {
       dialog.addEventListener("close", () => {
@@ -317,7 +315,7 @@ export function startInvestorApp(profile) {
     if (first) { $("#app").replaceChildren(); mount(); }
     if (moved) {
       activeRoute = route;
-      window.__lina.dismiss();
+      if (!window.__lina.consumeTourStep?.()) window.__lina.dismiss();
       panelMenu.closeDrawer();
     }
     paintedLanguage = state.lang;
@@ -374,6 +372,10 @@ export function startInvestorApp(profile) {
     if (!control) return;
     if (control.dataset.page) {
       event.preventDefault();
+      if (control.classList.contains("lina-tour-link")) {
+        const areaInfo = education.getAreaGuide?.(control.dataset.page);
+        if (areaInfo) window.__lina.prepareTourStep?.(areaInfo[3], areaInfo[4]);
+      }
       navigate(control.dataset.page, control.dataset.assetSide, control.dataset.selection);
       return;
     }

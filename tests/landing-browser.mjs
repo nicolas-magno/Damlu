@@ -128,16 +128,18 @@ try {
       await page.getByRole('button', {name: 'Fechar conversa'}).click();
       await page.screenshot({path: `${out}/painel-ativos.png`});
       await page.getByRole('button', {name: 'Pausar animação'}).click();
-      assert.equal(await page.locator('.lina-portrait canvas').count(), 0);
+      assert.equal(await page.locator('.lina-portrait').getAttribute('data-paused'), 'true');
       await page.getByRole('button', {name: 'Pausar animação'}).click();
+      assert.equal(await page.locator('.lina-portrait').getAttribute('data-paused'), 'false');
       await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
       await page.getByRole('button', {name: 'Ocultar Lina'}).click();
       assert.equal(await page.locator('.lina-portrait').isVisible(), false);
+      assert.equal(await page.locator('.lina-portrait canvas').count(), 0);
       await page.getByRole('button', {name: 'Ocultar Lina'}).click();
       await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
       await page.evaluate(() => { window.DAMLU_VAPI = null; });
       await page.getByRole('button', {name: 'Iniciar voz'}).click();
-      await page.locator('.lina-dock[data-animation="unavailable"]').waitFor();
+      await page.locator('.lina-companion[data-animation="unavailable"]').waitFor();
       await chat.fill('Qual é o saldo exato?');
       await chat.press('Enter');
       await page.getByText(/Não consigo confirmar esse valor/).waitFor();
@@ -157,7 +159,12 @@ try {
       await voice.getByText('Lina está falando').waitFor();
       await page.keyboard.press('Escape');
       await voice.waitFor({state: 'detached'});
-      await page.locator('.lina-dock .lina-portrait[data-lina3d="ready"]').waitFor();
+      await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
+      await page.getByRole('button', {name: 'Fechar conversa'}).click();
+      await page.goto(`${base}#token`);
+      await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
+      await page.waitForTimeout(300);
+      await page.screenshot({path: `${out}/painel-cotas.png`});
     }
     await context.close();
   }
