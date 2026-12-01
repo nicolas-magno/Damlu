@@ -1,4 +1,6 @@
-import { localDemoWallet } from "../demo-wallet.js";
+import { authorizeDemoWallet, createGuardianCodes, demoWalletSettings, enrollDemoPasskey, recoverDemoWallet,
+  setWalletDailyLimit, simulatedPaymaster, verifyBridgeReceipt } from "../demo-wallet.js";
+import { txHash } from "../sepolia-client.js";
 import { pixTimer, pixRedemptionDays, pixIssuancePayload, pixProgress } from "../pix-journey.js";
 import { simulate } from "../domain.js";
 
@@ -10,15 +12,54 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   const state = {
     session: true, historyReady: false, amount: "1000", history: [], redemptions: [],
     order: null, error: "", notice: "", busy: false, loading: true, redemptionIntent: null, redeemShares: "1",
-    sandbox: false, issueShares: false, createToken: null, modal: null, redemptionRetry: null
+    sandbox: false, issueShares: true, createToken: null, modal: null, redemptionRetry: null
   };
+
+  let timer;
+  let walletId = null;
+  let guardianCodes = [];
+  const pendingRedemptions = new Map();
+
+  function renderWalletSettings() {
+    if (!walletId) return "";
+    const settings = demoWalletSettings(walletId);
+    return `<details class="surface invest-stack" ${state.walletOpen ? "open" : ""} id="pix-wallet-settings">
+      <summary>${T("Carteira e autorizações", "Wallet and authorizations")}</summary>
+      <p>${settings.passkey ? "Passkey WebAuthn" : T("Credencial P-256 deste navegador", "This browser's P-256 credential")} ·
+      ${simulatedPaymaster.covered ? T("Gás patrocinado no cenário", "Sponsored gas in the scenario") : ""}</p>
+      <div class="button-row"><label>${T("Limite diário em BRL (UTC)", "Daily BRL limit (UTC)")} <input id="pix-daily-limit" type="number" min="100" max="100000" step="0.01" value="${settings.limitCents / 100}"></label>
+        <button class="btn outline" data-action="pix-limit" ${state.busy ? "disabled" : ""}>${T("Salvar limite", "Save limit")}</button>
+        ${settings.passkeyAvailable && !settings.passkey ? `<button class="btn outline" data-action="pix-passkey" ${state.busy ? "disabled" : ""}>${T("Ativar passkey", "Enable passkey")}</button>` : ""}
+      </div>
+      ${!settings.passkeyAvailable && location.hostname === "127.0.0.1" ? `<p>${T("Abra a Damlu em localhost para ativar uma passkey neste computador.", "Open Damlu on localhost to enable a passkey on this computer.")}</p>` : ""}
+      ${settings.guardians ? `<p>${T("Use dois códigos de guardiões para recuperar o acesso neste navegador.", "Use two guardian codes to recover access in this browser.")}</p>
+        <label>${T("Primeiro código", "First code")} <input id="pix-guardian-first" autocomplete="off"></label>
+        <label>${T("Segundo código", "Second code")} <input id="pix-guardian-second" autocomplete="off"></label>
+        <button class="btn outline" data-action="pix-recover" ${state.busy ? "disabled" : ""}>${T("Recuperar carteira", "Recover wallet")}</button>`
+        : `<button class="btn outline" data-action="pix-guardians" ${state.busy ? "disabled" : ""}>${T("Gerar códigos para 3 guardiões", "Generate codes for 3 guardians")}</button>`}
+      ${guardianCodes.length ? `<p>${T("Entregue um código diferente a cada guardião.", "Give each guardian a different code.")}</p>
+        <ol>${guardianCodes.map(code => `<li><code>${esc(code)}</code></li>`).join("")}</ol>
+        <button class="btn outline" data-action="pix-hide-guardians">${T("Ocultar códigos", "Hide codes")}</button>` : ""}
+    </details>`;
+  }
+
+  function updateTimer() {
+    const output = $("#pix-live-time");
+    if (!output) return;
+    const order = state.order;
+    const elapsed = order?.receipt?.elapsedMilliseconds ??
+      (order ? (order.status === "REJECTED" ? Date.parse(order.timeline.at(-1).at) : Math.min(Date.now(), order.status === "PENDING" ? Date.parse(order.expiresAt) : Infinity)) -
+        Date.parse(order.journeyStartedAt || order.createdAt) : 0);
+    output.textContent = pixTimer(Number.isFinite(elapsed) ? elapsed : 0).text;
+  }
 
   function render() {
     const { order, loading, busy, notice, error } = state;
-    const receipt = order?.receipt;
+    const receipt = order && verifyBridgeReceipt(order) ? order.receipt : null;
     return `${heading(T("INVESTIR", "INVEST"), T("Depositar com Pix", "Deposit via Pix"),
-      T("Adicione reais fictícios à sua Conta Global para converter e investir.", "Add fictional reais to your Global Account to exchange and invest."), "cofrinho")}
+      T("Emita cotas de teste ou deposite reais fictícios na Conta Global.", "Issue test shares or deposit fictional reais in your Global Account."), "cofrinho")}
     <div class="invest-stack pix-invest-page" aria-busy="${busy || loading}">
+      ${!loading && (order ? !deposit(order) : state.issueShares) ? `<p>${T("Tempo da jornada", "Journey time")} · <output id="pix-live-time">00:00</output></p>` : ""}
       ${error ? `<div class="result warn" role="alert">${esc(error)}</div>` : ""}
       ${notice ? `<div class="result" role="status">${esc(notice)}</div>` : ""}
       ${loading ? `<section class="surface" role="status"><h2>${T("Consultando sua conta", "Checking your account")}</h2><span class="invest-loading"></span></section>` :
@@ -26,6 +67,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           <section class="surface invest-stack">${!state.session ? expiredSession() : !state.historyReady ? reconnect() : order ? renderCharge(order) : depositForm()}</section>
           <aside class="surface invest-stack">${renderTracker(order)}${history()}</aside>
         </div>`}
+      ${!loading && state.session && state.historyReady ? renderWalletSettings() : ""}
       ${busy && !loading ? `<p class="muted" role="status">${T("Processando…", "Processing…")}</p>` : ""}
       ${receipt ? renderReceipt(order) : ""}
       ${receipt && !deposit(order) ? renderRedemption(order) : ""}
@@ -45,8 +87,12 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   function depositForm() {
-    const issue = state.issueShares && investor.get().prefs.sandbox;
-    return `<h2>${issue ? T("Emissão direta de cotas", "Direct share issuance") : T("Novo depósito", "New deposit")}</h2>
+    const issue = state.issueShares;
+    return `<h2>${issue ? T("Pix → Cota em 60s", "Pix → Share in 60s") : T("Novo depósito", "New deposit")}</h2>
+      <div class="button-row" aria-label="${T("Modalidade do Pix", "Pix mode")}">
+        <button class="btn outline" data-action="pix-mode-issuance" aria-pressed="${issue}">${T("Pix → Cota", "Pix → Share")}</button>
+        <button class="btn outline" data-action="pix-mode-deposit" aria-pressed="${!issue}">${T("Depósito em BRL", "BRL deposit")}</button>
+      </div>
       <label class="field" for="pix-amount"><span>${T("Valor em reais", "Amount in reais")}</span>
         <input id="pix-amount" type="text" inputmode="decimal" autocomplete="off" value="${investor.get().prefs.private ? "" : esc(state.amount)}"></label>
       <p class="muted">${fmtMoney(100, "BRL")}–${fmtMoney(100000, "BRL")} · ${issue
@@ -74,7 +120,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   function renderTracker(order) {
-    const credit = !order || deposit(order);
+    const credit = order ? deposit(order) : !state.issueShares;
     const labels = [
       T("Pix iniciado", "Pix started"), T("Pagamento confirmado", "Payment confirmed"),
       credit ? T("Crédito processado", "Credit processed") : T("Câmbio liquidado", "Exchange settled"),
@@ -114,7 +160,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         ${hideAmounts ? `<p class="muted">${T("Mostre os valores no cabeçalho para revisar o pagamento.", "Show amounts in the header to review the payment.")}</p>` : ""}
         <small class="muted">${T("Válido até", "Valid until")} ${new Date(order.expiresAt).toLocaleTimeString(T("pt-BR", "en-US"), { hour: "2-digit", minute: "2-digit" })}</small>` : ""}
       ${order.status === "REQUIRES_REVIEW" ? `<button class="btn" data-action="pix-reconcile" ${state.busy ? "disabled" : ""}>${T("Retomar processamento", "Retry processing")}</button>` : ""}
-      ${order.status === "RECEIPT_READY" || order.status === "REJECTED" || expired ? `<button class="btn outline" data-action="pix-new-order" ${state.busy ? "disabled" : ""}>${T("Novo depósito", "New deposit")}</button>` : ""}`;
+      ${order.status === "RECEIPT_READY" || order.status === "REJECTED" || expired ? `<button class="btn outline" data-action="pix-new-order" ${state.busy ? "disabled" : ""}>${T("Novo Pix", "New Pix")}</button>` : ""}`;
   }
 
   function renderReceipt(order) {
@@ -128,6 +174,9 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           : `${showShares(receipt.shares)} ${T("cotas Damlu Treasury USD", "Damlu Treasury USD shares")}`}</dd></div>
         <div><dt>${T("Data", "Date")}</dt><dd>${confirmation}</dd></div>
         <div><dt>${T("Identificador do comprovante", "Receipt reference")}</dt><dd>${esc(receipt.id)}</dd></div>
+        <div><dt>${T("Registro da ponte", "Bridge record")}</dt><dd>${receipt.network === "SEPOLIA"
+          ? `<a href="${esc(receipt.explorerUrl)}" target="_blank" rel="noopener noreferrer">Sepolia · Etherscan ↗</a>`
+          : T("Confirmação no cenário local", "Confirmation in the local scenario")}</dd></div>
       </dl>
       ${deposit(order) ? `<button class="btn" data-page="simulation">${T("Converter câmbio", "Exchange currencies")} →</button>` : `<button class="btn outline" data-page="token">${T("Ir à carteira", "Go to portfolio")} →</button>`}
     </section>`;
@@ -144,7 +193,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   function renderRedemption(order) {
     const days = pixRedemptionDays(order.receipt.confirmedAt);
     const remaining = redeemable(order);
-    const retry = state.redemptionRetry?.orderId === order.id;
+    const retry = state.redemptionRetry?.orderId === order.id || pendingRedemptions.has(order.id);
     return `<section class="surface invest-stack"><h2>${T("Resgatar cotas emitidas via Pix", "Redeem shares issued via Pix")}</h2>
       <p>${T("Cotas deste comprovante ainda na carteira", "Shares from this receipt still in your portfolio")} · <b>${showShares(remaining)}</b></p>
       ${days > 0 ? `<p class="callout" role="status">${T("Carência de 30 dias. Disponível para resgate em", "30-day lockup. Available to redeem in")} ${days} ${days === 1 ? T("dia.", "day.") : T("dias.", "days.")}</p>` : ""}
@@ -153,6 +202,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       <input id="pix-redeem-shares" type="number" min="1" max="${investor.get().prefs.private ? "" : remaining}" step="1" value="${investor.get().prefs.private ? "" : esc(state.redeemShares)}"></div>
       <button class="btn outline" data-action="pix-prepare-redemption" ${state.busy || investor.get().prefs.private ? "disabled" : ""}>${T("Revisar resgate", "Review redemption")}</button>` : ""}
       ${orderRedemptions(order).length ? `<p class="result" role="status">${T("Resgate liquidado. Confira o crédito na Conta Global.", "Redemption settled. View the credit in your Global Account.")}</p>` : ""}
+    ${orderRedemptions(order).filter(item => txHash.test(item.txHash)).map(item => `<p><a href="https://sepolia.etherscan.io/tx/${item.txHash}" target="_blank" rel="noopener noreferrer">${T("Resgate em Sepolia", "Sepolia redemption")} ↗</a></p>`).join("")}
     </section>`;
   }
 
@@ -200,7 +250,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   async function api(path, { method = "GET", data, headers = {} } = {}) {
-    const response = await fetch(path, { method, credentials: "same-origin", signal: AbortSignal.timeout(10_000),
+    const response = await fetch(path, { method, credentials: "same-origin", signal: AbortSignal.timeout(method === "POST" ? 95_000 : 10_000),
       headers: { ...(data ? { "Content-Type": "application/json" } : {}), ...headers }, body: data ? JSON.stringify(data) : undefined });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(result.message), { status: response.status, remainingDays: result.remainingDays });
@@ -213,7 +263,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     if (!order) return;
     state.history = [order, ...state.history.filter(item => item.id !== order.id)]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    investor.syncPix(order);
+    if (!order.receipt || verifyBridgeReceipt(order)) investor.syncPix(order);
     if (active) state.order = order;
   }
 
@@ -225,9 +275,14 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   async function loadHistory() {
-    const [{ orders }, { redemptions }] = await Promise.all([api("/api/orders"), api("/api/redemptions")]);
+    const [{ orders }, { redemptions }, { profile }] = await Promise.all([api("/api/orders"), api("/api/redemptions"), api("/api/session")]);
+    walletId = profile.walletId;
     [...orders].reverse().forEach(order => keepOrder(order, false));
-    redemptions.forEach(keepRedemption);
+    pendingRedemptions.clear();
+    redemptions.forEach(item => {
+      if (item.status === "REDEMPTION_PENDING") pendingRedemptions.set(item.orderId, item);
+      else keepRedemption(item);
+    });
     state.order = state.history[0] ?? null;
     state.historyReady = true;
   }
@@ -263,7 +318,13 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     try {
       await action();
     } catch (error) {
-      if (Number.isFinite(error.remainingDays)) {
+      if (error.message === "DAILY_LIMIT") {
+        state.error = T("Esta autorização ultrapassa o limite diário da carteira.", "This authorization exceeds the daily wallet limit.");
+      } else if (error.message === "GUARDIAN_QUORUM") {
+        state.error = T("Informe dois códigos válidos de guardiões diferentes.", "Enter valid codes from two different guardians.");
+      } else if (error.message === "INVALID_LIMIT") {
+        state.error = T("Informe um limite entre R$ 100 e R$ 100.000.", "Enter a limit between BRL 100 and BRL 100,000.");
+      } else if (Number.isFinite(error.remainingDays)) {
         state.error = `${T("O resgate estará disponível em", "Redemption will be available in")} ${error.remainingDays} ${T("dia(s).", "day(s).")}`;
       } else if (error.status === 401 && !diagnostic) {
         state.session = false;
@@ -286,7 +347,8 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   function confirmPayment(scenario, sign = false) {
     const order = state.order;
     run(async () => {
-      const consent = sign ? await (await localDemoWallet()).sign(pixIssuancePayload(order)) : undefined;
+      const consent = sign ? await authorizeDemoWallet(order.walletId, pixIssuancePayload(order),
+        { operationId: order.id, amountCents: order.amountCents }) : undefined;
       const { order: updated } = await api(`/api/orders/${order.id}/demo-confirm`, { method: "POST", data: { scenario, consent } });
       keepOrder(updated);
       if (scenario === "duplicate") state.notice = T("O comprovante continua o mesmo.", "The receipt stayed the same.");
@@ -298,6 +360,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       const { redemption } = await api("/api/redemptions/confirm", { method: "POST",
         data: { intentId: attempt.intentId, signature: attempt.signature } });
       keepRedemption(redemption);
+      pendingRedemptions.delete(attempt.orderId);
       state.redemptionRetry = null;
       state.redemptionIntent = null;
     } catch (error) {
@@ -335,6 +398,35 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       return;
     }
     switch (action) {
+      case "pix-hide-guardians":
+        guardianCodes = [];
+        shell();
+        break;
+      case "pix-limit": {
+        const limit = Math.round(moneyValue($("#pix-daily-limit")?.value) * 100);
+        run(() => setWalletDailyLimit(walletId, limit));
+        break;
+      }
+      case "pix-passkey":
+        run(() => enrollDemoPasskey(walletId));
+        break;
+      case "pix-guardians":
+        run(async () => { guardianCodes = await createGuardianCodes(walletId); });
+        break;
+      case "pix-recover": {
+        const approvals = [$("#pix-guardian-first").value, $("#pix-guardian-second").value];
+        run(async () => {
+          await recoverDemoWallet(walletId, approvals);
+          guardianCodes = [];
+          state.notice = T("Carteira recuperada. Você já pode cadastrar outra passkey.", "Wallet recovered. You can now enroll another passkey.");
+        });
+        break;
+      }
+      case "pix-mode-deposit":
+      case "pix-mode-issuance":
+        state.issueShares = action === "pix-mode-issuance";
+        shell();
+        break;
       case "pix-cancel":
         cancelAuthorization();
         break;
@@ -346,7 +438,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         if (scenario !== "redemption") { confirmPayment(scenario, true); return; }
         run(async () => {
           const intent = state.redemptionIntent;
-          const signature = await (await localDemoWallet()).sign(intent.payload);
+          const signature = await authorizeDemoWallet(intent.walletId, intent.payload);
           await completeRedemption({ orderId: intent.orderId, intentId: intent.id, signature });
         });
         break;
@@ -355,7 +447,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
         state.order = null;
         state.error = "";
         state.notice = "";
-        state.issueShares = false;
+        state.issueShares = true;
         state.redeemShares = "1";
         shell();
         $("#pix-amount")?.focus();
@@ -370,11 +462,11 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           shell();
           return;
         }
-        const kind = state.issueShares && investor.get().prefs.sandbox ? "issuance" : "deposit";
+        const kind = state.issueShares ? "issuance" : "deposit";
         const key = `${amountBRL}:${kind}`;
         if (state.createToken?.key !== key) state.createToken = { key, uuid: crypto.randomUUID() };
         run(async () => {
-          const { order } = await api("/api/orders", { method: "POST", data: { amountBRL, ...(kind === "deposit" ? { kind } : {}) },
+          const { order } = await api("/api/orders", { method: "POST", data: { amountBRL, kind },
             headers: { "Idempotency-Key": state.createToken.uuid } });
           state.createToken = null;
           keepOrder(order);
@@ -400,9 +492,15 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           keepOrder(order);
         });
         break;
-      case "pix-retry-redemption":
+      case "pix-retry-redemption": {
+        const pending = pendingRedemptions.get(state.order?.id);
         if (state.redemptionRetry?.orderId === state.order?.id) run(() => completeRedemption(state.redemptionRetry));
+        else if (pending) run(async () => {
+          const signature = await authorizeDemoWallet(walletId, pending.payload);
+          await completeRedemption({ orderId: pending.orderId, intentId: pending.id, signature });
+        });
         break;
+      }
       case "pix-prepare-redemption": {
         const shares = Number(state.redeemShares);
         const order = state.order;
@@ -434,6 +532,10 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   function afterRender() {
+    const settings = $("#pix-wallet-settings");
+    if (settings) settings.ontoggle = () => { state.walletOpen = settings.open; };
+    updateTimer();
+    timer ??= setInterval(updateTimer, 250);
     const drawer = $(".invest-sandbox");
     if (drawer) drawer.ontoggle = () => { state.sandbox = drawer.open; };
     const dialog = $("#pix-authorization");
@@ -446,6 +548,6 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     }
   }
 
-  const onLeave = () => { state.modal = null; state.intent = null; };
+  const onLeave = () => { state.modal = null; state.intent = null; guardianCodes = []; clearInterval(timer); timer = undefined; };
   return { render, onLeave, onClick, init, afterRender, onInput, onChange };
 }

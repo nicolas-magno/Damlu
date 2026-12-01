@@ -11,7 +11,7 @@ export function fixtureReturns(seed, count = 252) {
 
 export async function quantRequest(name, payload) {
   const response = await fetch('/quant/' + name, {method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(payload), signal:AbortSignal.timeout(30000)});
+    body:JSON.stringify(payload), signal:AbortSignal.timeout(32000)});
   if (!response.ok) throw Error('Quant unavailable');
   const result = await response.json();
   if (result.fictional !== true || !result.sourceId) throw Error('Missing provenance');

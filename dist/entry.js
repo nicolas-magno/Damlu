@@ -2,8 +2,14 @@ import { createLandingPage } from "./features/landing.js";
 import { createLoginPage } from "./features/login.js";
 
 const root = document.getElementById("app");
-const landing = createLandingPage();
-const login = createLoginPage(() => location.replace("#" + destination));
+const landing = createLandingPage(() => {
+  sessionStorage.setItem("damlu-login-destination", "simulation");
+  location.hash = "#login";
+});
+const login = createLoginPage(() => {
+  sessionStorage.removeItem("damlu-login-destination");
+  location.replace("#" + destination);
+});
 let destination = "home";
 let panelLoaded = false;
 let disposeLanding = () => {};
@@ -16,6 +22,12 @@ async function route() {
   const publicPage = page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
   if (publicPage) {
     if (panelLoaded) return location.reload();
+    if (page === "login" && sessionStorage.getItem("damlu-login-destination") === "simulation") {
+      destination = "simulation";
+    } else if (publicPage === landing) {
+      sessionStorage.removeItem("damlu-login-destination");
+      destination = "home";
+    }
     root.removeAttribute("aria-busy");
     root.className = "public-site";
     root.innerHTML = publicPage.render();

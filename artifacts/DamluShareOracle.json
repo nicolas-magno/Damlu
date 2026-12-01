@@ -1,0 +1,103 @@
+{
+  "compiler": "0.8.39+commit.ce47f2c8.Emscripten.clang",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidDailyValue",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "Unauthorized",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint64",
+          "name": "day",
+          "type": "uint64"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "valueBRLCents",
+          "type": "uint256"
+        }
+      ],
+      "name": "DailyValuePublished",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "latestDay",
+      "outputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint64",
+          "name": "day",
+          "type": "uint64"
+        },
+        {
+          "internalType": "uint256",
+          "name": "valueBRLCents",
+          "type": "uint256"
+        }
+      ],
+      "name": "publish",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "publisher",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint64",
+          "name": "",
+          "type": "uint64"
+        }
+      ],
+      "name": "valueByDay",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x60a0604052348015600e575f5ffd5b50336080526080516102c96100315f395f81816085015261010b01526102c95ff3fe608060405234801561000f575f5ffd5b506004361061004a575f3560e01c80637ed9f5ff1461004e5780638c72c54e14610080578063a48cc92e146100bf578063e82fa61b146100d4575b5f5ffd5b61006d61005c36600461022c565b60016020525f908152604090205481565b6040519081526020015b60405180910390f35b6100a77f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b039091168152602001610077565b6100d26100cd36600461024c565b610100565b005b5f546100e79067ffffffffffffffff1681565b60405167ffffffffffffffff9091168152602001610077565b336001600160a01b037f00000000000000000000000000000000000000000000000000000000000000001614610148576040516282b42960e81b815260040160405180910390fd5b6101556201518042610274565b8267ffffffffffffffff1614158061017c57505f5467ffffffffffffffff90811690831611155b80610185575080155b156101a3576040516315c298e560e31b815260040160405180910390fd5b5f805467ffffffffffffffff841667ffffffffffffffff1990911681178255808252600160205260409182902083905590517fe3ef68b0d25c0b4a234fe8600937f9714c61adc7d01042482da9741f8360e351906102049084815260200190565b60405180910390a25050565b803567ffffffffffffffff81168114610227575f5ffd5b919050565b5f6020828403121561023c575f5ffd5b61024582610210565b9392505050565b5f5f6040838503121561025d575f5ffd5b61026683610210565b946020939093013593505050565b5f8261028e57634e487b7160e01b5f52601260045260245ffd5b50049056fea26469706673582212202638a02ab49972f45262718e760258dfd0667a785903d3aec64e394868ad1c2e64736f6c63430008270033"
+}

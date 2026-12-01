@@ -140,30 +140,6 @@
   color: #ffffff;
 }
 
-.cinematic-effects {
-  background: rgba(11, 38, 49, 0.78);
-  border: 1px solid rgba(124, 168, 162, 0.55);
-  color: #e6f2ee;
-  border-radius: 999px;
-  min-height: 40px;
-  padding: 0.38rem 0.85rem;
-  cursor: pointer;
-  white-space: nowrap;
-  font: 700 0.75rem 'DM Sans', sans-serif;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-
-.cinematic-effects[aria-pressed='true'] {
-  background: #c5e8da;
-  border-color: #c5e8da;
-  color: #07232c;
-}
-
-.cinematic-effects:disabled {
-  opacity: 0.72;
-  cursor: default;
-}
-
 .cinematic-account {
   color: #ffffff;
   text-decoration: none;
@@ -783,12 +759,6 @@
   to { opacity: 1; translate: 0; }
 }
 
-.cinematic-landing[data-effects='off'] *,
-.cinematic-landing[data-effects='off'] *::before {
-  animation: none !important;
-  transition: none !important;
-}
-
 @media (max-width: 1080px) {
   .split-heading {
     font-size: clamp(2.2rem, 4vw, 3.6rem);
@@ -817,11 +787,6 @@
   .cinematic-brand img {
     width: 29px;
     height: 29px;
-  }
-  .cinematic-effects {
-    order: 2;
-    padding-inline: 0.6rem;
-    font-size: 0.68rem;
   }
   .cinematic-account {
     margin-left: auto;

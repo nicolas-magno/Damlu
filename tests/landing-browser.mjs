@@ -18,7 +18,7 @@ if (server) {
     await new Promise(done => setTimeout(done, 100));
   }
 }
-const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined,headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader']});
 const failures=[];
 try {
   const layouts = [['desktop', {width:1440,height:900}], ['tablet', {width:768,height:1024}], ['mobile', {width:390,height:844}]];
@@ -67,12 +67,8 @@ try {
       const next=now=>{ frames++; if(now-start>=1000) done(Math.round(frames*1000/(now-start))); else requestAnimationFrame(next); };
       requestAnimationFrame(next);
     }));
-    const effects = page.getByRole('button', {name: 'Efeitos 3D'});
-    await effects.click();
-    assert.equal(await effects.getAttribute('aria-pressed'), 'false');
-    assert.equal(await page.locator('.cinematic-canvas canvas').count(), 0);
-    await effects.click();
-    await page.locator('.cinematic-stage[data-lina3d="ready"]').waitFor({timeout:20000});
+    assert.equal(await page.getByRole('button', {name: 'Efeitos 3D'}).count(), 0);
+    assert.equal(await page.locator('.cinematic-canvas canvas').count(), 1);
     await page.getByRole('link',{name:/Explorar a conta global/i}).click();
     await page.getByRole('heading',{name:/login/i}).waitFor();
     await page.waitForTimeout(1200);
@@ -85,6 +81,14 @@ try {
       await routePage.locator('#transparencia').evaluate(section=>section.scrollIntoView());
       await routePage.getByRole('link',{name:/Abrir simulador/i}).click();
       await routePage.getByRole('heading',{name:/login/i}).waitFor();
+      await routePage.getByLabel('E-mail').fill('landing-gate@example.test');
+      await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
+      await routePage.waitForURL('**/#simulation');
+      await routePage.goto(base);
+      await routePage.locator('#historia').evaluate(section => section.scrollIntoView());
+      await routePage.getByRole('link', {name:/Entenda o câmbio/i}).click();
+      await routePage.getByRole('heading', {name:/login/i}).waitFor();
+      await context.clearCookies();
       await routePage.close();
       await page.route('**/vapi-sdk.js', route => route.fulfill({
         contentType: 'text/javascript',
@@ -170,9 +174,8 @@ try {
   }
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
   await page.goto(base);
-  assert.equal(await page.locator('.cinematic-canvas canvas').count(),0);
-  assert.equal(await page.locator('.cinematic-fallback').count(),1);
-  await page.screenshot({path:`${out}/fallback.png`});
+  await page.locator('.cinematic-stage.scene-ready').waitFor();
+  assert.equal(await page.locator('.cinematic-canvas canvas').count(),1);
   await page.close();
 
   const noWebGL = await browser.newPage();
@@ -185,6 +188,7 @@ try {
   await noWebGL.goto(base);
   await noWebGL.locator('.cinematic-stage.scene-unavailable').waitFor();
   assert(await noWebGL.locator('.cinematic-fallback').isVisible());
+  await noWebGL.screenshot({path:`${out}/fallback.png`});
   await noWebGL.getByRole('link', {name: 'Lina', exact: true}).press('Enter');
   await noWebGL.locator('#lina h2').waitFor();
   assert.equal(await noWebGL.evaluate(() => document.activeElement.id), 'lina-title');

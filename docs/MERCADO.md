@@ -10,7 +10,7 @@ npm test
 npm run serve
 ```
 
-Abra `http://127.0.0.1:4173/#market`. A interface permite tentar enviar 5 EUR fictícios a uma carteira não aprovada, aprová-la e repetir a transferência. Os controles também alternam carência de 12 dias, jurisdição e limite do comprador para reproduzir cada bloqueio. É possível publicar uma oferta de 30 EUR, propor R$ 5,06 por unidade, revogar a aprovação do comprador entre proposta e aceite, reaprovar, liquidar, cancelar e reiniciar. Cada decisão aparece no histórico local com motivo e ação sugerida. Os dados da página são sintéticos; o histórico não afirma ser transação EVM.
+Abra `http://127.0.0.1:4173/#market`. A interface permite tentar enviar 5 EUR fictícios a uma carteira não aprovada, aprová-la e repetir a transferência. Os controles também alternam carência de 12 dias, jurisdição e limite do comprador para reproduzir cada bloqueio. É possível publicar uma oferta de 30 EUR, propor R$ 5,06 por unidade, revogar a aprovação do comprador entre proposta e aceite, reaprovar, liquidar, cancelar e reiniciar. Cada decisão aparece no histórico local com motivo e ação sugerida. Os dados da página são sintéticos. O painel consulta a prova de lastro na Sepolia quando o RPC público e o contrato estão configurados.
 
 O contrato independente `contracts/DamluMarket.sol` é compilado para `artifacts/DamluMarket.json`. Os testes `tests/market-contract.test.js` executam o bytecode em Ganache, chamando diretamente `transfer`, `transferFrom`, `openOffer`, `placeBid` e `acceptBid`. `tests/market-demo.test.js` confere o cenário da interface. `npm test` também executa os demais testes da plataforma.
 
@@ -60,8 +60,8 @@ Depois da implantação, `http://127.0.0.1:4173/testnet-market.html` lê o contr
 
 Uma tentativa proibida normalmente é rejeitada na estimativa de gás e por isso não aparece no explorador. Na tela técnica, a caixa “Registrar tentativa bloqueada” informa o custo e fixa um limite de gás para permitir que a MetaMask ofereça o envio mesmo se a execução reverter. Se o usuário confirmar e a rede incluir a transação, o link exibirá o status de falha no explorador. Este recurso deve ser usado somente com ETH de teste.
 
-**Estado atual:** contrato compilado e validado em EVM local; ainda sem implantação, ofertas ou transferências em Sepolia. A implantação, a configuração de carteiras controladas por participantes e a coleta de transações aprovadas/bloqueadas no explorador dependem de assinaturas na MetaMask. A interface principal permanece uma simulação local; a tela técnica de Sepolia usa diretamente o contrato quando implantado. Não confunda o resultado da página Mercado com liquidação em testnet.
+**Estado atual:** contrato compilado e validado em EVM local. Uma carteira de teste com ETH de Sepolia pode usar a tela técnica ou os comandos documentados no [README](../README.md) para implantar, aprovar, atestar e negociar em Sepolia. O roteiro grava os hashes confirmados no manifesto público.
 
 ## Limites
 
-O contrato é um cenário reduzido, sem ERC-3643 completo, oracle de preço, pagamento bancário, identidade regulatória ou atestação independente. O gestor/atestador são endereços únicos, sem timelock ou governança de múltiplas assinaturas. Ganache é dependência de desenvolvimento para testes locais e não participa da aplicação publicada.
+O mercado é um cenário reduzido, com aprovação por endereço e custódia simulada. O oráculo de valor diário das cotas funciona em um contrato separado. O gestor/atestador são endereços únicos, sem timelock ou governança de múltiplas assinaturas. Ganache é dependência de desenvolvimento para testes locais e não participa da aplicação publicada.

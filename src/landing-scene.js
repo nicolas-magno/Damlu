@@ -590,9 +590,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     {
       cam: [0, 0.04, 10.9],
       world: [0, 0.14, 0, 1.0, 0.58],
-      brl: [-3.15, -0.92, 1.25, 0.78],
-      usd: [3.15, -0.58, 1.05, 0.86],
-      eur: [2.55, 1.55, -0.6, 0.56],
+      brl: [-3.15, 1.28, 1.25, 0.78],
+      usd: [3.15, 1.4, 1.05, 0.86],
+      eur: [2.55, 2.14, -0.6, 0.56],
       transp: [1.5, -3.2, -1.5, 0.01],
       light: 3.2,
       warmth: 0.25
@@ -601,9 +601,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     {
       cam: [0, 0.06, 9.35],
       world: [-0.15, 0.02, 0.25, 1.12, 0.66],
-      brl: [-4.6, -1.35, -0.8, 0.58],
-      usd: [4.5, 1.15, -0.8, 0.62],
-      eur: [4.3, -1.25, -0.9, 0.58],
+      brl: [-4.6, 1.13, -0.8, 0.58],
+      usd: [4.5, 2.0, -0.8, 0.62],
+      eur: [4.3, 1.16, -0.9, 0.58],
       transp: [1.5, -3.2, -1.5, 0.01],
       light: 3.65,
       warmth: 0.38
@@ -612,9 +612,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     {
       cam: [0.15, 0.05, 10.8],
       world: [-2.35, 0.24, -1.1, 0.76, 0.52],
-      brl: [-0.85, 0.58, 1.4, 0.62],
-      usd: [0.55, 1.08, 1.2, 0.62],
-      eur: [-3.95, -1.25, -0.8, 0.46],
+      brl: [-0.85, 1.8, 1.4, 0.62],
+      usd: [0.55, 1.98, 1.2, 0.62],
+      eur: [-3.95, 1.16, -0.8, 0.46],
       transp: [0.35, -0.82, 0.85, 0.96],
       light: 3.15,
       warmth: 0.52
@@ -623,9 +623,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     {
       cam: [0, 0.06, 10.4],
       world: [-2.45, 0.18, -2.4, 0.62, 0.64],
-      brl: [-4.8, -1.8, -2.2, 0.42],
-      usd: [4.8, -1.8, -2.2, 0.42],
-      eur: [4.4, 1.9, -2.5, 0.38],
+      brl: [-4.8, 0.97, -2.2, 0.42],
+      usd: [4.8, 0.97, -2.2, 0.42],
+      eur: [4.4, 2.27, -2.5, 0.38],
       transp: [0.35, -3.4, -2.0, 0.01],
       light: 2.85,
       warmth: 0.68
@@ -634,9 +634,9 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     {
       cam: [0, 0.02, 10.8],
       world: [0, -0.32, -0.6, 0.92, 0.58],
-      brl: [-3.25, -1.25, 0.4, 0.72],
-      usd: [3.45, -1.25, 0.4, 0.72],
-      eur: [-2.65, 1.45, -0.8, 0.52],
+      brl: [-3.25, 1.16, 0.4, 0.72],
+      usd: [3.45, 1.16, 0.4, 0.72],
+      eur: [-2.65, 2.11, -0.8, 0.52],
       transp: [0, -3.4, -2.0, 0.01],
       light: 3.55,
       warmth: 0.46
@@ -654,6 +654,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
 
   const linaGestures = ['floating', 'pointing', 'explaining', 'greeting', 'celebrating'];
   const projected = new THREE.Vector3();
+  const coinProjection = new THREE.Vector3();
+  const mobileCoinCenters = [-0.65, 0.65, 0];
   const cameraRay = new THREE.Ray();
   const linaPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -2.2);
   const raycaster = new THREE.Raycaster();
@@ -812,8 +814,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     }
 
     const poses = mobile
-      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.42, -0.34, 0.04, -0.52, -0.48], size: [0.27, 0.25, 0.23, 0.48, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
-      : { x: [-0.48, 0.54, 0.68, 0.0, 0.54], y: [-0.68, -0.68, -0.42, -0.66, -0.56], size: [0.30, 0.31, 0.29, 0.62, 0.34], yaw: [0.26, -0.38, -0.32, 0.04, -0.24] };
+      ? { x: [-0.62, 0.62, 0.62, 0.0, 0.56], y: [-0.64, -0.53, -0.42, -0.69, -0.62], size: [0.27, 0.25, 0.23, 0.48, 0.28], yaw: [0.24, -0.34, -0.28, 0.04, -0.22] }
+      : { x: [-0.48, 0.54, 0.68, 0.0, 0.54], y: [-0.75, -0.72, -0.61, -0.84, -0.73], size: [0.30, 0.31, 0.29, 0.53, 0.34], yaw: [0.26, -0.38, -0.32, 0.04, -0.24] };
 
     const segIdx = Math.min(3, Math.max(0, Math.floor(progress)));
     const segFrac = THREE.MathUtils.smoothstep(progress - segIdx, 0, 1);
@@ -840,6 +842,20 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
         st[2]
       );
       tok.group.scale.setScalar(st[3] * mix(0.6, 1, entrance));
+      // Keep the complete medallion above Lina throughout chapter interpolation.
+      // 0.46 encloses the coin, including its rim, at every rotation.
+      const radius = 0.46 * tok.group.scale.x;
+      const depth = camera.position.z - st[2];
+      const halfHeight = depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const margin = radius / (halfHeight * (1 - radius / depth));
+      const linaTop = samplePose('y') + 2.35 * samplePose('size');
+      coinProjection.copy(tok.group.position).project(camera);
+      const padding = 0.93 - margin / camera.aspect;
+      const horizontal = mobile ? mobileCoinCenters[idx] + coinProjection.x * 0.15 : coinProjection.x;
+      coinProjection.x = THREE.MathUtils.clamp(horizontal, -padding, padding);
+      const floor = Math.max(mobile ? 0.54 : -1, linaTop + margin + 0.09);
+      coinProjection.y = THREE.MathUtils.clamp(coinProjection.y, floor, 0.94 - margin);
+      tok.group.position.copy(coinProjection.unproject(camera));
       tok.group.rotation.y = (idx === 0 ? 0.36 : -0.36) + Math.sin(elapsed * 0.65 + idx) * 0.24 + pointerX * 0.18;
       tok.group.rotation.x = Math.cos(elapsed * 0.5 + idx) * 0.08 - pointerY * 0.1;
     });

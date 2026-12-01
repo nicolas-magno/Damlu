@@ -3,6 +3,7 @@ import {readFile,appendFile} from 'node:fs/promises';
 import {resolve,relative,extname} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
+import {localService} from './local-services.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
 
@@ -33,10 +34,16 @@ const handler=async(req,res)=>{
     if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
       sameOrigin(req);
       const raw = await body(req,quant ? 100_000 : 40_000);
+      const input = parseJson(raw);
       try {
         const response = await fetch((quant ? 'http://127.0.0.1:8175' : 'http://127.0.0.1:8174') + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
-        return send(res,response.status,response.ok ? await response.json() : {status:"unavailable"});
-      } catch { return send(res,503,{status:'unavailable'}); }
+        if (response.ok) return send(res, response.status, await response.json());
+        if (response.status >= 400 && response.status < 500) return send(res, response.status, {status:'invalid_input'});
+      } catch {
+        // The deterministic Node implementation is always available.
+      }
+      const fallback = localService(path, input);
+      return send(res, fallback ? 200 : 422, fallback ?? {status:'invalid_input'});
     }
     if (req.method === 'POST' && ['/api/fixtures/statement','/api/fixtures/decode'].includes(path)) {
       sameOrigin(req);

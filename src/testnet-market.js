@@ -1,4 +1,5 @@
 import {BrowserProvider,Contract,getAddress,id} from 'ethers';
+import {publicDeployment} from '../dist/sepolia-client.js';
 
 const $=id=>document.getElementById(id);
 const config=window.DAMLU_TESTNET||{};
@@ -107,6 +108,9 @@ async function refresh(){
   if(!history.childNodes.length)history.textContent='Nenhuma oferta ou proposta registrada.';
 }
 $('contract-address').value=JSON.parse(localStorage.getItem('damlu-market-testnet')||'null')?.address||'';
+if (!$('contract-address').value) publicDeployment('DamluMarket').then(deployment => {
+  if (deployment && !$('contract-address').value) $('contract-address').value = deployment.address;
+});
 $('connect').addEventListener('click',async()=>{
   try{
     if(!window.ethereum)throw new Error('MetaMask não encontrada. Abra em um navegador com a extensão instalada.');
