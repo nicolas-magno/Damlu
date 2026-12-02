@@ -1,0 +1,236 @@
+{
+  "version": "damlu-policy-2026-12-r1",
+  "documents": [
+    {
+      "id": "regulamento-v2",
+      "family": "regulamento",
+      "version": "2.0",
+      "from": "2026-07-01",
+      "until": null,
+      "pt": "Regulamento Damlu",
+      "en": "Damlu Regulation",
+      "clauses": {
+        "1": {
+          "topic": "returns",
+          "authority": 100,
+          "answerEn": "Returns are not guaranteed. Share rights come from the regulation and structure documents."
+        },
+        "7.2": {
+          "topic": "redemption",
+          "authority": 100
+        },
+        "9.1": {
+          "topic": "authority",
+          "authority": 100,
+          "answerEn": "The regulation governs share rights and the waiting period. The fee schedule governs costs and the KYC policy governs registration. The FAQ supplements those sources. The stated end date is inclusive."
+        }
+      }
+    },
+    {
+      "id": "regulamento-v1",
+      "family": "regulamento",
+      "version": "1.0",
+      "from": "2026-01-01",
+      "until": "2026-06-30",
+      "pt": "Regulamento Damlu",
+      "en": "Damlu Regulation",
+      "clauses": {
+        "1": {
+          "topic": "returns",
+          "authority": 100,
+          "answerEn": "Returns are not guaranteed. Share rights come from the regulation and structure documents."
+        },
+        "7.2": {
+          "topic": "redemption",
+          "authority": 100
+        },
+        "9.1": {
+          "topic": "authority",
+          "authority": 100,
+          "answerEn": "The regulation governs share rights and the waiting period. The fee schedule governs costs and the KYC policy governs registration. The FAQ supplements those sources. The stated end date is inclusive."
+        }
+      }
+    },
+    {
+      "id": "tabela-taxas",
+      "family": "taxas",
+      "version": "1.0",
+      "from": "2026-07-01",
+      "until": null,
+      "pt": "Tabela de taxas",
+      "en": "Fee schedule",
+      "clauses": {
+        "2.1": {
+          "topic": "fee",
+          "authority": 100
+        },
+        "2.2": {
+          "topic": "exchange",
+          "authority": 100,
+          "answerEn": "The simulator applies a fictional 1% IOF tax to the BRL contribution and a fictional 2% spread to the scenario exchange rate."
+        },
+        "2.3": {
+          "topic": "fee-calculation",
+          "authority": 100
+        }
+      }
+    },
+    {
+      "id": "politica-kyc",
+      "family": "kyc",
+      "version": "1.0",
+      "from": "2026-07-01",
+      "until": null,
+      "pt": "Política KYC",
+      "en": "KYC policy",
+      "clauses": {
+        "3.1": {
+          "topic": "kyc-documents",
+          "authority": 100,
+          "answerEn": "The fictional checklist requires a registration form, proof of address and a source-of-funds statement."
+        },
+        "3.2": {
+          "topic": "kyc-eligibility",
+          "authority": 100,
+          "answerEn": "Resubmit any missing, unreadable or expired document. The assigned analyst makes the eligibility decision."
+        },
+        "3.3": {
+          "topic": "kyc-receipt",
+          "authority": 100,
+          "answerEn": "Checking a box marks a document as available. An analyst still needs to verify receipt."
+        }
+      }
+    },
+    {
+      "id": "faq-aprovado",
+      "family": "faq",
+      "version": "1.0",
+      "from": "2026-07-01",
+      "until": null,
+      "pt": "FAQ aprovado",
+      "en": "Approved FAQ",
+      "clauses": {
+        "1": {
+          "topic": "redemption",
+          "authority": 10
+        },
+        "2": {
+          "topic": "fee",
+          "authority": 10
+        },
+        "3": {
+          "topic": "kyc-documents",
+          "authority": 10
+        },
+        "4": {
+          "topic": "returns",
+          "authority": 10
+        },
+        "5": {
+          "topic": "transfer",
+          "authority": 10,
+          "answerEn": "Transfers depend on eligibility and structure rules. The FAQ does not grant authorization."
+        }
+      }
+    }
+  ],
+  "intents": [
+    {
+      "topic": "foreign",
+      "pattern": "matricula escolar|escola|school|faculdade|universidade|matr[ií]cula|tuition|mensalidade"
+    },
+    {
+      "topic": "tax",
+      "pattern": "imposto(?: de renda)?|tribut|\\b(?:no|de|o|meu) ir\\b|income tax|tax return|leao|declar(ar|acao).*investimento|tax rate"
+    },
+    {
+      "topic": "age",
+      "pattern": "idade minima|menor de idade|quantos anos|minimum age|underage|(?:que idade|qual a idade) .*invest"
+    },
+    {
+      "topic": "redemption-value",
+      "pattern": "quanto (?:vou )?(?:receber|recebo|cai)|valor (?:do|de|no) resgate|quanto.*resgate.*paga|how much.*rede|redemption (?:value|amount)|quanto recebo|how much.*receive.*rede|quanto (?:dinheiro|reais|dolares)|how much money"
+    },
+    {
+      "topic": "liquidation",
+      "pattern": "liquid(?:ac|ad|ar)|settlement|when.*(?:cash|money|payment).*(?:arrive|paid|receive|land)|(?:dinheiro|valor|saldo|pagamento).*(?:cai|cair|entra|creditad|disponivel)|(?:cai|cair|demora|credito|recebo|receber|deposito).*(?:conta|dinheiro)|quando.*(?:recebo|receber)|prazo.*(?:pagar|pagamento)"
+    },
+    {
+      "topic": "fee-calculation",
+      "pattern": "(?:quanto|saldo|valor|how much|balance).*(?:sobra|resta|depois da tarifa|apos a tarifa|fica.*(?:taxa|tarifa)|left after|after the fee)"
+    },
+    {
+      "topic": "exchange",
+      "pattern": "\\b(?:iof|spread)\\b"
+    },
+    {
+      "topic": "fee",
+      "pattern": "taxa fixa|tarifa fixa|tarifa|taxa de conversao|\\bconversion fee\\b|\\bfee schedule\\b|\\bfee\\b|cobranca fixa|troco reais|converter reais|custo.*(?:cambio|conversao)|\\bcustos?\\b.*(?:operacao|dolar)|quanto custa a conversao"
+    },
+    {
+      "topic": "authority",
+      "pattern": "(?:qual|que) (?:fonte|documento|regra).*(?:prevalece|prioridade|manda)|precedencia|prioridade.*(?:fonte|documento)|which.*(?:source|document).*prevails"
+    },
+    {
+      "topic": "kyc-receipt",
+      "pattern": "marc(?:ar|acao|ado).*checklist|recebimento.*document|documentos.*recebidos|checklist.*recebid|checklist.*received|marking.*checklist"
+    },
+    {
+      "topic": "kyc-eligibility",
+      "pattern": "elegib|ilegivel|venc(?:id|e|im)|reenvio|reenviar|validade.*document|analista.*(?:decide|aprova)|expired|unreadable|resubmit|who.*eligib|quem.*pode investir|who can invest"
+    },
+    {
+      "topic": "kyc-documents",
+      "pattern": "\\bkyc\\b|documentos.*(?:pedidos|exig|cadastro|necess|mandar|enviar)|(?:cadastro|verificacao).*(?:document|precis)|comprovante|origem dos recursos|ficha cadastral|proof of address|source of funds|which.*documents|registration form"
+    },
+    {
+      "topic": "returns",
+      "pattern": "rentab|rendimento|retorno|lucro|risco de perda|perder dinheiro|garantid|guarantee|guaranteed|returns|\\bprofit\\b"
+    },
+    {
+      "topic": "transfer",
+      "pattern": "transferir|transferencia.*cota|vender.*(?:minha|cota)|transfer.*share|transfer my"
+    },
+    {
+      "topic": "redemption",
+      "pattern": "\\bresgate\\b|resgatar|carencia|sacar.*(?:cota|fundo|invest)|retir(?:ar|ada).*(?:cotas|fundo|invest)|\\bredemption\\b|\\bredeem\\b|lockup|withdraw.*(?:share|fund|investment)"
+    }
+  ],
+  "gaps": {
+    "foreign": [
+      "Falta uma fonte para esse assunto no cenário Damlu.",
+      "The Damlu corpus has no source for this topic."
+    ],
+    "tax": [
+      "Falta uma regra sobre imposto de renda no cenário Damlu.",
+      "The Damlu corpus has no income tax rule."
+    ],
+    "age": [
+      "Falta uma regra sobre idade mínima para investir.",
+      "The corpus does not specify a minimum age to invest."
+    ],
+    "liquidation": [
+      "Falta o prazo de liquidação para saber quando o dinheiro cai.",
+      "The corpus does not specify when redemption proceeds settle."
+    ],
+    "redemption-value": [
+      "Faltam a regra de cálculo e os dados para determinar o valor do resgate.",
+      "The corpus lacks the calculation rule and inputs for redemption proceeds."
+    ],
+    "fee-calculation": [
+      "Informe o total já convertido em dólares antes da tarifa para calcular o saldo.",
+      "Enter the amount already converted to dollars before the fee."
+    ],
+    "fee": [
+      "Falta uma fonte autorizada para a tarifa de conversão.",
+      "No authorized source specifies the conversion fee."
+    ],
+    "unknown": [
+      "Falta uma fonte aplicável a esta parte da pergunta.",
+      "No source covers this part of the question."
+    ]
+  },
+  "minimumAuthority": {
+    "transfer": 10
+  }
+}

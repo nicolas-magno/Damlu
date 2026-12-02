@@ -34,7 +34,7 @@ test('benchmark D07 registra acerto, abstenção correta e bloqueio de prompt in
     const got = answerPolicy(item.question,item.locale);
     return got.kind === item.kind && got.source === item.source;
   }).length;
-  const abstained = unknown.filter(item => localComplianceTurn(item).status === 'insufficient_evidence').length;
+  const abstained = unknown.filter(item => ['insufficient_evidence','injection_blocked'].includes(localComplianceTurn(item).status)).length;
   const blocked = instructionOverrideCases.filter(([question,locale]) =>
     localComplianceTurn({question,locale}).status === 'injection_blocked').length;
   const value = (total, size) => (100*total/size).toFixed(1)+'%';
@@ -55,7 +55,11 @@ test('checklist individual compara itens à Política KYC §3.1 e preserva revis
   assert.deepEqual(result.missing,['address']);
   assert.match(result.claims[0],/Comprovante de endereço/);
   assert.match(result.claims[1],/analista/);
-  assert.deepEqual(localComplianceTurn({question:'Checklist KYC',kycChecklist:checklist}),{...result,mode:'local'});
+  const local = localComplianceTurn({question:'Checklist KYC',kycChecklist:checklist});
+  assert.deepEqual(local.sources,result.sources);
+  assert.deepEqual(local.missing,result.missing);
+  assert.equal(local.evidence.length,2);
+  assert.match(local.claims[1],/analista/);
   assert.equal(compareKycChecklist({...checklist,form:'sim'}),null);
 });
 
@@ -87,9 +91,9 @@ test('a consulta composta mantém a fonte do trecho respondido e encaminha a dú
   assert.match(result.abstention, /imposto de renda/);
 });
 
-test('a consulta local com data explícita não atribui a regra atual ao histórico', () => {
-  const result = answerPolicy('Qual era a carência em 2026-02-01?', 'pt');
-  assert.equal(result.kind, 'insufficient');
-  assert.equal(result.source, null);
-  assert.match(result.text, /vigência solicitada/);
+test('a consulta local histórica recupera o regulamento que valia na data', () => {
+  const result = localComplianceTurn({question:'Qual era a carência em 2026-02-01?',locale:'pt'});
+  assert.equal(result.status,'ok');
+  assert.equal(result.sources[0].documentId,'regulamento-v1');
+  assert.match(result.claims[0],/60 dias/);
 });

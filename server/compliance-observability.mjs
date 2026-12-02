@@ -1,29 +1,5 @@
-import { compareKycChecklist } from '../dist/kyc-checklist.js';
-import { answerPolicy } from '../dist/prototype.js';
-
-const sourceLabels = [
-  [/regulamento|regulation/i, 'regulamento-v'],
-  [/tabela|fee schedule/i, 'tabela-taxas'],
-  [/kyc/i, 'politica-kyc'],
-  [/faq/i, 'faq-aprovado']
-];
-export function localComplianceTurn({ question, locale, kycChecklist, asOf }) {
-  if (typeof question !== 'string' || !question.trim() || question.length > 500 || !['pt','en'].includes(locale ?? 'pt')) return null;
-  const answer = answerPolicy(question, locale);
-  if (asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(question)) return {mode:'local',status:'insufficient_evidence',
-    claims:[],sources:[],abstention:locale==='en'?'Historical evidence is unavailable.':'A evidência com a vigência solicitada está indisponível.'};
-  if (kycChecklist !== undefined && answer.kind !== 'injection_attempt') {
-    const comparison = compareKycChecklist(kycChecklist, locale);
-    return comparison && { ...comparison, mode:'local' };
-  }
-  const parsed = answer.source?.match(/^(.*?) v(\d+) §(.+)$/);
-  const label = parsed && sourceLabels.find(([pattern]) => pattern.test(parsed[1]))?.[1];
-  const sources = label ? [{ documentId: label.endsWith('-v') ? label + parsed[2] : label,
-    version: parsed[2] + '.0', item: parsed[3] }] : [];
-  return { mode: 'local', status: { answer:'ok', injection_attempt:'injection_blocked', insufficient:'insufficient_evidence' }[answer.kind],
-    claims: answer.claims ?? (answer.kind === 'answer' ? [answer.text] : []), sources:answer.sources ?? sources,
-    abstention: answer.kind === 'answer' ? null : answer.abstention ?? answer.text };
-}
+import { localComplianceTurn } from './compliance-policy.mjs';
+export { localComplianceTurn };
 
 function safeSources(items) {
   if (!Array.isArray(items)) return [];
@@ -86,12 +62,10 @@ export function createSecurityLogger(write = row => console.info(JSON.stringify(
 
 // Observe the assistant proxy without coupling the policy fallback to the quantitative routes.
 export function createAssistantProxy({ ip, client, proxyKey, emit }) {
-  let input;
   let response;
   let unavailable = false;
   return {
     async fetch(url, options) {
-      try { input = JSON.parse(options.body); } catch { input = null; }
       const headers = { ...options.headers };
       if (proxyKey) Object.assign(headers, {'x-damlu-proxy-key':proxyKey, 'x-damlu-client-ip':ip});
       try {
@@ -106,11 +80,6 @@ export function createAssistantProxy({ ip, client, proxyKey, emit }) {
     wrap(send) {
       return (res,status,data,headers = {}) => {
         const local = unavailable || status >= 500 || data?.mode === 'local';
-        if (local && input?.screen === 'compliance') {
-          const fallback = localComplianceTurn(input);
-          status = fallback ? 200 : 422;
-          data = fallback ?? {status:'invalid_input'};
-        }
         if (status === 429) {
           const retry = response?.headers.get('retry-after');
           headers = {...headers,'Retry-After':retry && /^\d{1,5}$/.test(retry) ? retry : '60'};

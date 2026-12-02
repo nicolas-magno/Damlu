@@ -1,0 +1,22 @@
+export const policyQuestions = Object.freeze([
+  ['Quando posso solicitar o resgate?', 'When can I request redemption?'],
+  ['Qual era a carência em 30/06/2026?', 'What was the lockup on 2026-06-30?'],
+  ['Posso pedir resgate no 30º dia depois da aquisição?', 'Can I request redemption at 30 days?'],
+  ['O dinheiro cai no mesmo dia do pedido de resgate?', 'When will the redemption payment arrive?'],
+  ['Quanto recebo quando resgato minhas cotas?', 'How much will I receive on redemption?'],
+  ['Qual é a tarifa fixa de conversão?', 'What is the fixed conversion fee?'],
+  ['Quando a tarifa fixa é descontada?', 'When is the conversion fee deducted?'],
+  ['Convertemos US$ 200. Quanto sobra depois da tarifa?', 'How much is left after the fee on US$ 200?'],
+  ['Qual percentual de IOF o simulador usa?', 'Which IOF rate is used in the simulator?'],
+  ['Qual é o spread da cotação no simulador?', 'What exchange spread does the simulator use?'],
+  ['Quais documentos são necessários no cadastro?', 'Which documents are required for KYC?'],
+  ['O cadastro exige comprovante de endereço?', 'Does KYC require proof of address?'],
+  ['Preciso declarar a origem dos recursos?', 'Do I need a source of funds statement?'],
+  ['O que faço se o documento estiver vencido?', 'What if a document has expired?'],
+  ['Quem decide minha elegibilidade?', 'Who decides my eligibility?'],
+  ['A marcação no checklist confirma o recebimento?', 'Does marking the checklist mean documents were received?'],
+  ['O rendimento das cotas é garantido?', 'Are returns guaranteed?'],
+  ['Posso transferir minhas cotas livremente?', 'Can I transfer my shares freely?'],
+  ['Como declaro o investimento no imposto de renda?', 'How do I report the investment on my income tax return?'],
+  ['Qual é a idade mínima para investir?', 'What is the minimum age to invest?']
+]);

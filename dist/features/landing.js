@@ -139,7 +139,7 @@ export function createLandingPage(openSimulation) {
         </section>
       </main>
 
-      <footer class="cinematic-footer"><span>damlu.</span><span>${t('Hacklab Glina 2026 · Ambiente Educativo Sintético', 'Hacklab Glina 2026 · Simulated Learning Environment')}</span>${scrollLink('top', t('Voltar ao início ↑', 'Back to top ↑'))}</footer>
+      <footer class="cinematic-footer"><span>damlu.</span><span>${t('Hacklab Glina 2026 · Ambiente Educativo Sintético', 'Hacklab Glina 2026 · Simulated Learning Environment')}</span><a href="#compliance">${t('Documentos e ajuda', 'Documents and help')}</a>${scrollLink('top', t('Voltar ao início ↑', 'Back to top ↑'))}</footer>
     </div>`;
   }
 

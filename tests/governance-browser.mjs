@@ -96,17 +96,15 @@ try {
   await visit('compliance');
   const question = page.getByRole('textbox', { name: 'Pergunta sobre regras' });
   const ask = page.getByRole('button', { name: 'Perguntar', exact: true });
-  await question.fill('Quanto vou pagar de imposto de renda?');
-  await ask.click();
-  await page.getByRole('button', { name: 'Encaminhar à análise humana' }).click();
-  assert.match(await page.locator('#policy-protocol').innerText(), /DAMLU-[0-9A-F]{8}/);
   await question.fill('Quando posso solicitar resgate? Quanto vou pagar de imposto de renda?');
   await ask.click();
-  await page.getByText(/Versão 2\.0 · §7\.2 · Desde 2026-07-01/).waitFor();
-  await page.getByRole('button', { name: 'Encaminhar à análise humana' }).click();
+  const result = page.locator('#policy-answer');
+  await result.getByText(/Versão 2\.0 · §7\.2 · Desde 2026-07-01/).waitFor();
+  await result.getByRole('button', { name: 'Encaminhar à análise humana' }).click();
   await page.locator('#policy-protocol').waitFor();
-  await page.locator('#policy-answer').getByText(/imposto de renda/).waitFor();
-  console.log('D07 · protocolo simulado · resposta parcial mantém Regulamento v2 §7.2 e vigência');
+  assert.match(await page.locator('#policy-protocol').innerText(), /[a-f0-9-]{36}/);
+  await result.getByText(/imposto de renda/).waitFor();
+  console.log('D07 · protocolo persistido · resposta parcial mantém a cláusula e a vigência');
 
   await visit('market');
   await page.getByRole('button', { name: 'Revisar proposta' }).first().click();

@@ -1,3 +1,5 @@
+import {isPolicyQuestion} from '../dist/policy-engine.js';
+import {localComplianceTurn} from './compliance-policy.mjs';
 import { buildLinaAppPrompt, GROQ_MODEL, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
 export function resolveGroqApiKey(processEnv = {}, fileEnv = {}) {
@@ -19,6 +21,11 @@ export function validateChatInput(input) {
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
+  if (turn.screen === 'compliance' || isPolicyQuestion(turn.question)) {
+    const policy = localComplianceTurn({...turn, asOf:input.asOf});
+    return {reply:[...policy.claims, policy.abstention].filter(Boolean).join(' '), source:'local', policy};
+  }
+
   if (!apiKey) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   try {
     const messages = [

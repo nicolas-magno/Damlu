@@ -1,5 +1,5 @@
 import { localLinaAnswer } from '../dist/groq-chat.js';
-import { answerPolicy } from '../dist/prototype.js';
+import { localComplianceTurn } from './compliance-policy.mjs';
 
 const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
 const between = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -151,15 +151,10 @@ export function localService(path, input) {
   const { question, screen, locale = 'pt' } = input;
   if (typeof question !== 'string' || !question.trim() || question.length > 500 ||
       typeof screen !== 'string' || screen.length > 40 || !['pt', 'en'].includes(locale)) return null;
-  if (screen === 'compliance') {
-    const answer = answerPolicy(question, locale);
-    const historical = input.asOf !== undefined || /\b\d{4}-\d{2}-\d{2}\b/.test(question);
-    const accepted = answer.kind === 'answer' && !historical;
-    return { status: accepted ? 'ok' : answer.kind === 'injection_attempt' && !historical ? 'injection_blocked' : 'insufficient_evidence',
-      claims: historical ? [] : answer.claims ?? (accepted ? [answer.text] : []),
-      sources: historical ? [] : answer.sources ?? (accepted && answer.source ? [{sourceId:answer.source}] : []),
-      abstention: accepted ? null : historical ? (locale === 'en' ? 'Historical evidence is unavailable.' : 'A evidência com a vigência solicitada está indisponível.') : answer.abstention ?? answer.text,
-      mode: 'local' };
+  const routingWords = /\b(?:carencia|regulamento|regulation|tributacao|imposto|resgatar|resgate)\b/i;
+  if (screen === 'compliance' || !input.exercise && ['education','home'].includes(screen) &&
+      routingWords.test(question.normalize('NFKD').replace(/\p{Diacritic}/gu, ''))) {
+    return localComplianceTurn(input);
   }
   if (input.exercise) {
     return { status: 'insufficient_evidence', claims: [], sources: [], mode: 'local',

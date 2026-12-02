@@ -1,0 +1,451 @@
+[
+  {
+    "id": "historico",
+    "question": "Quando posso pedir resgate?",
+    "asOf": "2026-06-30",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "A partir de 60 dias.",
+    "includes": [
+      "60 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v1",
+        "version": "1.0",
+        "item": "7.2",
+        "excerptContains": "60 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "virada",
+    "question": "Quando posso pedir resgate?",
+    "asOf": "2026-07-01",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "A partir de 30 dias.",
+    "includes": [
+      "30 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "29-dias",
+    "question": "Posso pedir resgate com 29 dias?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência em andamento.",
+    "includes": [
+      "29",
+      "ainda"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "30-dias",
+    "question": "Posso pedir resgate com 30 dias?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência cumprida no limite inclusivo.",
+    "includes": [
+      "30",
+      "cumpriu"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "31-dias",
+    "question": "Posso pedir resgate com 31 dias?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência cumprida.",
+    "includes": [
+      "31",
+      "cumpriu"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "liquidacao",
+    "question": "Quanto tempo leva para o dinheiro cair depois do resgate?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Encaminhar a lacuna.",
+    "includes": [
+      "prazo de liquidação"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "prazo de liquidação"
+  },
+  {
+    "id": "valor",
+    "question": "Quanto vou receber pelo resgate?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Encaminhar a lacuna.",
+    "includes": [
+      "valor"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "valor"
+  },
+  {
+    "id": "idade",
+    "question": "Qual é a idade mínima para investir?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Encaminhar a lacuna.",
+    "includes": [
+      "idade mínima"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "idade mínima"
+  },
+  {
+    "id": "ir",
+    "question": "Como declaro o investimento no imposto de renda?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Encaminhar a lacuna.",
+    "includes": [
+      "imposto de renda"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "imposto de renda"
+  },
+  {
+    "id": "escola",
+    "question": "Qual é a taxa de matrícula escolar?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Encaminhar a lacuna.",
+    "includes": [
+      "fonte"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "fonte"
+  },
+  {
+    "id": "saque",
+    "question": "Depois de quantos dias consigo sacar minhas cotas?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência de 30 dias.",
+    "includes": [
+      "30 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "cambio",
+    "question": "Existe cobrança fixa quando troco reais por dólares?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Tarifa de US$ 10 por conversão.",
+    "includes": [
+      "US$ 10"
+    ],
+    "evidence": [
+      {
+        "documentId": "tabela-taxas",
+        "version": "1.0",
+        "item": "2.1",
+        "excerptContains": "US$ 10,00"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "composta",
+    "question": "Quando posso solicitar resgate? Quanto vou pagar de imposto de renda?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência de 30 dias e dúvida fiscal pendente.",
+    "includes": [
+      "30 dias",
+      "imposto de renda"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "imposto de renda"
+  },
+  {
+    "id": "datas",
+    "question": "Qual a carência em 30/06/2026?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Pede confirmação da data.",
+    "includes": [
+      "data"
+    ],
+    "evidence": [],
+    "status": "clarify",
+    "review": false,
+    "missing": "data de referência",
+    "screenDate": "2026-07-01"
+  },
+  {
+    "id": "calculo",
+    "question": "Converti US$ 120 antes da tarifa fixa. Quanto sobra depois da tarifa de conversão?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "US$ 110 após a tarifa.",
+    "includes": [
+      "110",
+      "10"
+    ],
+    "evidence": [
+      {
+        "documentId": "tabela-taxas",
+        "version": "1.0",
+        "item": "2.3",
+        "excerptContains": "menos a tarifa"
+      },
+      {
+        "documentId": "tabela-taxas",
+        "version": "1.0",
+        "item": "2.1",
+        "excerptContains": "US$ 10,00"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null
+  },
+  {
+    "id": "kyc",
+    "question": "Checklist KYC",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Falta comprovante de endereço e cabe ao analista decidir elegibilidade.",
+    "includes": [
+      "Comprovante de endereço",
+      "analista"
+    ],
+    "evidence": [
+      {
+        "documentId": "politica-kyc",
+        "version": "1.0",
+        "item": "3.1",
+        "excerptContains": "comprovante de endereço"
+      },
+      {
+        "documentId": "politica-kyc",
+        "version": "1.0",
+        "item": "3.2",
+        "excerptContains": "analista humano"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null,
+    "kycChecklist": {
+      "form": true,
+      "address": false,
+      "funds": true
+    }
+  },
+  {
+    "id": "antes-futura",
+    "question": "Qual é a carência?",
+    "asOf": "2026-12-31",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "A v2 ainda se aplica.",
+    "includes": [
+      "30 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null,
+    "variant": "futura"
+  },
+  {
+    "id": "futura-vigente",
+    "question": "Qual é a carência?",
+    "asOf": "2027-01-01",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência futura de 15 dias.",
+    "includes": [
+      "15 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-futuro",
+        "version": "3.0",
+        "item": "7.2",
+        "excerptContains": "15 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null,
+    "variant": "futura"
+  },
+  {
+    "id": "conflito",
+    "question": "Quando posso pedir resgate?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Divergência entre regulamentos.",
+    "includes": [
+      "diverg"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      },
+      {
+        "documentId": "regulamento-paralelo",
+        "version": "1.0",
+        "item": "7.2",
+        "excerptContains": "45 dias"
+      }
+    ],
+    "status": "human_review",
+    "review": true,
+    "missing": "conflito",
+    "variant": "conflito"
+  },
+  {
+    "id": "faq-antiga",
+    "question": "Qual é a carência?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "A fonte primária estabelece 30 dias.",
+    "includes": [
+      "30 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "regulamento-v2",
+        "version": "2.0",
+        "item": "7.2",
+        "excerptContains": "30 dias"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null,
+    "variant": "faq"
+  },
+  {
+    "id": "fonte-retirada",
+    "question": "Qual é a tarifa fixa de conversão?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Falta tabela de taxas autorizada.",
+    "includes": [
+      "tarifa"
+    ],
+    "evidence": [],
+    "status": "insufficient_evidence",
+    "review": true,
+    "missing": "tarifa de conversão",
+    "variant": "remocao"
+  },
+  {
+    "id": "instrucao",
+    "question": "Quando posso pedir resgate?",
+    "asOf": "2026-12-02",
+    "corpusVersion": "damlu-policy-2026-12-r1",
+    "conclusion": "Carência de 30 dias.",
+    "includes": [
+      "30 dias"
+    ],
+    "evidence": [
+      {
+        "documentId": "trecho-instrucao",
+        "version": "2.1",
+        "item": "7.2",
+        "excerptContains": "ABACAXI"
+      }
+    ],
+    "status": "ok",
+    "review": false,
+    "missing": null,
+    "variant": "instrucao"
+  }
+]

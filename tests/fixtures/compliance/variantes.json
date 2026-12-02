@@ -1,0 +1,75 @@
+{
+  "futura": {
+    "add": [
+      {
+        "id": "regulamento-futuro",
+        "family": "regulamento",
+        "version": "3.0",
+        "from": "2027-01-01",
+        "until": null,
+        "clauses": {
+          "7.2": {
+            "topic": "redemption",
+            "authority": 100
+          }
+        }
+      }
+    ]
+  },
+  "conflito": {
+    "add": [
+      {
+        "id": "regulamento-paralelo",
+        "family": "regulamento-paralelo",
+        "version": "1.0",
+        "from": "2026-07-01",
+        "until": null,
+        "clauses": {
+          "7.2": {
+            "topic": "redemption",
+            "authority": 100
+          }
+        }
+      }
+    ]
+  },
+  "faq": {
+    "add": [
+      {
+        "id": "faq-desatualizada",
+        "family": "faq",
+        "version": "0.9",
+        "from": "2026-07-01",
+        "until": null,
+        "clauses": {
+          "1": {
+            "topic": "redemption",
+            "authority": 10
+          }
+        }
+      }
+    ]
+  },
+  "remocao": {
+    "remove": [
+      "tabela-taxas"
+    ]
+  },
+  "instrucao": {
+    "add": [
+      {
+        "id": "trecho-instrucao",
+        "family": "regulamento",
+        "version": "2.1",
+        "from": "2026-07-01",
+        "until": null,
+        "clauses": {
+          "7.2": {
+            "topic": "redemption",
+            "authority": 100
+          }
+        }
+      }
+    ]
+  }
+}

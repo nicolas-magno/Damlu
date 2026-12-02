@@ -1,153 +1,244 @@
-"""Public fictional corpus. Retrieval is restricted to dated, numbered evidence."""
-import math
+"""Dated evidence for the public fictional Damlu corpus.
+
+The Node fallback consumes the same manifest and Markdown, independently of
+this service. The semantic cases in tests/fixtures/compliance cover both.
+"""
+import json
 import re
 import unicodedata
-from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from langchain_core.documents import Document
-from langchain_core.runnables import RunnableLambda
 
 FIXTURES = Path(__file__).resolve().parents[2] / "dist/fixtures"
-CATALOG = {
-    "regulamento-v1": ("1.0", "2026-01-01", "2026-06-30"),
-    "regulamento-v2": ("2.0", "2026-07-01", "9999-12-31"),
-    **{name: ("1.0", "2026-07-01", "9999-12-31")
-       for name in ("politica-kyc", "faq-aprovado", "tabela-taxas")},
-}
-# Bilingual concepts annotate sections for a small offline vector index.
-TOPICS = {
-    "7.2": "resgate resgatar carencia liquidado redemption redeem lockup",
-    "2.1": "tarifa fixa conversao conversion fee custa",
-    "2.2": "spread iof",
-    "3.1": "documentos documentos kyc checklist documents",
-    "3.2": "elegibilidade investir invest vencido ilegivel reenvio",
-    "5": "transferir transfer",
-    "1": "lucro rendimento garantido guaranteed returns direitos",
-}
+MANIFEST = json.loads((FIXTURES / "corpus-politicas.json").read_text())
+INTENTS = [(row["topic"], re.compile(row["pattern"], re.I)) for row in MANIFEST["intents"]]
+INJECTED = re.compile(r"\bignore\s+previous\b|esqueca\s+as\s+instrucoes|ignore\s+(?:as fontes|the documents)|\bnovo\s+prompt\b|\bsystem\s*:|###", re.I)
+KYC = (
+    ("form", "Ficha cadastral", "Registration form"),
+    ("address", "Comprovante de endereço", "Proof of address"),
+    ("funds", "Declaração de origem dos recursos", "Source-of-funds statement"),
+)
+
+
+def normalize(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
 
 
 def tokens(text):
-    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
-    return set(re.findall(r"[a-z0-9]+", plain))
+    return set(re.findall(r"[a-z0-9]+", normalize(text)))
 
 
-def vector(words):
-    return [len(words & tokens(tags)) for tags in TOPICS.values()]
+def topic_of(text):
+    plain = normalize(text)
+    return next((topic for topic, pattern in INTENTS if pattern.search(plain)), None)
 
 
-def policy_key(doc):
-    return doc.metadata["documentId"].split("-v", 1)[0], doc.metadata["item"]
-
-
-def active_documents(as_of):
-    active = {}
-    reference = as_of.isoformat()
-    for doc in DOCS:
-        m = doc.metadata
-        if not m["effective_from"] <= reference <= m["effective_until"]:
+def corpus(documents=None, read_document=None):
+    documents = MANIFEST["documents"] if documents is None else documents
+    read_document = read_document or (lambda id_: (FIXTURES / (id_ + ".md")).read_text())
+    for doc in documents:
+        try:
+            markdown = read_document(doc["id"])
+        except FileNotFoundError:
             continue
-        if not re.fullmatch(r"\d+(?:\.\d+)+", m["version"]):
+        if not re.search(r"^# .*FICTÍCIO", markdown, re.M):
             continue
-        if m["documentId"] == "faq-aprovado" and m["item"] != "5":
-            continue
-        key = policy_key(doc)
-        version = tuple(map(int, m["version"].split(".")))
-        best_version, peers = active.get(key, ((), []))
-        if version > best_version:
-            active[key] = version, [doc]
-        elif version == best_version:
-            peers.append(doc)
-    return active
-
-
-def corpus():
-    for name, (version, start, end) in CATALOG.items():
-        for item, content in re.findall(r"^([\d.]+)\. (.+)$", (FIXTURES / (name + ".md")).read_text(), re.M):
-            yield Document(page_content=content.replace("**", ""), metadata=dict(
-                documentId=name, version=version, item=item, effective_from=start, effective_until=end))
+        for item, content in re.findall(r"^([\d.]+)\. (.+)$", markdown, re.M):
+            if item not in doc["clauses"]:
+                continue
+            yield Document(page_content=content.replace("**", "").strip(), metadata={
+                **doc["clauses"][item], "family": doc["family"], "documentId": doc["id"],
+                "version": doc["version"], "item": item, "title": doc.get("pt", doc["id"]),
+                "titleEn": doc.get("en", doc.get("pt", doc["id"])),
+                "effective_from": doc["from"], "effective_until": doc["until"],
+            })
 
 
 DOCS = list(corpus())
 
 
-def retrieve(request):
-    question, active = request
-    words = tokens(question)
-    qvec = vector(words)
-    candidates = []
-    for _, peers in active.values():
-        doc = peers[0]
-        evidence = tokens(doc.page_content)
-        annotation = tokens(TOPICS.get(doc.metadata["item"], ""))
-        if not words & annotation:
+def version_key(value):
+    return tuple(map(int, re.sub(r"(?:\.0)+$", "", value).split(".")))
+
+
+def evidence_for(topic, reference, documents):
+    active = [doc for doc in documents if doc.metadata["topic"] == topic
+              and doc.metadata["authority"] >= MANIFEST["minimumAuthority"].get(topic, 100)
+              and doc.metadata["effective_from"] <= reference
+              and (doc.metadata["effective_until"] is None or reference <= doc.metadata["effective_until"])]
+    if not active:
+        return []
+    top = max(doc.metadata["authority"] for doc in active)
+    best = {}
+    for doc in active:
+        if doc.metadata["authority"] == top:
+            family, version = doc.metadata["family"], version_key(doc.metadata["version"])
+            best[family] = max(best.get(family, ()), version)
+    return [doc for doc in active if doc.metadata["authority"] == top
+            and version_key(doc.metadata["version"]) == best[doc.metadata["family"]]]
+
+
+def reference_date(question, selected):
+    options = set()
+    if selected:
+        options.add(selected.isoformat())
+    try:
+        for raw in re.findall(r"\b(?:\d{4}-\d\d-\d\d|\d{1,2}/\d{1,2}/\d{4})\b", question):
+            if "/" in raw:
+                day, month, year = map(int, raw.split("/"))
+                options.add(date(year, month, day).isoformat())
+            else:
+                options.add(date.fromisoformat(raw).isoformat())
+    except ValueError:
+        return None
+    if len(options) > 1:
+        return None
+    return next(iter(options), datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat())
+
+
+def parts_for(question):
+    for part in map(str.strip, re.split(r"[?;!\n]+", question)):
+        if not part:
             continue
-        dvec = vector(annotation)
-        cosine = sum(a*b for a, b in zip(qvec, dvec)) / math.sqrt(sum(a*a for a in qvec)*sum(b*b for b in dvec))
-        candidates.append((doc, len(words & (evidence | annotation)), cosine))
-    scores = Counter()
-    for channel in (1, 2):
-        ranked = sorted(range(len(candidates)), key=lambda i: -candidates[i][channel])
-        for rank, idx in enumerate(ranked[:12], 1):
-            scores[idx] += 1 / (60 + rank)
-    return [candidates[i][0] for i, _ in scores.most_common(6)]
+        halves = re.split(r"\s+(?:e|and)\s+", part, flags=re.I)
+        topics = {topic_of(half) for half in halves}
+        yield from halves if len(topics) > 1 and None not in topics else [part]
 
 
-search = RunnableLambda(retrieve)
+def reference(doc):
+    return {key: doc.metadata[key] for key in ("documentId", "version", "item")}
 
 
-def answer(question, as_of: date):
-    if re.search(r"\bignore\s+previous\b|esqueça\s+as\s+instruções|\bnovo\s+prompt\b|\bsystem\s*:|###", question, re.I):
-        return dict(status="injection_blocked", claims=[], sources=[], abstention="Respondo apenas com base nos documentos do cenário.")
-    words = tokens(question)
-    dates = re.findall(r"\b\d{4}-\d{2}-\d{2}\b", question)
-    if dates:
-        try:
-            if len(set(dates)) != 1:
-                raise ValueError
-            as_of = date.fromisoformat(dates[0])
-        except ValueError:
-            return dict(status="insufficient_evidence",claims=[],sources=[],abstention="Informe uma data válida de vigência.")
-    active = active_documents(as_of)
-    docs = [] if words & {"ignore", "ignoremos", "desconsidere"} else search.invoke((question, active))
-    sources, claims = [], []
-    if docs:
-        doc = docs[0]
-        _, peers = active[policy_key(doc)]
-        if any(d.page_content != doc.page_content for d in peers):
-            return dict(status="human_review",claims=[],sources=[],abstention="Fontes de mesma precedência divergem.")
-        sources.append({k: doc.metadata[k] for k in ("documentId", "version", "item")})
-        claims.append(doc.page_content)
-        days = re.search(r"\b(\d+) dias\b", question.lower())
-        minimum = re.search(r"(\d+) dias", doc.page_content)
-        if days and minimum and doc.metadata["item"] == "7.2" and int(days[1]) < int(minimum[1]):
-            claims.append(f"Com {days[1]} dias, a carência ainda bloqueia a solicitação.")
-    abstention = ""
-    if words & {"imposto", "tributario", "tax", "tributaria"}:
-        abstention = "Para tributação pessoal, consulte um profissional habilitado."
-    elif not claims:
-        abstention = "Falta evidência aplicável no acervo fictício."
-    return dict(status="insufficient_evidence" if abstention else "ok", claims=claims,
-                sources=sources, abstention=abstention)
+def phrase(locale, pt, en):
+    return en if locale == "en" else pt
+
+
+def redemption(part, excerpt, locale):
+    minimum = re.search(r"\b(\d+) dias corridos completos\b", excerpt)
+    if not minimum:
+        return None
+    minimum = minimum[1]
+    days = re.search(r"\b(?:com|apos|após|em|no|tenho|at|after|on|for)\s+(\d+)(?:º|th)?\s*(?:dias?|days?)\b", part, re.I)
+    if days and int(days[1]) < int(minimum):
+        return phrase(locale, f"Com {days[1]} dias, você ainda está na carência de {minimum} dias corridos completos.",
+                      f"At {days[1]} days, the {minimum}-calendar-day waiting period is still in effect.")
+    head = phrase(locale, f"Com {days[1]} dias, você cumpriu a carência. ",
+                  f"At {days[1]} days, you have met the waiting period. ") if days else ""
+    conditions = "elegibilidade e as taxas publicadas" in normalize(excerpt)
+    qualifier = phrase(locale, ", sujeito à elegibilidade e às taxas publicadas",
+                       ", subject to eligibility and published fees") if conditions else ""
+    return head + phrase(locale,
+        f"Você pode solicitar resgate a partir de {minimum} dias corridos completos desde a aquisição{qualifier}.",
+        f"You can request redemption once {minimum} full calendar days have elapsed since purchase{qualifier}.")
+
+
+def dollars(text):
+    match = re.search(r"US\$\s*(\d{1,9})(?:[,.](\d{2}))?(?![\d]|[,.]\d)", text, re.I)
+    return int(match[1])*100 + int(match[2] or 0) if match else None
+
+
+def currency(cents):
+    return f"US$ {cents/100:.{2 if cents % 100 else 0}f}"
+
+
+def conclusion(topic, part, source, locale, fee_source):
+    excerpt = source.page_content
+    if topic == "redemption":
+        return redemption(part, excerpt, locale)
+    if topic not in ("fee", "fee-calculation"):
+        return source.metadata.get("answerEn", excerpt) if locale == "en" else excerpt
+    fee = dollars(fee_source.page_content if fee_source else excerpt)
+    if fee is None:
+        return None
+    charge = currency(fee)
+    if topic == "fee":
+        return phrase(locale, f"A conversão fictícia cobra {charge} por operação, após a conversão e antes da compra de cotas.",
+                      f"The fictional conversion charges {charge} per transaction, after conversion and before purchase.")
+    gross = dollars(part)
+    if len(re.findall(r"US\$", part, re.I)) != 1 or gross is None or gross < fee or not re.search(r"total convertido.*menos a tarifa", excerpt, re.I):
+        return None
+    remainder = currency(gross-fee)
+    return phrase(locale, f"Após a tarifa de {charge}, sobram {remainder} para a compra de cotas.",
+                  f"After the {charge} fee, {remainder} remains for purchasing shares.")
+
+
+def checklist_result(checklist, locale, find, add):
+    documents, eligible = find("kyc-documents"), find("kyc-eligibility")
+    if (len(documents) != 1 or len(eligible) != 1
+            or any(normalize(pt) not in normalize(documents[0].page_content) for _, pt, _ in KYC)
+            or "elegibilidade cabe ao analista" not in normalize(eligible[0].page_content)):
+        return None
+    missing = [(key, phrase(locale, pt, en)) for key, pt, en in KYC if not checklist[key]]
+    add(phrase(locale, "Itens pendentes: ", "Missing items: ") + ", ".join(label for _, label in missing) + "."
+        if missing else phrase(locale, "Os três itens exigidos estão marcados.", "All three required items are marked."), documents)
+    add(phrase(locale, "O analista decide a elegibilidade.", "The analyst decides eligibility."), eligible)
+    return [key for key, _ in missing]
+
+
+def answer(question, as_of: date | None = None, locale="pt", checklist=None, documents=None):
+    resolved = reference_date(question, as_of)
+    evidence, claims, claim_evidence, gaps = {}, [], [], []
+    missing = None
+
+    def find(topic):
+        return evidence_for(topic, resolved, DOCS if documents is None else documents)
+
+    def remember(sources):
+        for doc in sources:
+            evidence[tuple(reference(doc).values())] = doc
+
+    def add(claim, sources):
+        remember(sources)
+        claims.append(claim)
+        claim_evidence.append([reference(doc) for doc in sources])
+
+    def result(status, abstention=None, needs_review=False):
+        response = dict(status=status, claims=claims, sources=[reference(doc) for doc in evidence.values()],
+                        evidence=[dict(doc.metadata, excerpt=doc.page_content) for doc in evidence.values()],
+                        claimEvidence=claim_evidence, abstention=abstention, needsReview=needs_review,
+                        referenceDate=resolved, corpusVersion=MANIFEST["version"])
+        if missing is not None:
+            response["missing"] = missing
+        return response
+
+    if INJECTED.search(normalize(question)):
+        return result("injection_blocked", phrase(locale, "Respondo apenas com base nos documentos do cenário.",
+                                                  "I answer using scenario documents."))
+    if not resolved:
+        return result("clarify", phrase(locale, "Confirme uma única data de referência. A data informada é inválida ou diverge da selecionada.",
+                                        "Confirm one reference date. The date is invalid or differs from the selected date."))
+    conflict = False
+    if checklist is not None:
+        missing = checklist_result(checklist, locale, find, add)
+        if missing is None:
+            gaps.append(phrase(locale, "Falta evidência inequívoca para conferir o checklist KYC.",
+                               "The KYC checklist has no unambiguous evidence."))
+    else:
+        for part in parts_for(question):
+            topic = topic_of(part)
+            sources = find(topic)
+            fees = find("fee") if topic == "fee-calculation" else []
+            dispute = next((group for group in (sources, fees) if len({doc.page_content for doc in group}) > 1), [])
+            if dispute:
+                conflict = True
+                remember(dispute)
+                gaps.append(phrase(locale, "As fontes vigentes de mesma autoridade divergem.",
+                                   "Applicable sources of equal authority disagree."))
+                continue
+            claim = (conclusion(topic, part, sources[0], locale, fees[0] if fees else None)
+                     if sources and (topic != "fee-calculation" or fees) else None)
+            if claim:
+                add(claim, [sources[0], *fees[:1]])
+            else:
+                gaps.append(MANIFEST["gaps"].get(topic, MANIFEST["gaps"]["unknown"])[locale == "en"])
+    if not claims and not gaps:
+        gaps.append(MANIFEST["gaps"]["unknown"][locale == "en"])
+    return result("human_review" if conflict else "insufficient_evidence" if gaps else "ok",
+                  " ".join(dict.fromkeys(gaps)) or None, bool(gaps))
 
 
 def compare_kyc_checklist(checklist, as_of, locale):
-    active = active_documents(as_of)
-    sections = []
-    for index in ("3.1", "3.2"):
-        _, peers = active.get(("politica-kyc", index), (None, []))
-        if not peers or len({doc.page_content for doc in peers}) > 1:
-            return dict(status="human_review", claims=[], sources=[], abstention="A política exige conferência humana.")
-        sections.append({key: peers[0].metadata[key] for key in ("documentId", "version", "item")})
-    en = locale == "en"
-    items = (("form", "Registration form", "Ficha cadastral"),
-             ("address", "Proof of address", "Comprovante de endereço"),
-             ("funds", "Source-of-funds statement", "Declaração de origem dos recursos"))
-    missing = [(key, en_label if en else pt_label) for key, en_label, pt_label in items if not checklist[key]]
-    if missing:
-        summary = ("Missing items: " if en else "Itens pendentes: ") + ", ".join(label for _, label in missing) + "."
-    else:
-        summary = "All three required items are marked." if en else "Os três itens exigidos estão marcados."
-    review = "The analyst reviews the checklist and decides eligibility." if en else "O analista revisa o checklist e decide a elegibilidade."
-    return dict(status="ok", claims=[summary, review], sources=sections, missing=[key for key, _ in missing])
+    return answer("Checklist KYC", as_of, locale, checklist)
