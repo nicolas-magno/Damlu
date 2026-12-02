@@ -1,92 +1,69 @@
-import { localComplianceTurn } from './compliance-policy.mjs';
-export { localComplianceTurn };
+import {randomUUID} from 'node:crypto';
+import {performance} from 'node:perf_hooks';
+import {POLICY_CORPUS} from '../dist/policy-engine.js';
+export {localComplianceTurn} from './compliance-policy.mjs';
+
+const assistantStatuses = new Set(['ok','insufficient_evidence','human_review','injection_blocked',
+  'clarify','rate_limited','invalid_input','unavailable']);
+const corpus = new Map(POLICY_CORPUS.documents.map(doc=>[doc.id,doc]));
 
 function safeSources(items) {
   if (!Array.isArray(items)) return [];
-  return items.slice(0, 12).flatMap(source => {
-    if (typeof source?.documentId === 'string' && /^[a-z0-9-]{1,45}$/.test(source.documentId) &&
-      typeof source.version === 'string' && /^\d+(?:\.\d+)*$/.test(source.version) &&
-      typeof source.item === 'string' && /^[0-9.\u2013-]{1,30}$/.test(source.item)) {
-      return [{ documentId: source.documentId, version: source.version, item: source.item }];
+  return items.slice(0,12).flatMap(source=>{
+    if (typeof source?.sourceId === 'string' && /^[a-z0-9][a-z0-9.-]{0,69}$/i.test(source.sourceId)) {
+      return [{sourceId:source.sourceId}];
     }
-    return [];
+    const doc = corpus.get(source?.documentId);
+    return doc && source.version === doc.version && Object.hasOwn(doc.clauses, source.item)
+      ? [{documentId:doc.id,version:doc.version,item:source.item}] : [];
   });
 }
 
-export function assistantAudit(response, httpStatus, client, mode, at = Date.now()) {
-  const status = ['ok','insufficient_evidence','human_review','injection_blocked'].includes(response?.status) ? response.status : 'unavailable';
-  return { event:'assistant_response', at, client, mode, status, httpStatus, sources:safeSources(response?.sources) };
+function reasonFor(status, response, httpStatus) {
+  if (httpStatus === 499) return 'connection_closed';
+  if (httpStatus === 401 || httpStatus === 403) return 'request_denied';
+  if (httpStatus === 413) return 'body_too_large';
+  if (httpStatus >= 400 && httpStatus < 429) return 'invalid_request';
+  if (httpStatus >= 500) return 'service_unavailable';
+  if (status === 'insufficient_evidence') return response.claims?.length ? 'partial_evidence' : 'missing_evidence';
+  return {human_review:'human_review',injection_blocked:'instruction_override',
+    clarify:'clarification_required',rate_limited:'rate_limit',unavailable:'service_unavailable'}[status] ?? null;
 }
 
-export function triageLogs(records, { now = Date.now(), windowMs = 300_000 } = {}) {
-  const groups = new Map();
-  for (const row of records) {
-    if (!Number.isFinite(row?.at) || row.at < now - windowMs || row.at > now || !/^[a-f0-9]{16}$/.test(row.client)) continue;
-    const count = groups.get(row.client) ?? { abstentions:0, injections:0, limits:0 };
-    if (['insufficient_evidence','human_review'].includes(row.status)) count.abstentions++;
-    if (row.status === 'injection_blocked') count.injections++;
-    if (row.httpStatus === 429) count.limits++;
-    groups.set(row.client, count);
-  }
-  const alerts = [];
-  for (const [client, count] of groups) {
-    const reasons = [];
-    if (count.abstentions >= 3) reasons.push('abstenções repetidas');
-    if (count.injections >= 2) reasons.push('tentativas repetidas de alterar instruções');
-    if (count.limits >= 3) reasons.push('limites HTTP 429 recorrentes');
-    if (reasons.length) alerts.push({ event:'incident_alert', at:now, client, ...count,
-      message:'Revisar atividade recente: ' + reasons.join(', ') + '.' });
-  }
-  return alerts;
+export function assistantAudit(response, httpStatus, client, mode, at = Date.now(), details = {}) {
+  const status = httpStatus === 429 ? 'rate_limited' : httpStatus >= 400 && httpStatus < 429 ? 'invalid_input'
+    : assistantStatuses.has(response?.status) ? response.status : 'unavailable';
+  const reason = reasonFor(status,response ?? {},httpStatus);
+  return {event:'assistant_response',id:details.id ?? randomUUID(),requestId:details.requestId ?? randomUUID(),
+    at, route:details.route ?? 'assistant.turn', client,mode,status,httpStatus,elapsedMs:details.elapsedMs ?? 0,
+    reason,fallbackReason:details.fallbackReason ?? null,corpusVersion:response?.corpusVersion === POLICY_CORPUS.version ? POLICY_CORPUS.version : null,
+    sources:safeSources(response?.sources)};
 }
 
-export function createSecurityLogger(write = row => console.info(JSON.stringify(row))) {
-  const clients = new Map();
-  return row => {
-    write(row);
-    const now = Date.now();
-    const state = clients.get(row.client) ?? { records:[], alertedUntil:0 };
-    clients.delete(row.client);
-    clients.set(row.client,state);
-    if (clients.size > 4096) clients.delete(clients.keys().next().value);
-    if (state.alertedUntil > now || row.httpStatus !== 429 &&
-        !['insufficient_evidence','human_review','injection_blocked'].includes(row.status)) return;
-    state.records = [...state.records.filter(item => item.at >= now - 300_000),row].slice(-16);
-    const [alert] = triageLogs(state.records,{now});
-    if (alert) {
-      state.alertedUntil = now + 300_000;
-      write(alert);
-    }
+export function requestAudit(res, requestId, route, write) {
+  const start = performance.now();
+  res.setHeader('X-Damlu-Mode','gateway');
+  let client, mode = 'gateway', result, fallbackReason, reported = false;
+  const finish = status=>{
+    if (reported) return;
+    reported = true;
+    write(assistantAudit(result,status,client,mode,Date.now(),
+      {requestId,route,fallbackReason,elapsedMs:Math.round(performance.now()-start)}));
   };
-}
-
-// Observe the assistant proxy without coupling the policy fallback to the quantitative routes.
-export function createAssistantProxy({ ip, client, proxyKey, emit }) {
-  let response;
-  let unavailable = false;
+  res.once('finish',()=>finish(res.statusCode));
+  res.once('close',()=>finish(499));
   return {
-    async fetch(url, options) {
-      const headers = { ...options.headers };
-      if (proxyKey) Object.assign(headers, {'x-damlu-proxy-key':proxyKey, 'x-damlu-client-ip':ip});
-      try {
-        response = await globalThis.fetch(url,{...options,headers});
-        unavailable = response.status >= 500;
-        return response;
-      } catch (error) {
-        unavailable = true;
-        throw error;
-      }
-    },
-    wrap(send) {
-      return (res,status,data,headers = {}) => {
-        const local = unavailable || status >= 500 || data?.mode === 'local';
-        if (status === 429) {
-          const retry = response?.headers.get('retry-after');
-          headers = {...headers,'Retry-After':retry && /^\d{1,5}$/.test(retry) ? retry : '60'};
-        }
-        emit(assistantAudit(data,status,client,local ? 'local' : 'upstream'));
-        return send(res,status,data,headers);
-      };
-    }
+    setClient(value) {client=value;},
+    use(value,cause) {mode=value; fallbackReason=cause; res.setHeader('X-Damlu-Mode',value);},
+    capture(data) {result=data;}
   };
+}
+
+export function assistantForwardHeaders({ip, proxyKey, requestId, actor}) {
+  const headers = {'content-type':'application/json'};
+  if (proxyKey) {
+    Object.assign(headers,{'x-damlu-proxy-key':proxyKey,'x-damlu-client-ip':ip,'x-request-id':requestId});
+    if (actor) headers['x-damlu-identity']=actor;
+  }
+  return headers;
 }

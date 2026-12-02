@@ -1,7 +1,7 @@
 import {createServer} from 'node:http';
 import {readFile,appendFile} from 'node:fs/promises';
 import {resolve,relative,extname} from 'node:path';
-import {randomBytes} from 'node:crypto';
+import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
 import {complianceSessionToken, openComplianceDemo, complianceReviewInput} from './compliance-reviews.mjs';
 import {localService} from './local-services.mjs';
@@ -9,7 +9,9 @@ import {localService} from './local-services.mjs';
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
 import {answerLinaChat,resolveGroqApiKey} from './lina-chat.mjs';
 import {createHttpSecurity} from './http-security.mjs';
-import {createAssistantProxy, createSecurityLogger} from './compliance-observability.mjs';
+import {assistantForwardHeaders, requestAudit} from './compliance-observability.mjs';
+import {createIncidentModel, createIncidentMonitor, sampleIncident} from './incident-monitor.mjs';
+import {checkAssistantTurn, httpError, object, parseJson, readBody as body, requireJson, reviewInput} from './http-json.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const dist=resolve(root,'dist');
@@ -25,19 +27,23 @@ if(publicOrigin){
   const url=new URL(publicOrigin);
   if(url.protocol!=='https:'||url.origin!==publicOrigin)throw new Error('DAMLU_PUBLIC_ORIGIN deve ser uma origem HTTPS sem barra final.');
 }
-const logSecurity=createSecurityLogger();
+const modelKey = resolveGroqApiKey(process.env,env);
+const incidentKey = process.env.DAMLU_INCIDENT_OPERATOR_KEY ?? env.DAMLU_INCIDENT_OPERATOR_KEY ?? '';
+if (incidentKey && !/^[!-~]{24,120}$/.test(incidentKey)) throw Error('Chave de operador inválida.');
+const modelRequested = (process.env.DAMLU_INCIDENT_MODEL ?? env.DAMLU_INCIDENT_MODEL) === 'groq';
+const incidentMonitor = createIncidentMonitor({modelRequested,analyze:modelRequested ? createIncidentModel(modelKey) : null});
 function positiveSetting(name,fallback){
   const value=Number(process.env[name]??fallback);
   if(!Number.isSafeInteger(value)||value<1)throw new Error(`${name} deve ser inteiro positivo.`);
   return value;
 }
-const security=createHttpSecurity({trustedProxy:process.env.DAMLU_TRUSTED_PROXY_IP,emit:logSecurity,
+const security=createHttpSecurity({trustedProxy:process.env.DAMLU_TRUSTED_PROXY_IP,emit:incidentMonitor.record,
   apiLimit:positiveSetting('DAMLU_API_RATE_LIMIT',90),windowMs:positiveSetting('DAMLU_API_RATE_WINDOW_MS',60_000)});
-const proxyKey=process.env.DAMLU_ASSISTANT_PROXY_KEY;
+const proxyKey=process.env.DAMLU_ASSISTANT_PROXY_KEY ?? env.DAMLU_ASSISTANT_PROXY_KEY;
+if (publicOrigin && (!proxyKey || proxyKey.length < 24)) throw Error('Configure DAMLU_ASSISTANT_PROXY_KEY (mínimo 24 caracteres) para a origem pública.');
+if (process.env.DAMLU_INCIDENT_DEMO_SAMPLE === '1' && !publicOrigin && incidentKey) sampleIncident(incidentMonitor.record);
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.glb':'model/gltf-binary','.wasm':'application/wasm','.md':'text/markdown; charset=utf-8'};
 function sendJson(res,status,data,headers={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers});res.end(JSON.stringify(data))}
-async function body(req,limit=40_000){let text='';for await(const chunk of req){text+=chunk;if(text.length>limit)throw Object.assign(new Error('Corpo muito grande.'),{status:413})}return text}
-function parseJson(raw){try{return raw?JSON.parse(raw):{}}catch{throw Object.assign(new Error('JSON inválido.'),{status:400})}}
 const cookieToken=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('damlu_demo='))?.slice(11)||'';
 async function requireSession(req){const session=await service.session(cookieToken(req));if(!session||!(Date.parse(session.createdAt)>Date.now()-86400000))throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
 async function reviewSession(req) {
@@ -48,44 +54,92 @@ async function reviewSession(req) {
   return session;
 }
 function sameOrigin(req){if(!req.headers.origin)return;const expected=publicOrigin||`http://${req.headers.host}`;if(req.headers.origin!==expected)throw Object.assign(new Error('Origem não permitida.'),{status:403})}
+function requireOperator(req) {
+  const supplied = Buffer.from(req.headers.authorization ?? '');
+  const expected = Buffer.from('Bearer ' + incidentKey);
+  if (!incidentKey || supplied.length !== expected.length || !timingSafeEqual(supplied,expected))
+    throw httpError(403,'Acesso de operador recusado.');
+}
+
+async function forwardAssistant({raw,input,gate,audit,send,res,path,actor}) {
+  let fallbackReason='upstream_error';
+  try {
+    audit.use('python');
+    const response = await fetch(`http://127.0.0.1:${assistantPort}`+path,{
+      method:'POST',headers:assistantForwardHeaders({...gate,proxyKey,actor}),body:raw,signal:AbortSignal.timeout(8000)
+    });
+    if (response.status === 429) {
+      const retry = response.headers.get('retry-after');
+      return send(res,429,{status:'rate_limited',claims:[],sources:[],abstention:'Aguarde antes de tentar novamente.'},
+        {'Retry-After':retry && /^\d{1,5}$/.test(retry) ? retry : '60'});
+    }
+    if (response.ok) {
+      const result = await response.json();
+      if (!object(result) || typeof result.status !== 'string') throw Error('Invalid assistant response');
+      return send(res,response.status,result);
+    }
+    if (response.status >= 400 && response.status < 500) return send(res,response.status,{status:'invalid_input'});
+  } catch (error) {
+    fallbackReason = error?.name === 'TimeoutError' ? 'upstream_timeout'
+      : error instanceof TypeError ? 'upstream_transport' : 'upstream_response';
+  }
+  audit.use('local',fallbackReason);
+  const fallback = localService(path,input);
+  return send(res,fallback ? 200 : 422,fallback ?? {status:'invalid_input'});
+}
+
 const handler=async(req,res)=>{
-  let send = sendJson;
+  const requestId=randomUUID();
+  let audit;
+  let send=sendJson;
   try{
     const url=new URL(req.url,`http://${req.headers.host||'127.0.0.1'}`);const path=url.pathname;
+    const assistant = path === '/v1/assistant/turn';
+    const chat = path === '/api/chat';
+    if (assistant || chat) {
+      audit=requestAudit(res,requestId,assistant ? 'assistant.turn' : 'lina.chat',incidentMonitor.record);
+      send=(target,status,data,headers)=>{audit.capture(data); return sendJson(target,status,data,headers);};
+    }
+    res.setHeader('X-Request-Id',requestId);
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options','DENY');
-    const gate = security.inspect(req,url);
-    if (gate.retryAfter) return send(res,429,path==='/v1/assistant/turn'
+    const gate = security.inspect(req,url,requestId);
+    audit?.setClient(gate.client);
+    if (gate.retryAfter) return send(res,429,assistant
       ? {status:'rate_limited',claims:[],sources:[],abstention:'Aguarde antes de tentar novamente.'}
       : {code:'RATE_LIMITED',message:'Aguarde antes de tentar novamente.'},{'Retry-After':String(gate.retryAfter)});
     res.once('finish',()=>security.record(gate,res.statusCode));
-    const assistant = req.method === 'POST' && path === '/v1/assistant/turn'
-      ? createAssistantProxy({ ...gate, proxyKey, emit:logSecurity }) : null;
-    if (assistant) send = assistant.wrap(sendJson);
-    const fetch = assistant?.fetch ?? globalThis.fetch;
-    const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
-    if (req.method === 'POST' && path === '/api/chat') {
+    if (assistant || chat) {
+      if (req.method !== 'POST') return send(res,405,{status:'invalid_input'},{Allow:'POST'});
       sameOrigin(req);
-      const input = parseJson(await body(req, 10_000));
-      return send(res, 200, await answerLinaChat(input, { apiKey: resolveGroqApiKey(process.env, env) }));
-    }
-    if (req.method === 'POST' && (quant || path === '/v1/assistant/turn')) {
-      sameOrigin(req);
-      const raw = await body(req,quant ? 100_000 : 40_000);
-      const input = parseJson(raw);
-      try {
-        const response = await fetch((quant ? 'http://127.0.0.1:8175' : `http://127.0.0.1:${assistantPort}`) + path, {method:'POST', headers:{'content-type':'application/json'}, body:raw, signal:AbortSignal.timeout(quant ? 30000 : 8000)});
-        if (response.status===429 && path==='/v1/assistant/turn') return send(res,429,
-          {status:'rate_limited',claims:[],sources:[],abstention:'Aguarde antes de tentar novamente.'},
-          {'Retry-After':response.headers.get('retry-after')||'60'});
-        if (response.ok) return send(res, response.status, await response.json());
-        if (response.status >= 400 && response.status < 500) return send(res, response.status, {status:'invalid_input'});
-      } catch {
-        // The deterministic Node implementation is always available.
+      requireJson(req);
+      const raw=await body(req, chat ? 10_000 : 40_000);
+      const input=parseJson(raw);
+      if (assistant) {
+        checkAssistantTurn(input);
+        const opensLegacyCase = input.requestReview || ['onboarding','succession'].includes(input.screen);
+        const actor = opensLegacyCase ? (await requireSession(req)).email : undefined;
+        if (opensLegacyCase && !proxyKey) throw httpError(503,'Transporte da revisão indisponível.');
+        return await forwardAssistant({raw,input,gate,audit,send,res,path,actor});
       }
-      const fallback = localService(path, input);
-      return send(res, fallback ? 200 : 422, fallback ?? {status:'invalid_input'});
+      const result=await answerLinaChat(input,{apiKey:modelKey});
+      audit.use(result.source === 'groq' ? 'groq' : 'local');
+      audit.capture(result.policy ?? {status:'ok'});
+      return sendJson(res,200,result);
+    }
+    const quant = ['/quant/diversification-mc','/quant/portfolio-optimize','/quant/regime-hurst','/quant/market-stability'].includes(path);
+    if(req.method==='POST' && quant) {
+      sameOrigin(req);
+      const raw=await body(req,100_000);
+      const input=parseJson(raw);
+      try {
+        const response=await fetch('http://127.0.0.1:8175'+path,{method:'POST',headers:{'content-type':'application/json'},body:raw,signal:AbortSignal.timeout(30000)});
+        if(response.ok) return send(res,response.status,await response.json());
+        if(response.status>=400 && response.status<500) return send(res,response.status,{status:'invalid_input'});
+      } catch { /* Use deterministic quantitative fallback. */ }
+      const fallback=localService(path,input);
+      return send(res,fallback ? 200 : 422,fallback ?? {status:'invalid_input'});
     }
     if (req.method === 'POST' && ['/api/fixtures/statement','/api/fixtures/decode'].includes(path)) {
       sameOrigin(req);
@@ -95,6 +149,14 @@ const handler=async(req,res)=>{
     }
     if(path.startsWith('/api/')){
       if(req.method!=='GET')sameOrigin(req);
+      if(req.method==='POST'&&path==='/api/auth/incident-operator'){
+        requireOperator(req);
+        return send(res,200,{authorized:true});
+      }
+      if(req.method==='GET'&&path==='/api/incidents'){
+        requireOperator(req);
+        return send(res,200,{alerts:incidentMonitor.list()});
+      }
       if(req.method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'fictional-local',modeLabel:'Demonstração local',origin:'local-demo:core-server'});
       if(req.method==='GET'&&path==='/api/chain/status')return send(res,200,await service.chainStatus());
       if(req.method==='POST'&&path==='/api/auth/start'){const result=await service.startLogin(parseJson(await body(req)).email);return send(res,200,result)}
@@ -135,7 +197,10 @@ const handler=async(req,res)=>{
         }));
       }
       if(req.method==='POST'&&path==='/api/auth/compliance-demo'){
-        const input = parseJson(await body(req));
+        requireJson(req);
+        const input = parseJson(await body(req,2000));
+        if (!object(input) || Object.keys(input).length !== 1 || !Object.hasOwn(input,'profile'))
+          throw httpError(422,'Perfil fictício inválido.');
         const {identity,cookies} = await openComplianceDemo(req,service,input.profile,Boolean(publicOrigin));
         return send(res,200,{profile:identity},{'Set-Cookie':cookies});
       }
@@ -150,7 +215,8 @@ const handler=async(req,res)=>{
       }
       if(req.method==='POST'&&path==='/api/reviews'){
         const session=await reviewSession(req);
-        const input=complianceReviewInput(parseJson(await body(req)));
+        requireJson(req);
+        const input=complianceReviewInput(reviewInput(req,parseJson(await body(req,12_000))));
         const review=await service.createReviewCase(session,{...input,idempotencyKey:req.headers['idempotency-key']});
         return send(res,201,{review});
       }
@@ -159,7 +225,8 @@ const handler=async(req,res)=>{
         const session=await reviewSession(req);const [,id,action]=reviewMatch;
         if(req.method==='GET'&&!action)return send(res,200,{review:await service.getReviewCase(session,id)});
         if(req.method==='POST'&&action==='decide'){
-          const input=parseJson(await body(req));
+          requireJson(req);
+          const input=reviewInput(req,parseJson(await body(req,8000)),true);
           const result=await service.decideReviewCase(session,id,{...input,idempotencyKey:req.headers['idempotency-key']});
           return send(res,200,result);
         }
@@ -207,7 +274,7 @@ const handler=async(req,res)=>{
     res.end(req.method==='HEAD'?undefined:content);
   }catch(error){
     const status=error.status||500;
-    if(status>=500)console.error(error);
+    if(status>=500 && !audit)console.error(JSON.stringify({event:'http_error',requestId,status}));
     send(res,status,{
       code:error.code||(status===500?'INTERNAL_ERROR':'REQUEST_ERROR'),
       message:status===500?'Falha interna.':error.message,

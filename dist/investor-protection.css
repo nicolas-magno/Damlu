@@ -196,3 +196,27 @@
   .policy-chat { grid-template-columns: minmax(0, 1fr); }
   .policy-chat .btn { justify-self: start; }
 }
+
+.incident-page {
+  width: min(44rem, calc(100% - 2rem));
+  margin: clamp(1rem, 5vw, 4rem) auto;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.incident-page h1 { margin-block: 1rem; }
+.incident-page a, .policy-operator-link a { color: var(--deep); }
+.incident-page form { max-width: 27rem; }
+.incident-page form .button-row { flex-wrap: wrap; }
+.incident-page button { min-height: 44px; }
+.incident-page button[hidden], .incident-page .field[hidden] { display: none; }
+.incident-alert {
+  border-block-start: 1px solid var(--line);
+  padding-block: 1.25rem;
+}
+.incident-alert h2 { margin: 0; font-size: 1.25rem; }
+.incident-alert dt { font-weight: 650; margin-block-start: .65rem; }
+.incident-alert dd { margin-inline-start: 0; }
+.incident-alert summary { cursor: pointer; padding-block: .65rem; }
+.incident-alert li span { display: block; }
+.incident-alert li + li { margin-block-start: .6rem; }
+.incident-page :focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }

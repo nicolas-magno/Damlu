@@ -251,4 +251,4 @@ Na jornada da tela, a API Node é a autoridade para os protocolos consultáveis.
 
 ### Segunda etapa
 
-O nível difícil ainda requer validação da implantação pública, trilha de auditoria correlacionada entre o gateway e o orquestrador, limites e proteção verificados na topologia hospedada, avaliação ampliada de manipulação e alerta de IA com evidência, ponto de investigação e ação para o operador. Os testes atuais cobrem instrução em documento fictício, abstenção, idempotência, isolamento de caso, estados de rede e HTTP 429. A demo precisa ser publicada e conferida em uma janela anônima para entrega à banca. [Enunciado oficial](https://hacklabglina.com/#compliance-que-fala-portugues) · [Guia oficial](https://hacklabglina.com/#compliance-que-fala-portugues/recursos)
+A [homologação final de compliance](COMPLIANCE_HOMOLOGACAO.md) registra os controles, a triagem por IA, a nova avaliação reservada e as pendências de publicação.

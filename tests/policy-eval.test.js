@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {assistantAudit, localComplianceTurn, triageLogs} from '../server/compliance-observability.mjs';
+import {assistantAudit, localComplianceTurn} from '../server/compliance-observability.mjs';
 
 const cases = JSON.parse(readFileSync(new URL('./fixtures/compliance/perguntas-anteriores.json',import.meta.url)));
 test('o corpus trata as 20 perguntas anteriores com as regras documentais', () => {
@@ -48,22 +48,12 @@ test('checklist individual compara itens à Política KYC §3.1 e preserva revis
   assert.equal(localComplianceTurn({question:'Checklist KYC',kycChecklist:{...checklist,form:'sim'}}),null);
 });
 
-test('metadados auditáveis e triagem excluem texto e agrupam somente a janela recente', () => {
-  const at = 500_000;
-  const client = 'a1'.repeat(8);
-  const row = assistantAudit({ status:'ok', claims:['texto privado'], sources:[
-    {documentId:'politica-kyc',version:'1.0',item:'3.1'}, {sourceId:'dados privados'}]},200,client,'local',at);
+test('auditoria guarda metadados e referências sem texto da consulta', () => {
+  const row = assistantAudit({status:'insufficient_evidence',claims:['texto privado'],sources:[
+    {documentId:'politica-kyc',version:'1.0',item:'3.1'},{sourceId:'dados privados'}]},200,'a1'.repeat(8),'local');
   assert.deepEqual(row.sources,[{documentId:'politica-kyc',version:'1.0',item:'3.1'}]);
+  assert.equal(row.reason,'partial_evidence');
   assert.doesNotMatch(JSON.stringify(row),/privad/);
-  const records = [
-    ...Array(3).fill({...row,status:'insufficient_evidence'}),
-    ...Array(2).fill({...row,status:'injection_blocked'}),
-    ...Array(3).fill({...row,httpStatus:429}),
-    {...row,at:at-400_000,httpStatus:429}
-  ];
-  const [alert] = triageLogs(records,{now:at});
-  assert.equal(alert.limits,3);
-  assert.match(alert.message,/abstenções.*instruções.*429/);
 });
 
 test('a consulta composta mantém a fonte do trecho respondido e encaminha a dúvida restante', () => {

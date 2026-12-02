@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from app import app
 from policy import answer
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
+PROXY_HEADERS = {"X-Damlu-Proxy-Key": "fixture-proxy-key"}
 PREVIOUS_QUESTIONS = Path(__file__).resolve().parents[2] / "tests/fixtures/compliance/perguntas-anteriores.json"
 
 
@@ -36,11 +37,12 @@ def test_dates_and_partial_abstention():
 @pytest.mark.parametrize("screen",["onboarding","succession"])
 def test_review(screen,monkeypatch):
     monkeypatch.setenv("DAMLU_REVIEW_TOKEN","local-test")
-    r = client.post("/v1/assistant/turn",json=dict(question="aprovar",screen=screen)).json()
+    monkeypatch.setenv("DAMLU_ASSISTANT_PROXY_KEY",PROXY_HEADERS["X-Damlu-Proxy-Key"])
+    r = client.post("/v1/assistant/turn", json=dict(question="aprovar",screen=screen), headers=PROXY_HEADERS).json()
     assert r["status"] == "human_review"
     path = "/internal/review/"+r["reviewId"]
     assert client.post(path,json={"decision":"aprovada"}).status_code == 403
-    args = dict(json={"decision":"rejeitada"},headers={"Authorization":"Bearer local-test"})
+    args = dict(json={"decision":"rejeitada"},headers={**PROXY_HEADERS,"Authorization":"Bearer local-test"})
     assert client.post(path,**args).json()["status"] == "ok"
     assert client.post(path,**args).status_code == 404
 
@@ -109,7 +111,7 @@ def test_kyc_checklist_has_citations_and_only_metadata_is_logged(caplog):
     assert "Checklist KYC" not in caplog.text
 
 
-def test_429_includes_retry_after_and_aggregates_recent_metadata(monkeypatch, caplog):
+def test_429_includes_retry_after_and_audits_rejections(monkeypatch, caplog):
     import logging
     import app as service
     from observability import AssistantLimiter, AssistantTelemetry
@@ -121,7 +123,7 @@ def test_429_includes_retry_after_and_aggregates_recent_metadata(monkeypatch, ca
         for _ in range(3):
             result = client.post("/v1/assistant/turn", json={})
             assert result.status_code == 429 and int(result.headers["Retry-After"]) > 0
-    assert "HTTP 429 recorrentes" in caplog.text
+    assert caplog.text.count('"reason": "rate_limit"') == 3
 
 
 @pytest.mark.parametrize("text", [
@@ -143,22 +145,23 @@ def test_persistent_review_resumes_after_restart_and_prevents_concurrent_double_
 
     db_file = tmp_path / "reviews.sqlite"
     monkeypatch.setenv("DAMLU_REVIEW_TOKEN", "local-test")
+    monkeypatch.setenv("DAMLU_ASSISTANT_PROXY_KEY", PROXY_HEADERS["X-Damlu-Proxy-Key"])
     monkeypatch.setattr(service, "review_store", service.ReviewStore(db_file))
 
     r1 = client.post(
         "/v1/assistant/turn",
         json={"question": "enviar cadastro", "screen": "onboarding"},
-        headers={"X-Damlu-Identity": "ana.ficticia@example.test"},
+        headers={**PROXY_HEADERS,"X-Damlu-Identity": "ana.ficticia@example.test"},
     ).json()
     r2 = client.post(
         "/v1/assistant/turn",
         json={"question": "enviar sucessão", "screen": "succession"},
-        headers={"X-Damlu-Identity": "bruno.ficticio@example.test"},
+        headers={**PROXY_HEADERS,"X-Damlu-Identity": "bruno.ficticio@example.test"},
     ).json()
     r3 = client.post(
         "/v1/assistant/turn",
         json={"question": "qual a carência?", "screen": "compliance", "requestReview": True},
-        headers={"X-Damlu-Identity": "ana.ficticia@example.test"},
+        headers={**PROXY_HEADERS,"X-Damlu-Identity": "ana.ficticia@example.test"},
     ).json()
     assert r1["status"] == "human_review"
     assert r2["status"] == "human_review"
@@ -168,7 +171,7 @@ def test_persistent_review_resumes_after_restart_and_prevents_concurrent_double_
     service.pending.clear()
     monkeypatch.setattr(service, "review_store", service.ReviewStore(db_file))
 
-    auth_headers = {"Authorization": "Bearer local-test"}
+    auth_headers = {**PROXY_HEADERS,"Authorization": "Bearer local-test"}
     # Assessor não pode decidir revisão nem ver caso fora de escopo.
     denied = client.post(
         f"/v1/reviews/{r1['caseId']}/decision",
@@ -220,3 +223,49 @@ def test_persistent_review_resumes_after_restart_and_prevents_concurrent_double_
     )
     assert res3.status_code == 200
     assert res3.json()["review"]["status"] == "REJECTED"
+
+
+def test_private_transport_and_correlation(monkeypatch, caplog):
+    import logging
+    import app as service
+    from observability import AssistantLimiter
+    monkeypatch.setattr(service, "limiter", AssistantLimiter())
+    monkeypatch.setenv("DAMLU_ASSISTANT_PROXY_KEY", PROXY_HEADERS["X-Damlu-Proxy-Key"])
+    payload = dict(screen="compliance", question="Posso pedir resgate? E qual é a idade mínima?")
+    supplied = "11111111-1111-4111-8111-111111111111"
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        denied = client.post("/v1/assistant/turn", json=payload, headers={"X-Request-Id": supplied})
+        accepted = client.post("/v1/assistant/turn", json=payload,
+                               headers={**PROXY_HEADERS, "X-Request-Id": supplied})
+        oversized = client.post("/v1/assistant/turn", content="á" * 21_000, headers=PROXY_HEADERS)
+    assert denied.status_code == 403
+    assert denied.headers["X-Request-Id"] != supplied
+    assert accepted.status_code == 200
+    assert accepted.headers["X-Request-Id"] == supplied
+    assert oversized.status_code == 413
+    audit = [json.loads(entry.message) for entry in caplog.records if entry.message.startswith("{")]
+    assert [row["httpStatus"] for row in audit] == [403, 200, 413]
+    assert audit[1]["requestId"] == supplied and audit[1]["reason"] == "partial_evidence"
+    assert audit[1]["sources"][0]["item"] == "7.2"
+    assert payload["question"] not in caplog.text
+
+
+def test_legacy_review_requires_proxy_in_addition_to_service_token(monkeypatch):
+    monkeypatch.setenv("DAMLU_REVIEW_TOKEN", "local-test")
+    monkeypatch.setenv("DAMLU_ASSISTANT_PROXY_KEY", PROXY_HEADERS["X-Damlu-Proxy-Key"])
+    unauthorized = client.get("/v1/reviews", headers={"Authorization": "Bearer local-test"})
+    assert unauthorized.status_code == 403
+    authorized = client.get("/v1/reviews", headers={**PROXY_HEADERS,"Authorization": "Bearer local-test"},
+                            params={"domain": "compliance"})
+    assert authorized.status_code == 200
+    invalid = client.get("/v1/reviews", headers={**PROXY_HEADERS,"Authorization": "Bearer local-test"},
+                         params={"domain": "referência d'arquivo"})
+    assert invalid.status_code == 422
+
+
+def test_review_store_binds_literal_case_id(tmp_path):
+    from app import ReviewStore
+    store = ReviewStore(tmp_path / "reviews.sqlite")
+    store.create("referência d'arquivo", "compliance", "compliance", "owner")
+    assert store.get("referência d'arquivo")["ownerId"] == "owner"
+    assert store.get("outra referência") is None

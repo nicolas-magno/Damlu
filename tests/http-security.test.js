@@ -1,8 +1,7 @@
-import {localService} from '../server/local-services.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHttpSecurity, SlidingWindowCounter } from '../server/http-security.mjs';
-import { createAssistantProxy } from '../server/compliance-observability.mjs';
+import { assistantForwardHeaders } from '../server/compliance-observability.mjs';
 
 test('sliding counter carries partial history through a bucket boundary and separates keys', () => {
   let now = 59_500;
@@ -23,7 +22,9 @@ test('gate observes missed paths and ignores spoofed forwarding headers without 
   const request = {socket:{remoteAddress:'127.0.0.1'},headers:{'x-forwarded-for':'192.0.2.2'}};
   const unknown = new URL('http://localhost/absent');
   assert.equal(gate.inspect(request,unknown).ip,'127.0.0.1');
-  for (let i=0;i<15;i++) gate.record(gate.inspect(request,unknown),404);
+  for (let i=0;i<20;i++) gate.record(gate.inspect(request,unknown),404);
+  assert.equal(gate.inspect(request,unknown).retryAfter,0);
+  for (let i=0;i<15;i++) gate.record(gate.inspect(request,new URL('http://localhost/fixture-'+i)),404);
   const blocked = gate.inspect(request,unknown);
   assert.ok(blocked.retryAfter>0);
   assert.equal(events[0].category,'scan');
@@ -39,25 +40,12 @@ test('chat route uses the assistant rate limit', () => {
   assert.ok(gate.inspect(request,url).retryAfter>0);
 });
 
-test('assistant proxy preserves upstream Retry-After and audits policy fallback', async t => {
-  const events = [];
-  const proxy = () => createAssistantProxy({ip:'127.0.0.1',client:'a'.repeat(16),proxyKey:'test-proxy-key',emit:row=>events.push(row)});
-  const upstream = t.mock.method(globalThis,'fetch', async (_url,options) => {
-    assert.equal(options.headers['x-damlu-client-ip'],'127.0.0.1');
-    return new Response('',{status:429,headers:{'Retry-After':'17'}});
-  });
-  const dispatch = (_res,status,data,headers) => ({status,data,headers});
-  const limited = proxy();
-  await limited.fetch('http://127.0.0.1:8174/v1/assistant/turn',{body:'{}'});
-  assert.equal(limited.wrap(dispatch)(null,429,{}).headers['Retry-After'],'17');
-  upstream.mock.mockImplementation(async () => { throw new TypeError('offline'); });
-  const offline = proxy();
-  const input = {screen:'compliance',question:'Checklist KYC',kycChecklist:{form:true,address:false,funds:true}};
-  const path = '/v1/assistant/turn';
-  await assert.rejects(offline.fetch('http://127.0.0.1:8174'+path,{body:JSON.stringify(input)}));
-  const result = offline.wrap(dispatch)(null,200,localService(path,input));
-  assert.equal(result.status,200);
-  assert.deepEqual(result.data.missing,['address']);
-  assert.deepEqual(events[1].sources[0],{documentId:'politica-kyc',version:'1.0',item:'3.1'});
-  assert.equal(events[1].mode,'local');
+test('adopts the rightmost forwarded address only for the configured proxy', () => {
+  const gate = createHttpSecurity({trustedProxy:'127.0.0.1'});
+  const route = new URL('http://localhost/v1/assistant/turn');
+  const headers = {'x-forwarded-for':'192.0.2.11, 198.51.100.3'};
+  assert.equal(gate.inspect({socket:{remoteAddress:'127.0.0.1'},headers},route).ip,'198.51.100.3');
+  assert.equal(gate.inspect({socket:{remoteAddress:'127.0.0.2'},headers},route).ip,'127.0.0.2');
+  assert.deepEqual(assistantForwardHeaders({ip:'198.51.100.3',requestId:'generated'}),{'content-type':'application/json'});
+  assert.equal(assistantForwardHeaders({ip:'198.51.100.3',requestId:'generated',proxyKey:'fixture'})['x-request-id'],'generated');
 });
