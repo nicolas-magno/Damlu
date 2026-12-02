@@ -1,3 +1,4 @@
+import { createSharedSuccession } from "./succession-registry.js";
 import { validateSuccession, evaluateJurisdictions, approveGuardian, revokeSuccession, successionAmounts } from "../prototype.js";
 
 const steps = [
@@ -12,6 +13,7 @@ const guardianGuide = [
 ];
 
 export function createSuccessionPage({ app, T, heading, esc, shell, investor, $, linaHelp }) {
+  const registry = createSharedSuccession({ app, T, heading, esc, shell, $, investor });
   const state = { families: [], id: "", loadError: false, config: { countries: {} }, configError: '' };
   const current = () => state.families.find(family => family.id === state.id);
   const note = () => T("SIMULAÇÃO FICTÍCIA", "FICTIONAL SIMULATION");
@@ -85,7 +87,7 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $,
     return { suspended, condition, owner, remaining, quorum };
   }
 
-  function render() {
+  function renderLegacy() {
     const title = heading(T("SUCESSÃO", "SUCCESSION"), T("Um plano que pode ser conferido.", "A plan people can verify."),
       T("Planeje a sucessão de uma família fictícia e simule as decisões dos beneficiários.", "Plan succession for a fictional family and simulate beneficiary decisions."), "pensando");
     const family = current();
@@ -380,5 +382,19 @@ export function createSuccessionPage({ app, T, heading, esc, shell, investor, $,
     if (app.page === "succession") shell();
   }
 
-  return { render, onClick, onInput, onChange, afterRender, init };
+  return {
+    render() {
+      const shared = registry.render();
+      return registry.hasCaseAccess() ? shared : renderLegacy() + shared;
+    },
+    onClick(control) {
+      if (!registry.onClick(control)) onClick(control);
+    },
+    onInput, onChange, onSubmit: registry.onSubmit,
+    onEnter: registry.refresh,
+    afterRender() {
+      if (!registry.hasCaseAccess()) afterRender();
+    },
+    init
+  };
 }

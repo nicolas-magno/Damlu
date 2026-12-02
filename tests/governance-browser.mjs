@@ -4,10 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import { verifySuccessionBrowser } from './succession-browser.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'damlu-governance-'));
 const server = spawn(process.execPath, ['server/server.mjs'], {
-  env: { ...process.env, PORT: '0', DAMLU_ASSISTANT_PORT: '1', DAMLU_DATA_FILE: join(temp, 'payments.json'),
+  env: { ...process.env, PORT: '0', DAMLU_ASSISTANT_PORT: '1', DAMLU_SUCCESSION_DEMO_CLOCK: '1', DAMLU_TRUSTED_PROXY_IP: '127.0.0.1', DAMLU_DATA_FILE: join(temp, 'payments.json'),
     PIX_WEBHOOK_SECRET: 'fictional-governance-browser-check' },
   stdio: ['ignore', 'pipe', 'inherit']
 });
@@ -92,6 +93,8 @@ try {
   assert(await page.getByRole('button', { name: 'Próxima etapa' }).isDisabled());
   await page.locator('#succession-condition').getByText(/Contestação em aberto/).waitFor();
   console.log('D06 · contestação em aberto · registro e avanço desabilitados');
+
+  await verifySuccessionBrowser(browser, base);
 
   await visit('compliance');
   const question = page.getByRole('textbox', { name: 'Pergunta sobre regras' });

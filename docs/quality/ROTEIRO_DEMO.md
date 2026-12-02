@@ -23,3 +23,5 @@ A janela de apresentação é de **2min47s**. No ensaio automatizado local, do p
 Em D09, mantenha a primeira tentativa bloqueada visível antes de corrigir o campo. O saldo só muda na confirmação. Para conferir sem voz, reabra as opções da Lina com Enter, acione **Iniciar voz** com Vapi desabilitada e use o campo de mensagem após o aviso. O chat continua disponível e Escape devolve o foco ao acionador da conversa.
 
 Em um ensaio técnico de indisponibilidade, responda apenas à primeira carga de `familias-ficticicias.json` e `registro-assinado.json` com HTTP 503 no navegador de teste. Depois use **Tentar novamente** em Sucessão e **Recarregar registro** em Segurança. O segundo pedido usa a fixture local original e permite concluir a ação.
+
+Para demonstrar o Cartório Digital com sessões separadas, notificação, revisão e comprovantes das duas saídas, siga o [roteiro de Sucessão](../guides/LIMITES_JURIDICOS_SUCESSAO.md#rodar-a-demonstração).

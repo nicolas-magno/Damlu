@@ -3,6 +3,7 @@ import {readFile,appendFile} from 'node:fs/promises';
 import {resolve,relative,extname} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
+import {SuccessionService} from './succession-service.mjs';
 import {localService} from './local-services.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
@@ -24,6 +25,10 @@ if(publicOrigin){
   const url=new URL(publicOrigin);
   if(url.protocol!=='https:'||url.origin!==publicOrigin)throw new Error('DAMLU_PUBLIC_ORIGIN deve ser uma origem HTTPS sem barra final.');
 }
+const succession = new SuccessionService({
+  payments: service,
+  allowDemoClock: !publicOrigin && process.env.DAMLU_SUCCESSION_DEMO_CLOCK === '1'
+});
 const logSecurity=createSecurityLogger();
 function positiveSetting(name,fallback){
   const value=Number(process.env[name]??fallback);
@@ -125,6 +130,16 @@ const handler=async(req,res)=>{
           question:input.question,
           period:input.period
         }));
+      }
+      if (req.method === 'GET' && path === '/api/succession') {
+        return send(res, 200, await succession.overview(await requireSession(req)));
+      }
+      const successionMatch = path.match(/^\/api\/succession\/([a-z]+)\/([a-z]+)$/);
+      if (req.method === 'POST' && successionMatch) {
+        const session = await requireSession(req);
+        const [, family, action] = successionMatch;
+        const result = await succession.act(session, family, action, parseJson(await body(req, 12_000)), req.headers['idempotency-key']);
+        return send(res, 200, { scenario: result });
       }
       if(req.method==='GET'&&path==='/api/reviews'){
         const session=await requireSession(req);
