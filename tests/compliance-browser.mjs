@@ -130,6 +130,11 @@ try {
   await question.press('Enter');
   await answer.getByText('Limite de consultas').waitFor();
   await answer.getByText(/17 segundos/).waitFor();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for (const viewport of [{width:375,height:780},{width:780,height:375}]) {
+    await page.setViewportSize(viewport);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+  }
   assert.deepEqual(errors,[]);
   console.log('D07 navegador · 390px · teclado, leitura da cláusula, falha de gravação, perda da resposta, novo envio, decisão, recarga, reinício, isolamento, rede e HTTP 429');
 } finally {

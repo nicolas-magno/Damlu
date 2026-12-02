@@ -150,7 +150,8 @@ export function createCompliancePage({app,$,T,heading,esc,shell}) {
 
   function focusDocument() {
     const target = $('#policy-clause') ?? $('#policy-document');
-    target?.focus();
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'start',behavior:'instant'});
   }
 
   function onClick(el,event) {
@@ -197,7 +198,11 @@ export function createCompliancePage({app,$,T,heading,esc,shell}) {
     state.pending = false;
     paint();
     const active = document.activeElement;
-    if (active === document.body || active?.form?.id === 'policy-chat' || active?.dataset.action === 'policy-faq') $('#policy-answer')?.focus();
+    if (active === document.body || active?.form?.id === 'policy-chat' || active?.dataset.action === 'policy-faq') {
+      const target = $('#policy-answer');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'start',behavior:'instant'});
+    }
   }
 
   async function onSubmit(event) {

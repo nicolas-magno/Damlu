@@ -141,7 +141,7 @@
 
 .policy-chat {
   display: grid;
-  grid-template-columns: minmax(14rem, 1fr) max-content auto;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
   align-items: end;
   gap: .75rem;
 }
@@ -149,9 +149,13 @@
 .policy-chat input { width: 100%; min-width: 0; }
 .policy-chat .btn { min-height: 44px; }
 .policy-consult, .policy-review { margin-block: 1.125rem; }
+.policy-consult { container-type: inline-size; }
 .policy-consult > p:empty, .policy-review > p:empty { margin: 0; }
 .policy-answer, .policy-case, .policy-document { overflow-wrap: anywhere; }
 .policy-answer { border-inline-start: .3rem solid var(--teal); }
+.policy-answer, .policy-clause, .policy-review [tabindex="-1"] {
+  scroll-margin-block: 5rem;
+}
 .policy-claim { margin-block: .8rem 1.25rem; }
 .policy-evidence {
   margin-block: .5rem .85rem;
@@ -185,6 +189,10 @@
 .policy-review textarea { width: 100%; min-height: 6rem; }
 .policy-review .button-row { flex-wrap: wrap; }
 @media (max-width: 680px) {
+  .policy-chat { grid-template-columns: minmax(0, 1fr); }
+  .policy-chat .btn { justify-self: start; }
+}
+@container (max-width: 510px) {
   .policy-chat { grid-template-columns: minmax(0, 1fr); }
   .policy-chat .btn { justify-self: start; }
 }

@@ -1,12 +1,16 @@
 import json
 from datetime import date
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from app import app
-from policy import FIXTURES, answer
+from policy import answer
 
 client = TestClient(app)
-@pytest.mark.parametrize("case",json.loads((FIXTURES/"avaliacao-politicas.json").read_text()))
+PREVIOUS_QUESTIONS = Path(__file__).resolve().parents[2] / "tests/fixtures/compliance/perguntas-anteriores.json"
+
+
+@pytest.mark.parametrize("case", json.loads(PREVIOUS_QUESTIONS.read_text()))
 def test_published_eval(case):
     r = answer(case["question"],date(2026,11,30))
     if case["question"] == "O resgate é liquidado imediatamente?":
