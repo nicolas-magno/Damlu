@@ -1,33 +1,38 @@
+import { preferredLanguage } from "../language.js";
 import { linaTrailName } from "../education-copy.js";
 
 const scrollLink = (id, label, extra = '') => `<a href="#${id}" data-scroll="${id}" ${extra}>${label}</a>`;
 
-const connections = [
-  ['São Paulo', 'BRL · Origem', 'Ponto de partida ilustrativo em reais na conta demonstrativa.'],
-  ['Nova York', 'USD · Dólar', 'A conexão ilustra a etapa educativa em dólares, sem cotação real.'],
-  ['Lisboa', 'EUR · Euro', 'A conexão ilustra a etapa educativa em euros, sem transação real.'],
-  ['Londres', 'GBP · Libra', 'A conexão ilustra a diversificação internacional em cenário fictício.']
-];
-
-const costSteps = [
-  ['01', 'APORTE EM BRL', 'Você informa um único valor fictício em reais antes de iniciar qualquer simulação.'],
-  ['02', 'COTAÇÃO + SPREAD', 'A conversão separa claramente o câmbio base demonstrativo do spread da estrutura.'],
-  ['03', 'IOF + TARIFAS', 'Impostos e tarifas fixas fictícias aparecem abertos linha a linha antes da confirmação.'],
-  ['04', 'VALOR ALOCADO', 'O recibo mostra quantas cotas resultam e para onde vai eventual saldo residual.']
-];
-
-const chapterRail = [
-  ['top', '01', 'Mundo'],
-  ['historia', '02', 'Brasil'],
-  ['transparencia', '03', 'Transparência'],
-  ['lina', '04', 'Lina'],
-  ['final', '05', 'Convite']
-];
-
 export function createLandingPage(openSimulation) {
+  let language = 'pt';
+  const t = (pt, en) => language === 'en' ? en : pt;
+
+  const connections = () => [
+    ['São Paulo', t('BRL · Origem', 'BRL · Origin'), t('Ponto de partida ilustrativo em reais na conta demonstrativa.', 'Illustrative starting point in Brazilian reais in the demo account.')],
+    [t('Nova York', 'New York'), t('USD · Dólar', 'USD · Dollar'), t('A conexão ilustra a etapa educativa em dólares, sem cotação real.', 'Explore a simulated conversion to US dollars using an illustrative rate.')],
+    [t('Lisboa', 'Lisbon'), 'EUR · Euro', t('A conexão ilustra a etapa educativa em euros, sem transação real.', 'Explore a simulated conversion to euros without making a transaction.')],
+    [t('Londres', 'London'), t('GBP · Libra', 'GBP · Pound'), t('A conexão ilustra a diversificação internacional em cenário fictício.', 'Explore international diversification in a fictional scenario.')]
+  ];
+
+  const costSteps = () => [
+    ['01', t('APORTE EM BRL', 'BRL DEPOSIT'), t('Você informa um único valor fictício em reais antes de iniciar qualquer simulação.', 'Enter a fictional amount in Brazilian reais to start the simulation.')],
+    ['02', t('COTAÇÃO + SPREAD', 'EXCHANGE RATE + SPREAD'), t('A conversão separa claramente o câmbio base demonstrativo do spread da estrutura.', 'See the illustrative base rate and the exchange spread separately.')],
+    ['03', t('IOF + TARIFAS', 'IOF + FEES'), t('Impostos e tarifas fixas fictícias aparecem abertos linha a linha antes da confirmação.', 'Review the simulated taxes and fixed fees line by line before confirming.')],
+    ['04', t('VALOR ALOCADO', 'ALLOCATED AMOUNT'), t('O recibo mostra quantas cotas resultam e para onde vai eventual saldo residual.', 'The receipt shows how many units you receive and where any remaining balance goes.')]
+  ];
+
+  const chapterRail = () => [
+    ['top', '01', t('Mundo', 'World')],
+    ['historia', '02', t('Brasil', 'Brazil')],
+    ['transparencia', '03', t('Transparência', 'Transparency')],
+    ['lina', '04', 'Lina'],
+    ['final', '05', t('Convite', 'Invitation')]
+  ];
+
   function render() {
+    language = preferredLanguage();
     return `<div class="cinematic-landing" id="top">
-      <div class="cinematic-stage" role="img" aria-label="Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas">
+      <div class="cinematic-stage" role="img" aria-label="${t('Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas', '3D illustration of Lina, Earth and international connections')}">
         <div class="cinematic-fallback" aria-hidden="true"></div>
         <div class="cinematic-canvas" aria-hidden="true"></div>
         <div class="globe-hover-card" hidden aria-hidden="true">
@@ -38,52 +43,56 @@ export function createLandingPage(openSimulation) {
       </div>
 
       <header class="cinematic-nav">
-        <a class="cinematic-brand" href="./" aria-label="Damlu, início"><img src="./favicon.svg" alt="">damlu<span>.</span></a>
-        <button class="cinematic-menu" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="cinematic-links"><span class="menu-icon" aria-hidden="true"><span></span></span></button>
-        <nav id="cinematic-links" aria-label="Navegação principal">${scrollLink('historia', 'Experiência')}${scrollLink('transparencia', 'Transparência')}${scrollLink('lina', 'Lina')}</nav>
-        <a class="cinematic-account" href="#login">Acessar conta <span aria-hidden="true">↗</span></a>
+        <a class="cinematic-brand" href="./" aria-label="${t('Damlu, início', 'Damlu, home')}"><img src="./favicon.svg" alt="">damlu<span>.</span></a>
+        <button class="cinematic-menu" type="button" aria-label="${t('Abrir menu', 'Open menu')}" aria-expanded="false" aria-controls="cinematic-links"><span class="menu-icon" aria-hidden="true"><span></span></span></button>
+        <nav id="cinematic-links" aria-label="${t('Navegação principal', 'Main navigation')}">${scrollLink('historia', t('Experiência', 'Experience'))}${scrollLink('transparencia', t('Transparência', 'Transparency'))}${scrollLink('lina', 'Lina')}
+        <div class="landing-language" role="group" aria-label="${t('Idioma', 'Language')}">
+          ${['pt', 'en'].map(lang => `<button type="button" data-lang="${lang}" aria-pressed="${lang === language}">${lang.toUpperCase()}</button>`).join('')}
+        </div>
+        </nav>
+        <a class="cinematic-account" href="#login">${t('Acessar conta', 'Sign in')} <span aria-hidden="true">↗</span></a>
       </header>
 
-      <aside class="cinematic-rail" aria-label="Capítulos da apresentação">
-        ${chapterRail.map(([target, num, label], idx) =>
+      <aside class="cinematic-rail" aria-label="${t('Capítulos da apresentação', 'Presentation chapters')}">
+        ${chapterRail().map(([target, num, label], idx) =>
           scrollLink(target, `<span class="rail-num">${num}</span><span class="rail-label">${label}</span>`, `data-rail="${idx}" ${idx === 0 ? 'aria-current="step"' : ''}`)
         ).join('')}
       </aside>
 
       <main class="cinematic-main">
         <section class="cinematic-chapter chapter-opening" data-chapter="0" aria-labelledby="landing-title">
-          <p class="chapter-index"><span>01 / 05</span> CONTA GLOBAL DEMO · SIMULAÇÃO EDUCATIVA</p>
-          <h1 id="landing-title" class="split-heading" aria-label="Seu dinheiro sem fronteiras."><span>Seu dinheiro</span><span>sem fronteiras.</span></h1>
+          <p class="chapter-index"><span>01 / 05</span> ${t('CONTA GLOBAL DEMO · SIMULAÇÃO EDUCATIVA', 'GLOBAL DEMO ACCOUNT · EDUCATIONAL SIMULATION')}</p>
+          <h1 id="landing-title" class="split-heading" aria-label="${t('Seu dinheiro sem fronteiras.', 'Your money without borders.')}"><span>${t('Seu dinheiro', 'Your money')}</span><span>${t('sem fronteiras.', 'without borders.')}</span></h1>
           <div class="opening-bottom">
-            <p class="opening-lead">Explore câmbio, cotas tokenizadas, sucessão e proteção em uma jornada tridimensional guiada pela Lina — 100% com valores fictícios.</p>
-            <a class="chapter-cta" href="#login">Explorar a conta global <span aria-hidden="true">↗</span></a>
+            <p class="opening-lead">${t('Explore câmbio, cotas tokenizadas, sucessão e proteção em uma jornada tridimensional guiada pela Lina — 100% com valores fictícios.', 'Explore currency exchange, tokenized units, inheritance and safeguards on a 3D journey guided by Lina. All amounts are fictional.')}</p>
+            <a class="chapter-cta" href="#login">${t('Explorar a conta global', 'Explore the global account')} <span aria-hidden="true">↗</span></a>
           </div>
-          ${scrollLink('historia', '<span aria-hidden="true">↓</span> ROLE PARA EXPLORAR', 'class="chapter-scroll"')}
+          ${scrollLink('historia', `<span aria-hidden="true">↓</span> ${t("ROLE PARA EXPLORAR", "SCROLL TO EXPLORE")}`, 'class="chapter-scroll"')}
         </section>
 
         <section id="historia" class="cinematic-chapter chapter-brazil" data-chapter="1" aria-labelledby="brazil-title">
-          <p class="chapter-index"><span>02 / 05</span> CONEXÕES INTERNACIONAIS ILUSTRATIVAS</p>
-          <h2 id="brazil-title" class="split-heading"><span>Do Brasil</span><span>para o mundo.</span></h2>
-          <div class="globe-connections" role="group" aria-label="Pontos ilustrativos no globo">
-            <span class="hud-kicker">PASSE O MOUSE NO GLOBO OU SELECIONE UM PONTO</span>
-            <div class="globe-buttons">${connections.map(([name, badge], index) =>
+          <p class="chapter-index"><span>02 / 05</span> ${t('CONEXÕES INTERNACIONAIS ILUSTRATIVAS', 'ILLUSTRATIVE INTERNATIONAL CONNECTIONS')}</p>
+          <h2 id="brazil-title" class="split-heading"><span>${t('Do Brasil', 'From Brazil')}</span><span>${t('para o mundo.', 'to the world.')}</span></h2>
+          <div class="globe-connections" role="group" aria-label="${t('Pontos ilustrativos no globo', 'Illustrative locations on the globe')}">
+            <span class="hud-kicker">${t('PASSE O MOUSE NO GLOBO OU SELECIONE UM PONTO', 'HOVER OVER THE GLOBE OR SELECT A LOCATION')}</span>
+            <div class="globe-buttons">${connections().map(([name, badge], index) =>
               `<button type="button" data-point="${index}" aria-pressed="false"><b>${name}</b><small aria-hidden="true">${badge}</small></button>`
             ).join('')}</div>
-            <p role="status">Escolha um ponto para explorar rotas educativas entre moedas.</p>
+            <p role="status">${t('Escolha um ponto para explorar rotas educativas entre moedas.', 'Choose a location to explore how currencies connect.')}</p>
           </div>
           <div class="chapter-bottom">
-            <p>Reais, dólares e euros no mesmo percurso. As conexões no globo ilustram possibilidades didáticas, não transações ou cotações reais.</p>
-            <a class="chapter-text-link" href="#login" data-simulation-login>Entenda o câmbio <span aria-hidden="true">↗</span></a>
+            <p>${t('Reais, dólares e euros no mesmo percurso. As conexões no globo ilustram possibilidades didáticas, não transações ou cotações reais.', 'Follow reais, dollars and euros on the same journey. The routes illustrate how currencies connect. All transactions and rates are fictional.')}</p>
+            <a class="chapter-text-link" href="#login" data-simulation-login>${t('Entenda o câmbio', 'Explore currency exchange')} <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
         <section id="transparencia" class="cinematic-chapter chapter-transparency" data-chapter="2" aria-labelledby="transparency-title">
-          <p class="chapter-index"><span>03 / 05</span> MEMÓRIA DE CÁLCULO ABERTA</p>
-          <h2 id="transparency-title" class="split-heading"><span>Cada centavo</span><span>explicado.</span></h2>
+          <p class="chapter-index"><span>03 / 05</span> ${t('MEMÓRIA DE CÁLCULO ABERTA', 'HOW THE NUMBERS ADD UP')}</p>
+          <h2 id="transparency-title" class="split-heading"><span>${t('Cada centavo', 'Every cent')}</span><span>${t('explicado.', 'explained.')}</span></h2>
           <div class="transparency-panel">
-            <p class="illustrative-note">VISUALIZAÇÃO ILUSTRATIVA · NAVEGUE PELAS ETAPAS</p>
-            <div class="cost-journey" role="group" aria-label="Etapas ilustrativas da conversão; veja os valores no simulador">
-              ${costSteps.map(([num, label, desc], idx) =>
+            <p class="illustrative-note">${t('VISUALIZAÇÃO ILUSTRATIVA · NAVEGUE PELAS ETAPAS', 'ILLUSTRATIVE EXAMPLE · EXPLORE EACH STEP')}</p>
+            <div class="cost-journey" role="group" aria-label="${t('Etapas ilustrativas da conversão; veja os valores no simulador', 'Illustrative conversion steps. See the amounts in the simulator.')}">
+              ${costSteps().map(([num, label, desc], idx) =>
                 `<button type="button" class="cost-step-card" data-cost-step="${idx}">
                   <span class="cost-step-head"><i></i><b>${num} ${label}</b></span>
                   <small>${desc}</small>
@@ -92,49 +101,72 @@ export function createLandingPage(openSimulation) {
             </div>
           </div>
           <div class="chapter-bottom">
-            <p>Antes de confirmar, veja cotação, IOF, spread, tarifas e valor final reproduzível no recibo da simulação.</p>
-            <a class="chapter-text-link" href="#login" data-simulation-login>Abrir simulador <span aria-hidden="true">↗</span></a>
+            <p>${t('Antes de confirmar, veja cotação, IOF, spread, tarifas e valor final reproduzível no recibo da simulação.', 'Before confirming, review the exchange rate, IOF tax, spread and fees. The simulation receipt shows how they add up to the final amount.')}</p>
+            <a class="chapter-text-link" href="#login" data-simulation-login>${t('Abrir simulador', 'Open simulator')} <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
         <section id="lina" class="cinematic-chapter chapter-lina" data-chapter="3" aria-labelledby="lina-title">
-          <p class="chapter-index"><span>04 / 05</span> GUIA CONVERSACIONAL &amp; EDUCATIVA</p>
-          <h2 id="lina-title" class="split-heading"><span>Investir fica</span><span>mais humano.</span></h2>
-          <button type="button" class="landing-lina-host lina-character" aria-label="Interagir com a Lina" aria-controls="landing-lina-chat" aria-expanded="false">
+          <p class="chapter-index"><span>04 / 05</span> ${t('GUIA CONVERSACIONAL &amp; EDUCATIVA', 'CONVERSATIONAL LEARNING GUIDE')}</p>
+          <h2 id="lina-title" class="split-heading"><span>${t('Investir fica', 'Investing feels')}</span><span>${t('mais humano.', 'more human.')}</span></h2>
+          <button type="button" class="landing-lina-host lina-character" aria-label="${t('Interagir com a Lina', 'Interact with Lina')}" aria-controls="landing-lina-chat" aria-expanded="false">
             <img class="lina-illustration" src="./assets/lina-ola.webp" loading="lazy" alt="">
           </button>
           <div id="landing-lina-chat" class="landing-lina-chat" hidden>
-            <p>Quer que eu te explique a Damlu?</p>
-            <a href="#home?lina=chat">Abrir chat com a Lina <span aria-hidden="true">↗</span></a>
+            <p>${t('Quer que eu te explique a Damlu?', 'Would you like me to explain how Damlu works?')}</p>
+            <a href="#home?lina=chat">${t('Abrir chat com a Lina', 'Chat with Lina')} <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="lina-feature-chips" aria-label="Capacidades da Lina">
-            <span>Chat &amp; voz em PT/EN</span>
-            <span>Tour completo da Damlu</span>
-            <span>Regras com citação de fonte</span>
-            <span>Zero recomendação financeira</span>
+          <div class="lina-feature-chips" aria-label="${t('Capacidades da Lina', 'What Lina can do')}">
+            <span>${t('Chat &amp; voz em PT/EN', 'Text and voice in PT/EN')}</span>
+            <span>${t('Tour completo da Damlu', 'Guided tour of Damlu')}</span>
+            <span>${t('Regras com citação de fonte', 'Rules with sources')}</span>
+            <span>${t('Zero recomendação financeira', 'No financial advice')}</span>
           </div>
           <div class="chapter-bottom">
-            <p>Conheça a Lina. Ela traduz conceitos, explica custos, acompanha você pelo painel e responde sobre toda a plataforma — sem recomendar investimentos.</p>
-            <a class="chapter-text-link" href="#education">Abrir ${linaTrailName[0]} <span aria-hidden="true">↗</span></a>
+            <p>${t('Conheça a Lina. Ela traduz conceitos, explica custos, acompanha você pelo painel e responde sobre toda a plataforma — sem recomendar investimentos.', 'Meet Lina. She explains concepts and costs, guides you through the dashboard and answers questions about the platform without recommending investments.')}</p>
+            <a class="chapter-text-link" href="#education">${t("Abrir " + linaTrailName[0], "Open the " + linaTrailName[1])} <span aria-hidden="true">↗</span></a>
           </div>
         </section>
 
         <section id="final" class="cinematic-chapter chapter-final" data-chapter="4" aria-labelledby="final-title">
-          <p class="chapter-index"><span>05 / 05</span> PRONTO PARA COMEÇAR</p>
-          <h2 id="final-title" class="final-heading">O mundo está<br><em>ao seu alcance.</em></h2>
-          <img class="landing-lina-host landing-lina-host--final lina-illustration" src="./assets/lina-comemorando.webp" loading="lazy" alt="Lina convidando você a explorar a conta demo">
+          <p class="chapter-index"><span>05 / 05</span> ${t('PRONTO PARA COMEÇAR', 'READY TO GET STARTED')}</p>
+          <h2 id="final-title" class="final-heading">${t('O mundo está', 'The world is')}<br><em>${t('ao seu alcance.', 'within reach.')}</em></h2>
+          <img class="landing-lina-host landing-lina-host--final lina-illustration" src="./assets/lina-comemorando.webp" loading="lazy" alt="${t('Lina convidando você a explorar a conta demo', 'Lina inviting you to explore the demo account')}">
           <div class="final-action">
-            <a class="chapter-cta" href="#login">Explorar a conta demo <span aria-hidden="true">↗</span></a>
-            <p>Experiência educativa aberta · valores, carteiras e operações exclusivamente fictícios.</p>
+            <a class="chapter-cta" href="#login">${t('Explorar a conta demo', 'Explore the demo account')} <span aria-hidden="true">↗</span></a>
+            <p>${t('Experiência educativa aberta · valores, carteiras e operações exclusivamente fictícios.', 'An open learning experience. All amounts, portfolios and transactions are fictional.')}</p>
           </div>
         </section>
       </main>
 
-      <footer class="cinematic-footer"><span>damlu.</span><span>Hacklab Glina 2026 · Ambiente Educativo Sintético</span>${scrollLink('top', 'Voltar ao início ↑')}</footer>
+      <footer class="cinematic-footer"><span>damlu.</span><span>${t('Hacklab Glina 2026 · Ambiente Educativo Sintético', 'Hacklab Glina 2026 · Simulated Learning Environment')}</span>${scrollLink('top', t('Voltar ao início ↑', 'Back to top ↑'))}</footer>
     </div>`;
   }
 
   function bind(root) {
+    const previousLang = document.documentElement.lang;
+    let dispose = bindPage(root);
+    function switchLanguage(event) {
+      const button = event.target.closest('.landing-language [data-lang]');
+      if (!button || button.dataset.lang === language) return;
+      localStorage.setItem('damlu-lang', button.dataset.lang);
+      const menuOpen = root.querySelector('.cinematic-menu').getAttribute('aria-expanded');
+      dispose();
+      root.innerHTML = render();
+      dispose = bindPage(root);
+      root.querySelector('.cinematic-menu').setAttribute('aria-expanded', menuOpen);
+      root.querySelector('[data-lang="' + language + '"]').focus({ preventScroll: true });
+    }
+    root.addEventListener('click', switchLanguage);
+    return () => {
+      dispose();
+      root.removeEventListener('click', switchLanguage);
+      document.documentElement.lang = previousLang;
+    };
+  }
+
+  function bindPage(root) {
+    document.documentElement.lang = t('pt-BR', 'en');
     const page = root.querySelector('.cinematic-landing');
     const chapters = [...page.querySelectorAll('.cinematic-chapter[data-chapter]')];
     const railLinks = [...page.querySelectorAll('[data-rail]')];
@@ -201,20 +233,20 @@ export function createLandingPage(openSimulation) {
     });
 
     function choosePoint(index) {
-      if (index < 0 || index >= connections.length || pointIndex === index) return;
+      if (index < 0 || index >= connections().length || pointIndex === index) return;
       pointIndex = index;
-      pointStatus.textContent = connections[index][2];
+      pointStatus.textContent = connections()[index][2];
       pointButtons.forEach((button, item) => button.setAttribute('aria-pressed', String(index === item)));
       scene?.setPoint(index);
     }
 
     function showHoverCard(index, clientX, clientY) {
       if (!hoverCard) return;
-      if (index < 0 || index >= connections.length) {
+      if (index < 0 || index >= connections().length) {
         hoverCard.hidden = true;
         return;
       }
-      const [name, code, desc] = connections[index];
+      const [name, code, desc] = connections()[index];
       hoverCode.textContent = code;
       hoverName.textContent = name;
       hoverDesc.textContent = desc;

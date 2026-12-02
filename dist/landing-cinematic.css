@@ -1039,3 +1039,24 @@
     transition: none;
   }
 }
+
+.landing-language {
+  display: flex;
+  background: #102d35;
+  border-radius: 6px;
+}
+.landing-language button {
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  padding: .45rem .32rem;
+  font: inherit;
+  font-size: .75rem;
+  color: white;
+  cursor: pointer;
+}
+.landing-language button[aria-pressed='true'] {
+  background: #b3e5d4;
+  color: #102d35;
+}
+.landing-language { align-self: center; }
