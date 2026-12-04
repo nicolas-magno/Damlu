@@ -352,15 +352,63 @@ try {
       await vault.getByRole('button', {name:'Consultar documentos'}).click();
       await vault.getByText(/CEP 01001-000/).waitFor();
       await investorNav.getByRole('button', {name:'Carteira'}).press('Enter');
-      const verifier = page.getByRole('region', {name:'Verifique sua cota'});
-      await verifier.getByRole('button', {name:'Transferência ou bloqueio'}).press('Enter');
-      await verifier.getByText(/Só carteiras aprovadas/).waitFor();
-      await verifier.getByLabel('Endereço da carteira em Sepolia').fill('0x1234');
-      await verifier.getByRole('button', {name:'Consultar saldo e eventos'}).press('Enter');
-      await verifier.getByText(/40 dígitos hexadecimais/).waitFor();
       await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({path: `${out}/painel-cotas.png`});
+
+      const timeline = page.getByRole('region', {name: 'Linha do tempo das suas cotas'});
+      const custody = page.getByRole('region', {name: 'Em custódia'});
+      const guide = page.locator('#share-cycle-guide');
+      assert.equal(await timeline.getByRole('button', {name: 'Custódia', exact: true}).count(), 0);
+      assert.equal(await guide.getAttribute('open'), null);
+      await guide.locator('summary').click();
+      for (const stage of ['Emissão', 'Custódia', 'Transferência', 'Bloqueio', 'Resgate']) {
+        const step = guide.getByRole('button', {name: stage, exact: true});
+        await step.click();
+        assert.equal(await step.getAttribute('aria-pressed'), 'true');
+      }
+      await guide.getByRole('button', {name: 'Transferência', exact: true}).press('Enter');
+      await guide.getByText(/As duas carteiras precisam estar aprovadas/).waitFor();
+
+      const verifier = page.getByRole('region', {name: 'Verifique sua cota'});
+      const wallet = verifier.getByLabel('Endereço da carteira em Sepolia');
+      await wallet.fill('0x1234');
+      await verifier.getByRole('button', {name: 'Consultar saldo e eventos'}).press('Enter');
+      await verifier.getByRole('status').filter({hasText: '40 dígitos hexadecimais'}).waitFor();
+      await verifier.getByRole('button', {name: 'Usar carteira de exemplo'}).click();
+      assert.match(await wallet.inputValue(), /^0x[0-9a-f]{40}$/);
+      await verifier.getByRole('button', {name: 'Consultar saldo e eventos'}).click();
+      await verifier.getByText(/Dados simulados da demonstração/).waitFor();
+      await verifier.getByText('162 cotas', {exact: true}).waitFor();
+      const pending = verifier.locator('details').filter({hasText: 'Pendente'});
+      await pending.locator('summary').click();
+      await pending.getByText(/ainda aguarda confirmação/).waitFor();
+      await pending.getByText(/162 → 162/).waitFor();
+      assert.equal(await verifier.getByRole('link', {name: /Etherscan/}).count(), 0);
+      const linaHelp = verifier.locator('#lina-help-token');
+      await linaHelp.locator('summary').press('Enter');
+      await linaHelp.getByText(/A titularidade registra a quem a cota pertence/).waitFor();
+      assert.equal(await linaHelp.getByRole('link', {name: /Consultar fonte/}).getAttribute('href'), './fixtures/eventos-cotas-ficticios.json');
+
+      await page.goto(`${base}#pix`);
+      const charge = page.waitForResponse(response => response.url() === new URL('/api/orders', base).href &&
+        response.request().method() === 'POST' && response.ok());
+      await page.getByRole('button', {name: 'Gerar Pix de demonstração'}).click();
+      const {order} = await (await charge).json();
+      await page.getByRole('button', {name: 'Simular pagamento'}).click();
+      await page.getByRole('button', {name: /Confirmar Pix/}).click();
+      await page.getByRole('button', {name: /Ir à carteira/}).click();
+      assert.deepEqual(await custody.locator('.share-custody-facts dd').allTextContents(), [String(order.shares), '0', String(order.shares)]);
+      await custody.getByText('A primeira carência do Pix termina em', {exact: false}).waitFor();
+      assert.equal(await timeline.locator('details').count(), 1);
+      const issued = timeline.locator('details').filter({hasText: /Emissão de cotas via Pix.*Confirmado/s});
+      await issued.locator('summary').click();
+      await issued.getByText(/passaram a compor sua posição/).waitFor();
+      await issued.getByRole('button', {name: 'Ver comprovante técnico'}).click();
+      const receipt = page.getByRole('dialog', {name: 'Comprovante técnico'});
+      assert.equal(JSON.parse(await receipt.locator('pre').textContent()).orderId, order.id);
+      await receipt.getByRole('button', {name: 'Fechar'}).click();
+      console.log('D05: linha do tempo da própria conta com explicação e comprovante na Carteira.');
       const investorPage = await browser.newPage({ viewport });
       try {
         await investorPage.goto(new URL('#login', base).href);
