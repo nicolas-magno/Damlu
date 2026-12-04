@@ -921,16 +921,15 @@ for side, s in (("L", 1.0), ("R", -1.0)):
     create_curve_tube(
         f"Thumb.{side}",
         [
-            ((0.376 * s, -0.046, 0.708), 1.05),
-            ((0.360 * s, -0.070, 0.690), 0.95),
-            ((0.354 * s, -0.086, 0.674), 0.65),
+            ((0.384 * s, -0.046, 0.703), 1.05),
+            ((0.378 * s, -0.067, 0.682), 0.90),
+            ((0.377 * s, -0.080, 0.667), 0.52),
         ],
         bevel_depth=0.013,
         res_u=5,
         bevel_res=2,
         mat=MAT["skin"],
-        bones=[f"Forearm.{side}", f"Hand.{side}"],
-        falloff=0.05,
+        bones=f"Hand.{side}",
         mobile_ratio=0.55,
     )
     for fi, (_, length_off) in enumerate(FINGER_SPACING):
@@ -1355,6 +1354,12 @@ def world_to_pose_euler(bone_name, rx_deg, ry_deg, rz_deg):
 # Note on arm calibration (rest is 32-deg outward A-pose):
 # - Arm.L (+X, viewer's right): ry = +18 brings arm relaxed DOWN by side; ry = -82 raises arm UP & OUT in joyful V!
 # - Arm.R (-X, viewer's left):  ry = -18 brings arm relaxed DOWN by side; ry = +82 raises arm UP & OUT in joyful V!
+WAVE_ARM = {
+    "Arm.R": (-11, 41, 5),
+    "Forearm.R": (-90, 72, -78),
+    "Hand.R": (-20, -21, -49),
+}
+
 POSES = {
     "Idle": {
         "Chest": (0, 0, 0),
@@ -1365,11 +1370,9 @@ POSES = {
         "Forearm.R": (-18, -4, -10),
     },
     "Enter": {
+        **WAVE_ARM,
         "Chest": (-3, -3, 4),
         "Head": (-4, -5, 5),
-        "Arm.R": (-18, 76, 42),
-        "Forearm.R": (-16, 12, 34),
-        "Hand.R": (-4, 8, 12),
         "Arm.L": (-6, 12, 6),
         "Forearm.L": (-22, 8, 10),
     },
@@ -1381,23 +1384,21 @@ POSES = {
         "Forearm.L": (-24, -8, 12),
         "Arm.R": (-12, 8, -8),
         "Forearm.R": (-22, 8, -12),
-        "Leg.L": (-14, -5, 0),
-        "Shin.L": (24, 0, 0),
-        "Leg.R": (8, 5, 0),
-        "Shin.R": (16, 0, 0),
+        "Leg.L": (-3, 0, 0),
+        "Shin.L": (5, 0, 0),
+        "Leg.R": (-3, 0, 0),
+        "Shin.R": (5, 0, 0),
     },
-    # Wave: Open palm turned forward toward viewer, right hand clear of hip/bag!
+    # Lift the forearm and keep the palm facing the viewer throughout the wave.
     "Wave": {
+        **WAVE_ARM,
         "Body": (0, -3, -3),
         "Chest": (-2, 4, 3),
         "Head": (-3, -6, -4),
-        "Arm.R": (-18, 74, 44),
-        "Forearm.R": (-14, 14, 36),
-        "Hand.R": (-4, 10, 14),
         "Arm.L": (6, -6, 12),
         "Forearm.L": (-36, 38, 28),
     },
-    # Point: Extended arm pointing clearly with open readable hand!
+    # Guide toward the next step with an open hand.
     "Point": {
         "Body": (0, 3, 5),
         "Chest": (-2, -4, 7),
@@ -1405,10 +1406,6 @@ POSES = {
         "Arm.L": (-20, -56, -32),
         "Forearm.L": (-10, -14, -24),
         "Hand.L": (-4, -6, -10),
-        "Finger0.L": (4, -2, -8),
-        "Finger1.L": (-58, 0, -27),
-        "Finger2.L": (-63, 0, -31),
-        "Finger3.L": (-66, 0, -35),
         "Arm.R": (-8, -4, -10),
         "Forearm.R": (-34, -28, -22),
     },
@@ -1455,17 +1452,16 @@ POSES = {
         "Forearm.L": (-16, -12, -26),
         "Arm.R": (-18, 82, 38),
         "Forearm.R": (-16, 12, 26),
-        "Leg.L": (-12, -5, 0),
-        "Shin.L": (22, 0, 0),
-        "Leg.R": (8, 5, 0),
-        "Shin.R": (18, 0, 0),
+        "Leg.L": (-2, 0, 0),
+        "Shin.L": (4, 0, 0),
+        "Leg.R": (-2, 0, 0),
+        "Shin.R": (4, 0, 0),
     },
     "Exit": {
+        **WAVE_ARM,
         "Body": (0, 0, 26),
         "Chest": (-3, 4, 12),
         "Head": (-3, -6, -16),
-        "Arm.R": (-18, 74, 42),
-        "Forearm.R": (-16, 14, 34),
         "Arm.L": (-6, 14, 6),
         "Forearm.L": (-20, 6, 8),
     },
@@ -1490,6 +1486,9 @@ EXPORT_CLIPS = {
 
 rig.animation_data_create()
 KEY_FRAMES = (1, 13, 25, 37, 49, 53, 56, 61)
+WAVING_CLIPS = ("Wave", "Enter", "Exit")
+# Sample the wrist swings at regular intervals throughout the clip.
+WAVE_FRAMES = tuple(range(1, 62, 5))
 # A longer idle loop keeps the two baked eyelid closures unevenly spaced.
 IDLE_BLINKS = {87: 0.01, 90: 1.03, 94: 0.01, 199: 0.01, 202: 1.03, 207: 0.01}
 IDLE_FRAMES = tuple(sorted({1, 31, 61, 121, 151, 181, 211, 241} | IDLE_BLINKS.keys()))
@@ -1501,7 +1500,14 @@ for clip_name, gesture in POSES.items():
     action.use_fake_user = True
     rig.animation_data.action = action
     is_viseme = clip_name.startswith("Viseme_")
-    frames = (1, 31, 61) if is_viseme else IDLE_FRAMES if clip_name == "Idle" else KEY_FRAMES
+    if is_viseme:
+        frames = (1, 31, 61)
+    elif clip_name == "Idle":
+        frames = IDLE_FRAMES
+    elif clip_name in WAVING_CLIPS:
+        frames = WAVE_FRAMES
+    else:
+        frames = KEY_FRAMES
 
     for idx, frame in enumerate(frames):
         u = (frame - 1) / (frames[-1] - 1)
@@ -1531,9 +1537,9 @@ for clip_name, gesture in POSES.items():
                 elif clip_name == "Exit":
                     z_off = -0.18 * (u ** 2)
                 elif clip_name == "Float":
-                    z_off = 0.056 * s1
+                    z_off = 0.015 * (1.0 - c1)
                 elif clip_name == "Celebrate":
-                    z_off = 0.064 * abs(s1)
+                    z_off = -0.005 * (1.0 - c1)
                 else:
                     z_off = 0.004 * (1.0 - math.cos(2.0 * u * math.tau))
                 pb.location = (0.0, z_off, 0.0)
@@ -1564,10 +1570,10 @@ for clip_name, gesture in POSES.items():
                 offset = int(pb.name[-1]) * 0.07
                 lift = 0.015 if clip_name == "Celebrate" else 0.005
                 pb.location.y = lift * max(0.0, math.sin((u - offset) * math.tau))
-            elif pb.name == "Forearm.R" and clip_name in ("Wave", "Enter", "Exit"):
-                ry += 22.0 * s2
-            elif pb.name == "Hand.R" and clip_name in ("Wave", "Enter"):
-                ry += 14.0 * math.cos(u * math.tau * 2.0)
+            elif pb.name == "Forearm.R" and clip_name in WAVING_CLIPS:
+                rz += 8.0 * s2
+            elif pb.name == "Hand.R" and clip_name in WAVING_CLIPS:
+                ry += 10.0 * math.sin((u - 0.05) * math.tau * 2.0)
             elif pb.name == "Forearm.L" and clip_name == "Point":
                 rx += 5.0 * s1
             elif pb.name in ("Forearm.L", "Forearm.R") and clip_name in ("Explain", "Speak"):
@@ -1580,9 +1586,10 @@ for clip_name, gesture in POSES.items():
             elif pb.name.startswith("Lid."):
                 lid = IDLE_BLINKS.get(frame, 0.01) if clip_name == "Idle" else 0.01
                 pb.scale = (lid, lid, lid)
-            elif clip_name == "Float" and pb.name.startswith(("Leg.", "Shin.")):
-                stride = s1 if pb.name.endswith(".L") else -s1
-                rx = -18.0 * stride if pb.name.startswith("Leg.") else 10.0 + 14.0 * max(0.0, stride)
+            elif clip_name in ("Float", "Celebrate") and pb.name.startswith(("Leg.", "Shin.")):
+                # Flex both knees together to keep the feet aligned.
+                flex = 0.5 * (1.0 - c1)
+                rx += (-1.5 if pb.name.startswith("Leg.") else 3.0) * flex
             elif pb.name.startswith("Eye."):
                 gx = 0.009 * s1
                 gz = 0.0

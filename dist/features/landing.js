@@ -63,16 +63,18 @@ export function createLandingPage(openSimulation) {
         <section class="cinematic-chapter chapter-opening" data-chapter="0" aria-labelledby="landing-title">
           <p class="chapter-index"><span>01 / 05</span> ${t('CONTA GLOBAL DEMO · SIMULAÇÃO EDUCATIVA', 'GLOBAL DEMO ACCOUNT · EDUCATIONAL SIMULATION')}</p>
           <h1 id="landing-title" class="split-heading" aria-label="${t('Seu dinheiro sem fronteiras.', 'Your money without borders.')}"><span>${t('Seu dinheiro', 'Your money')}</span><span>${t('sem fronteiras.', 'without borders.')}</span></h1>
+          <div class="lina-side-slot lina-side-slot--opening" data-lina-slot aria-hidden="true"></div>
           <div class="opening-bottom">
             <p class="opening-lead">${t('Explore câmbio, cotas tokenizadas, sucessão e proteção em uma jornada tridimensional guiada pela Lina — 100% com valores fictícios.', 'Explore currency exchange, tokenized units, inheritance and safeguards on a 3D journey guided by Lina. All amounts are fictional.')}</p>
             <a class="chapter-cta" href="#login">${t('Explorar a conta global', 'Explore the global account')} <span aria-hidden="true">↗</span></a>
+            ${scrollLink('historia', t('Siga as rotas do câmbio', 'Follow the currency routes'), 'class="chapter-next"')}
           </div>
-          ${scrollLink('historia', `<span aria-hidden="true">↓</span> ${t("ROLE PARA EXPLORAR", "SCROLL TO EXPLORE")}`, 'class="chapter-scroll"')}
         </section>
 
         <section id="historia" class="cinematic-chapter chapter-brazil" data-chapter="1" aria-labelledby="brazil-title">
           <p class="chapter-index"><span>02 / 05</span> ${t('CONEXÕES INTERNACIONAIS ILUSTRATIVAS', 'ILLUSTRATIVE INTERNATIONAL CONNECTIONS')}</p>
           <h2 id="brazil-title" class="split-heading"><span>${t('Do Brasil', 'From Brazil')}</span><span>${t('para o mundo.', 'to the world.')}</span></h2>
+          <div class="lina-side-slot lina-side-slot--brazil" data-lina-slot aria-hidden="true"></div>
           <div class="globe-connections" role="group" aria-label="${t('Pontos ilustrativos no globo', 'Illustrative locations on the globe')}">
             <span class="hud-kicker">${t('PASSE O MOUSE NO GLOBO OU SELECIONE UM PONTO', 'HOVER OVER THE GLOBE OR SELECT A LOCATION')}</span>
             <div class="globe-buttons">${connections().map(([name, badge], index) =>
@@ -82,13 +84,17 @@ export function createLandingPage(openSimulation) {
           </div>
           <div class="chapter-bottom">
             <p>${t('Reais, dólares e euros no mesmo percurso. As conexões no globo ilustram possibilidades didáticas, não transações ou cotações reais.', 'Follow reais, dollars and euros on the same journey. The routes illustrate how currencies connect. All transactions and rates are fictional.')}</p>
-            <a class="chapter-text-link" href="#login" data-simulation-login>${t('Entenda o câmbio', 'Explore currency exchange')} <span aria-hidden="true">↗</span></a>
+            <div class="chapter-links">
+              <a class="chapter-text-link" href="#login" data-simulation-login>${t('Entenda o câmbio', 'Explore currency exchange')} <span aria-hidden="true">↗</span></a>
+              ${scrollLink('transparencia', t('Veja como o câmbio é calculado', 'See how the exchange is calculated'), 'class="chapter-next"')}
+            </div>
           </div>
         </section>
 
         <section id="transparencia" class="cinematic-chapter chapter-transparency" data-chapter="2" aria-labelledby="transparency-title">
           <p class="chapter-index"><span>03 / 05</span> ${t('MEMÓRIA DE CÁLCULO ABERTA', 'HOW THE NUMBERS ADD UP')}</p>
           <h2 id="transparency-title" class="split-heading"><span>${t('Cada centavo', 'Every cent')}</span><span>${t('explicado.', 'explained.')}</span></h2>
+          <div class="lina-side-slot lina-side-slot--costs" data-lina-slot aria-hidden="true"></div>
           <div class="transparency-panel">
             <p class="illustrative-note">${t('VISUALIZAÇÃO ILUSTRATIVA · NAVEGUE PELAS ETAPAS', 'ILLUSTRATIVE EXAMPLE · EXPLORE EACH STEP')}</p>
             <div class="cost-journey" role="group" aria-label="${t('Etapas ilustrativas da conversão; veja os valores no simulador', 'Illustrative conversion steps. See the amounts in the simulator.')}">
@@ -102,36 +108,40 @@ export function createLandingPage(openSimulation) {
           </div>
           <div class="chapter-bottom">
             <p>${t('Antes de confirmar, veja cotação, IOF, spread, tarifas e valor final reproduzível no recibo da simulação.', 'Before confirming, review the exchange rate, IOF tax, spread and fees. The simulation receipt shows how they add up to the final amount.')}</p>
-            <a class="chapter-text-link" href="#login" data-simulation-login>${t('Abrir simulador', 'Open simulator')} <span aria-hidden="true">↗</span></a>
+            <div class="chapter-links">
+              <a class="chapter-text-link" href="#login" data-simulation-login>${t('Abrir simulador', 'Open simulator')} <span aria-hidden="true">↗</span></a>
+              ${scrollLink('lina', t('Conheça a Lina', 'Meet Lina'), 'class="chapter-next"')}
+            </div>
           </div>
         </section>
 
         <section id="lina" class="cinematic-chapter chapter-lina" data-chapter="3" aria-labelledby="lina-title">
-          <p class="chapter-index"><span>04 / 05</span> ${t('GUIA CONVERSACIONAL &amp; EDUCATIVA', 'CONVERSATIONAL LEARNING GUIDE')}</p>
-          <h2 id="lina-title" class="split-heading"><span>${t('Investir fica', 'Investing feels')}</span><span>${t('mais humano.', 'more human.')}</span></h2>
-          <button type="button" class="landing-lina-host lina-character" aria-label="${t('Interagir com a Lina', 'Interact with Lina')}" aria-controls="landing-lina-chat" aria-expanded="false">
+          <div class="lina-intro">
+            <p class="chapter-index"><span>04 / 05</span> ${t('GUIA DA CONTA DEMO', 'DEMO ACCOUNT GUIDE')}</p>
+            <h2 id="lina-title">${t('Conheça a Lina.', 'Meet Lina.')}</h2>
+          </div>
+          <button type="button" class="lina-character" data-lina-slot aria-label="${t('Interagir com a Lina', 'Interact with Lina')}" aria-controls="landing-lina-chat" aria-expanded="false">
             <img class="lina-illustration" src="./assets/lina-ola.webp" loading="lazy" alt="">
           </button>
           <div id="landing-lina-chat" class="landing-lina-chat" hidden>
             <p>${t('Quer que eu te explique a Damlu?', 'Would you like me to explain how Damlu works?')}</p>
             <a href="#home?lina=chat">${t('Abrir chat com a Lina', 'Chat with Lina')} <span aria-hidden="true">↗</span></a>
           </div>
-          <div class="lina-feature-chips" aria-label="${t('Capacidades da Lina', 'What Lina can do')}">
-            <span>${t('Chat &amp; voz em PT/EN', 'Text and voice in PT/EN')}</span>
-            <span>${t('Tour completo da Damlu', 'Guided tour of Damlu')}</span>
-            <span>${t('Regras com citação de fonte', 'Rules with sources')}</span>
-            <span>${t('Zero recomendação financeira', 'No financial advice')}</span>
-          </div>
-          <div class="chapter-bottom">
-            <p>${t('Conheça a Lina. Ela traduz conceitos, explica custos, acompanha você pelo painel e responde sobre toda a plataforma — sem recomendar investimentos.', 'Meet Lina. She explains concepts and costs, guides you through the dashboard and answers questions about the platform without recommending investments.')}</p>
-            <a class="chapter-text-link" href="#education">${t("Abrir " + linaTrailName[0], "Open the " + linaTrailName[1])} <span aria-hidden="true">↗</span></a>
+          <div class="lina-details">
+            <p>${t('A Lina explica conceitos e custos por chat ou voz, em português e inglês. Ela guia você pelo painel e responde sobre a plataforma sem recomendar investimentos.', 'Lina explains concepts and costs by text or voice, in Portuguese and English. She guides you through the dashboard and answers questions about the platform without recommending investments.')}</p>
+            <div class="chapter-links">
+              <a class="chapter-text-link" href="#education">${t("Abrir " + linaTrailName[0], "Open the " + linaTrailName[1])} <span aria-hidden="true">↗</span></a>
+              ${scrollLink('final', t('Concluir o percurso', 'Finish the journey'), 'class="chapter-next"')}
+            </div>
           </div>
         </section>
 
         <section id="final" class="cinematic-chapter chapter-final" data-chapter="4" aria-labelledby="final-title">
           <p class="chapter-index"><span>05 / 05</span> ${t('PRONTO PARA COMEÇAR', 'READY TO GET STARTED')}</p>
           <h2 id="final-title" class="final-heading">${t('O mundo está', 'The world is')}<br><em>${t('ao seu alcance.', 'within reach.')}</em></h2>
-          <img class="landing-lina-host landing-lina-host--final lina-illustration" src="./assets/lina-comemorando.webp" loading="lazy" alt="${t('Lina convidando você a explorar a conta demo', 'Lina inviting you to explore the demo account')}">
+          <div class="lina-finale" data-lina-slot>
+            <img class="lina-illustration" src="./assets/lina-comemorando.webp" loading="lazy" alt="${t('Lina convidando você a explorar a conta demo', 'Lina inviting you to explore the demo account')}">
+          </div>
           <div class="final-action">
             <a class="chapter-cta" href="#login">${t('Explorar a conta demo', 'Explore the demo account')} <span aria-hidden="true">↗</span></a>
             <p>${t('Experiência educativa aberta · valores, carteiras e operações exclusivamente fictícios.', 'An open learning experience. All amounts, portfolios and transactions are fictional.')}</p>
@@ -173,6 +183,7 @@ export function createLandingPage(openSimulation) {
     const menu = page.querySelector('.cinematic-menu');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const stage = page.querySelector('.cinematic-stage');
+    const linaSlots = chapters.map(chapter => chapter.querySelector('[data-lina-slot]'));
     const pointButtons = [...page.querySelectorAll('[data-point]')];
     const pointStatus = page.querySelector('.globe-connections [role="status"]');
     const hoverCard = page.querySelector('.globe-hover-card');
@@ -196,12 +207,13 @@ export function createLandingPage(openSimulation) {
       linaChat.hidden = !open;
       if (open) {
         linaChatChapter = Number(page.dataset.currentChapter);
-        const bounds = linaButton.getBoundingClientRect();
-        const x = pointer?.clientX ?? bounds.left + bounds.width / 2;
-        const y = pointer?.clientY ?? bounds.top + bounds.height * 0.28;
+        const bounds = linaSlots[linaChatChapter]?.getBoundingClientRect();
+        const x = bounds?.width ? bounds.left + bounds.width / 2 : pointer?.clientX ?? innerWidth / 2;
+        const y = bounds?.height ? bounds.top : pointer?.clientY ?? innerHeight / 2;
         const margin = linaChat.offsetWidth / 2 + 12;
+        const minY = menu.closest('header').getBoundingClientRect().bottom + linaChat.offsetHeight + 8;
         linaChat.style.left = `${Math.max(margin, Math.min(innerWidth - margin, x))}px`;
-        linaChat.style.top = `${Math.max(170, Math.min(innerHeight - 16, y - 12))}px`;
+        linaChat.style.top = `${Math.max(minY, Math.min(innerHeight - 16, y - 12))}px`;
       }
       linaButton.setAttribute('aria-expanded', String(open));
       scene?.setLinaInteraction(open ? 'explaining' : linaHovered ? 'curious' : null);
@@ -217,8 +229,8 @@ export function createLandingPage(openSimulation) {
     function hitsLina(event) {
       const target = event.target;
       if (target.closest('.lina-character')) return true;
-      if (target.closest('a, button, input, [role="status"], h1, h2, p, .cinematic-nav, .lina-feature-chips, .landing-lina-chat')) return false;
-      return target.matches('.landing-lina-host--final') || scene?.hitLina(event.clientX, event.clientY);
+      if (target.closest('a, button, input, [role="status"], h1, h2, p, .cinematic-nav, .landing-lina-chat')) return false;
+      return target.matches('.lina-finale img') || scene?.hitLina(event.clientX, event.clientY);
     }
 
     page.addEventListener('pointermove', event => {
@@ -316,7 +328,7 @@ export function createLandingPage(openSimulation) {
         event.preventDefault();
         const target = link.getAttribute('href');
         const navigate = () => link.hasAttribute('data-simulation-login') ? openSimulation() : (location.hash = target);
-        if (reduced.matches || !scene) {
+        if (reduced.matches || !scene || !stage.classList.contains('scene-ready')) {
           navigate();
           return;
         }
@@ -370,7 +382,8 @@ export function createLandingPage(openSimulation) {
         stage.classList.remove('scene-unavailable');
         scene = mountLandingScene(page.querySelector('.cinematic-canvas'), {
           onPoint: choosePoint,
-          onHoverPoint: showHoverCard
+          onHoverPoint: showHoverCard,
+          linaSlots
         });
         if (!scene) stage.classList.add('scene-unavailable');
         scene?.setProgress(getProgress());

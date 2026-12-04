@@ -46,13 +46,34 @@
   display: block;
 }
 
+.cinematic-canvas,
 .cinematic-fallback {
-  background: url('./assets/landing-fallback.webp') center / min(86vw, 620px) auto no-repeat;
-  transition: opacity 0.45s ease;
+  visibility: hidden;
 }
 
-.cinematic-stage.scene-ready .cinematic-fallback {
-  opacity: 0;
+.cinematic-fallback {
+  --fallback-earth: url('./assets/landing-fallback.webp');
+  background: center / min(86vw, 620px) auto no-repeat;
+}
+
+.cinematic-stage.scene-ready .cinematic-canvas {
+  visibility: visible;
+}
+
+.cinematic-stage.scene-unavailable .cinematic-fallback {
+  visibility: visible;
+  background-image: var(--fallback-earth);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-stage .cinematic-fallback {
+    visibility: visible;
+    background-image: var(--fallback-earth);
+  }
+
+  .cinematic-stage.scene-ready .cinematic-canvas {
+    visibility: hidden;
+  }
 }
 
 .cinematic-main {
@@ -296,6 +317,7 @@
 
 .chapter-index span {
   color: #88d4cc;
+  white-space: nowrap;
 }
 
 .split-heading {
@@ -396,26 +418,6 @@
   filter: brightness(1.07);
   transform: translateY(-2px);
   box-shadow: 0 16px 38px rgba(235, 159, 114, 0.44);
-}
-
-.chapter-scroll {
-  position: absolute;
-  z-index: 3;
-  right: clamp(24px, 4vw, 68px);
-  bottom: 32px;
-  text-decoration: none;
-  color: #b8d0cb;
-  font-size: 0.62rem;
-  letter-spacing: 0.2em;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.chapter-scroll span {
-  font-size: 1.2rem;
-  animation: cinematic-scroll 1.8s ease-in-out infinite;
 }
 
 .chapter-text-link {
@@ -588,15 +590,94 @@
   color: #c2dad4;
 }
 
-/* Chapter 4: Lina Spotlight */
-.landing-lina-host {
+.chapter-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 1rem;
+}
+
+.chapter-next {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: 0.65rem;
+  color: #a9e1d7;
+  font-weight: 750;
+  text-underline-offset: 0.3em;
+}
+
+.chapter-next::after {
+  content: '\00a0↓';
+  font-size: 0.9em;
+}
+
+.lina-side-slot {
   position: absolute;
-  z-index: 2;
-  width: min(32vw, 410px);
-  height: min(64vh, 590px);
+  width: min(22vw, 260px);
+  pointer-events: none;
+}
+
+.lina-side-slot--opening {
+  left: 5%;
+  top: 57%;
+  bottom: 14%;
+}
+
+.lina-side-slot--brazil {
+  right: 9%;
+  top: 56%;
+  bottom: 15%;
+}
+
+.lina-side-slot--costs {
   left: 50%;
-  top: 48%;
-  transform: translate(-50%, -50%);
+  top: 35%;
+  bottom: 41%;
+  transform: translateX(-50%);
+}
+
+/* The model and its static illustration share the same reserved space. */
+.chapter-lina {
+  display: grid;
+  grid-template: 'intro model' 1fr 'details model' 1fr / minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.2rem clamp(2rem, 7vw, 8rem);
+  align-items: center;
+  height: auto;
+  min-height: max(100svh, 680px);
+  padding: 7rem max(7%, calc((100% - 1200px) / 2)) 4rem;
+}
+
+.lina-intro {
+  grid-area: intro;
+  align-self: end;
+}
+
+.chapter-lina .chapter-index,
+.chapter-final .chapter-index {
+  position: static;
+  margin-bottom: 0.9rem;
+}
+
+.lina-intro h2 {
+  margin: 0;
+  color: #f4be99;
+  font-size: clamp(2.8rem, 6vw, 6rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.lina-details {
+  grid-area: details;
+  align-self: start;
+}
+
+.lina-details p {
+  max-width: 36ch;
+  margin: 0 0 1.1rem;
+  color: #d8e9e4;
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+  line-height: 1.6;
+  text-shadow: 0 2px 16px #05161f;
 }
 
 .lina-illustration {
@@ -605,12 +686,13 @@
 }
 
 .lina-character {
-  top: 60%;
-  width: clamp(100px, 19vw, 260px);
-  height: 49%;
+  grid-area: model;
+  justify-self: stretch;
+  height: clamp(300px, 58svh, 570px);
+  width: 100%;
   padding: 0;
   border: 0;
-  border-radius: 45%;
+  border-radius: 1.4rem;
   background: transparent;
   cursor: pointer;
 }
@@ -626,7 +708,7 @@
 }
 
 .cinematic-landing.lina-hovered,
-.landing-lina-host--final {
+.lina-finale img {
   cursor: pointer;
 }
 
@@ -659,46 +741,22 @@
   font-weight: 700;
 }
 
-.cinematic-landing:has(.cinematic-stage[data-lina3d='ready']) .lina-illustration {
+.cinematic-landing:has(.cinematic-stage.scene-ready[data-lina3d='ready']) .lina-illustration {
   visibility: hidden;
 }
 
-.chapter-lina .split-heading {
-  top: 44%;
+.chapter-final {
+  display: grid;
+  grid-template-rows: auto auto minmax(205px, 1fr) auto;
+  justify-items: center;
+  align-items: center;
+  row-gap: 0.75rem;
+  height: auto;
+  min-height: max(100svh, 680px);
+  padding: clamp(5.5rem, 12svh, 8rem) 5% clamp(2rem, 6svh, 4.5rem);
 }
 
-.chapter-lina .split-heading span:last-child {
-  color: #f4be99;
-}
-
-.lina-feature-chips {
-  position: absolute;
-  z-index: 3;
-  left: clamp(24px, 4vw, 68px);
-  bottom: 21%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  max-width: 24rem;
-}
-
-.lina-feature-chips span {
-  padding: 0.38rem 0.72rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #dff3ee;
-  background: rgba(9, 36, 46, 0.76);
-  border: 1px solid rgba(126, 194, 186, 0.36);
-  backdrop-filter: blur(10px);
-}
-
-/* Chapter 5: Final Horizon Invitation */
 .final-heading {
-  position: absolute;
-  z-index: 3;
-  top: 17%;
-  width: 100%;
   text-align: center;
   margin: 0;
   font: 800 clamp(3.2rem, 5.8vw, 6.2rem) / 1.02 Manrope, system-ui, sans-serif;
@@ -711,18 +769,18 @@
   color: #f0aa7d;
 }
 
-.landing-lina-host--final {
-  width: min(17vw, 210px);
-  height: min(37vh, 330px);
-  left: 77%;
-  top: 66%;
+.lina-finale {
+  width: min(100%, 360px);
+  height: 100%;
+}
+
+.lina-finale img {
+  width: 100%;
+  height: 100%;
+  max-height: 38svh;
 }
 
 .final-action {
-  position: absolute;
-  z-index: 3;
-  bottom: 9%;
-  width: 100%;
   display: grid;
   justify-items: center;
   gap: 0.75rem;
@@ -762,36 +820,6 @@
   color: #eab38a;
   text-decoration: none;
   font-weight: 700;
-}
-
-@keyframes cinematic-scroll {
-  0%, 100% { translate: 0 -2px; }
-  50% { translate: 0 4px; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .chapter-opening .split-heading span:first-child {
-    animation: cinematic-reveal-left 0.8s 0.2s both cubic-bezier(0.18, 0.72, 0.2, 1);
-  }
-  .chapter-opening .split-heading span:last-child {
-    animation: cinematic-reveal-right 0.8s 0.34s both cubic-bezier(0.18, 0.72, 0.2, 1);
-  }
-  .cinematic-nav {
-    animation: cinematic-rise 0.6s 0.08s both;
-  }
-}
-
-@keyframes cinematic-reveal-left {
-  from { opacity: 0; translate: -18px 0; }
-  to { opacity: 1; translate: 0; }
-}
-@keyframes cinematic-reveal-right {
-  from { opacity: 0; translate: 18px 0; }
-  to { opacity: 1; translate: 0; }
-}
-@keyframes cinematic-rise {
-  from { opacity: 0; translate: 0 12px; }
-  to { opacity: 1; translate: 0; }
 }
 
 @media (max-width: 1080px) {
@@ -902,9 +930,6 @@
     background: #071c25;
     font-size: 0.88rem;
   }
-  .chapter-scroll {
-    display: none;
-  }
   .globe-connections {
     left: 5%;
     right: 5%;
@@ -930,20 +955,18 @@
     font-size: 0.66rem;
     line-height: 1.32;
   }
-  .lina-feature-chips {
-    left: 5%;
-    right: 5%;
-    top: 31%;
-    bottom: auto;
-    gap: 0.3rem;
+  .lina-side-slot { display: none; }
+
+  .chapter-lina {
+    grid-template: 'intro' auto 'model' 1fr 'details' auto / minmax(0, 1fr);
+    gap: 0.9rem;
+    padding: 5.25rem 5% 2rem;
   }
-  .lina-feature-chips span {
-    font-size: 0.64rem;
-    padding: 0.24rem 0.5rem;
-  }
-  .chapter-lina .split-heading {
-    top: 18%;
-  }
+
+  .lina-intro h2 { font-size: clamp(2.1rem, 9.5vw, 3.7rem); }
+  .lina-character { height: clamp(235px, 39svh, 370px); align-self: center; }
+  .chapter-final { min-height: max(100svh, 690px); }
+  .final-heading { font-size: clamp(2.1rem, 10.2vw, 4.2rem); }
   .chapter-bottom {
     left: 5%;
     right: 5%;
@@ -959,20 +982,6 @@
   .chapter-text-link {
     font-size: 0.76rem;
     padding: 0.5rem 0.85rem;
-  }
-  .final-heading {
-    top: 15%;
-    font-size: clamp(2.65rem, 10.2vw, 4.2rem);
-  }
-  .landing-lina-host--final {
-    width: 120px;
-    height: 185px;
-    left: 76%;
-    top: 66%;
-  }
-  .final-action {
-    bottom: 6%;
-    padding-inline: 5%;
   }
   .final-action p {
     font-size: 0.68rem;
@@ -1003,6 +1012,29 @@
 }
 
 @media (max-width: 300px) {
+  .chapter-brazil,
+  .chapter-transparency {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+    height: auto;
+    min-height: 100svh;
+    padding: 5.25rem 5% 2rem;
+  }
+
+  :is(.chapter-brazil, .chapter-transparency) :is(.chapter-index, .split-heading, .globe-connections, .transparency-panel, .chapter-bottom) {
+    position: static;
+  }
+
+  :is(.chapter-brazil, .chapter-transparency) .split-heading {
+    font-size: clamp(1.6rem, 10vw, 2.25rem);
+  }
+
+  .cost-journey,
+  .globe-buttons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .chapter-opening {
     min-height: max(100svh, 35rem);
     height: auto;
@@ -1018,7 +1050,6 @@
     font-size: clamp(1.45rem, 12vw, 2.25rem);
     overflow-wrap: anywhere;
   }
-  .chapter-opening .chapter-index span { white-space: nowrap; }
   .chapter-opening .opening-bottom { margin-top: auto; scroll-margin-top: 64px; }
   .chapter-opening .chapter-cta { max-width: 100%; text-align: center; }
   .cinematic-fallback { background-position: center 82%; }
@@ -1029,15 +1060,6 @@
   .cinematic-brand img { width: 26px; height: 26px; }
   .cinematic-account { white-space: nowrap; }
   .cinematic-menu { flex: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chapter-scroll span {
-    animation: none;
-  }
-  .cinematic-fallback {
-    transition: none;
-  }
 }
 
 .landing-language {

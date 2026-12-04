@@ -122,7 +122,7 @@ export function mountLinaModel(parent, {
   }
 
   function transitionWeight(action, blend) {
-    const progress = blend.elapsed / FADE_SECONDS;
+    const progress = THREE.MathUtils.smoothstep(blend.elapsed, 0, FADE_SECONDS);
     return THREE.MathUtils.lerp(blend.weights.get(action) ?? 0, Number(action === blend.target), progress);
   }
 
@@ -147,7 +147,7 @@ export function mountLinaModel(parent, {
     if (!weights.has(next)) weights.set(next, 0);
 
     currentAction = next;
-    if (!reuse) next.reset();
+    if (!reuse || next.time >= next.getClip().duration) next.reset();
     next.paused = false;
     next.setEffectiveTimeScale(1).setEffectiveWeight(1);
     const once = ONE_SHOTS.has(state);
@@ -166,14 +166,9 @@ export function mountLinaModel(parent, {
       transition = null;
       return;
     }
-    transition = { target: next, weights, elapsed: 0, manual: Boolean(interrupted) };
-    if (interrupted) {
-      // A native crossfade starts its outgoing action at full weight. On
-      // interruption, continue from the mixture already visible on screen.
-      for (const [action, weight] of weights) action.setEffectiveWeight(weight);
-    } else {
-      previous.crossFadeTo(next, FADE_SECONDS, false);
-    }
+    // Keep the visible action weights when a new state interrupts a fade.
+    transition = { target: next, weights, elapsed: 0 };
+    for (const [action, weight] of weights) action.setEffectiveWeight(weight);
   }
 
   function onFinished({ action }) {
@@ -263,9 +258,7 @@ export function mountLinaModel(parent, {
       restoreProceduralPose();
       if (transition) {
         transition.elapsed = Math.min(FADE_SECONDS, transition.elapsed + dt);
-        if (transition.manual) {
-          for (const action of transition.weights.keys()) action.setEffectiveWeight(transitionWeight(action, transition));
-        }
+        for (const action of transition.weights.keys()) action.setEffectiveWeight(transitionWeight(action, transition));
       }
       mixer.update(reducedMotion ? 0 : dt);
       if (transition?.elapsed === FADE_SECONDS) {
@@ -367,18 +360,18 @@ export function mountLinaPortrait(host, { framed = 'bust' } = {}) {
   host.append(canvas);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff1de, 0x24555e, 1.95));
+  scene.add(new THREE.HemisphereLight(0xfff1de, 0x24555e, 1.35));
 
-  const keyLight = new THREE.DirectionalLight(0xffe6cc, 2.45);
-  keyLight.position.set(-2.1, 2.9, 3.8);
+  const keyLight = new THREE.DirectionalLight(0xffe6cc, 1.65);
+  keyLight.position.set(-2.1, 1.45, 3.8);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x64e2ec, 1.55);
-  rimLight.position.set(2.3, 2.1, -2.6);
+  const rimLight = new THREE.DirectionalLight(0x64e2ec, 0.95);
+  rimLight.position.set(2.3, 1.35, -2.6);
   scene.add(rimLight);
 
   const fillLight = new THREE.PointLight(0xb9d8ff, 1.35, 7);
@@ -444,8 +437,6 @@ export function mountLinaPortrait(host, { framed = 'bust' } = {}) {
     if (!visible || paused || motion.matches || document.hidden || lost) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    keyLight.position.x = -2.1 + pointerX * 0.65;
-    keyLight.position.y = 2.9 - pointerY * 0.45;
     model.update(dt, focus?.x ?? pointerX, focus?.y ?? pointerY);
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
