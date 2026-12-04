@@ -4,7 +4,7 @@ Referência: `docs/contexto/HACKLAB_GLINA_2026_DOSSIE.md`, seção 10, “O que 
 
 | Item | Implementação local verificável | Pendente para afirmar atendimento integral |
 |---|---|---|
-| D01 | Cinco lições, pré/pós por conceito, questionário educativo de perfil, roteiro de validação com usuários, voz Vapi opcional e simulação quantitativa de diversificação com fallback. | Ensaiar voz e compreensão com participantes e dispositivos reais; validar adequação pedagógica dos perfis. |
+| D01 | Trilhas Adulto e Adolescente em PT/EN com nivelamento. Revisão espaçada com cartões e perguntas, XP diário e missão semanal. Histórias por unidade, ajuda contextual da Lina, modo foco e caderno salvo por trilha. Meu progresso mostra resultados por lição e lembrança após sete dias. | Ensaiar voz e compreensão com participantes e dispositivos reais e validar a adequação pedagógica dos níveis. |
 | D02 | Cálculo determinístico, recibo, cenários A/B, tabela e memória de cálculo, KYC fictício e checklist em fixtures. | Teste do recibo com iniciante; entrada deve ser reduzida a um campo no fluxo principal, mantendo parâmetros em área de detalhes. |
 | D03 | 12 meses para 3 perfis, reconciliação, explicação de ganhos/perdas e fontes clicáveis, perguntas PT/EN com abstenção. | Teste com 3 pessoas, controle de acesso e painel de assessor/gestor com backend. |
 | D04 | Jornada de 4 etapas com CPF, CEP e datas validadas, comprovante obrigatório, cofre com OCR simulado, busca, parecer fictício e decisão humana na tela. | Documentos e fontes reais, proteção de dados, identidade do analista e revisão operacional. |
