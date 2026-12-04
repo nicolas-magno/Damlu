@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { quotePurchaseFunding } from "../dist/currency.js";
 import { createInvestorStore } from '../dist/investor-store.js';
 
 function setup() {
@@ -22,7 +23,7 @@ test('Pix, conversion, buy and sell are shared and persist by account', () => {
   assert.equal(store.get().balances.BRL, 500);
   assert.equal(store.exchange({from:'BRL', to:'USD', debit:125, credit:24}).ok, true);
   assert.equal(store.trade({side:'buy', id:'test', name:'Cota Teste', currency:'USD', price:10, quantity:2, fee:1}).ok, true);
-  assert.deepEqual(store.get().balances, {BRL:375, USD:3, EUR:0});
+  assert.deepEqual(store.get().balances, {BRL:375, USD:3, EUR:0, GBP:0});
   assert.equal(store.get().positions[0].quantity, 2);
   assert.equal(store.trade({side:'sell', id:'test', name:'Cota Teste', currency:'USD', price:10, quantity:1}).ok, true);
   assert.equal(reload().get().balances.USD, 13);
@@ -76,4 +77,19 @@ test('late Pix records do not alter account balances or positions in earlier sna
   assert.equal(feb.positions[0].quantity,3);
   assert.equal(latest.balances.BRL,500);
   assert.equal(latest.positions[0].quantity,3);
+});
+
+test("a reviewed EUR purchase converts only the shortfall from BRL and rejects a stale quote", () => {
+  const { store, reload } = setup();
+  store.syncPix({ ...cash, amountCents: 200_000 });
+  const order = { side: "buy", id: "euro-liquidity", currency: "EUR", quantity: 1, price: 25, fee: 0.13 };
+  const funding = quotePurchaseFunding(25.13, "EUR", store.get().balances);
+  assert.equal(store.trade({ ...order, funding }).ok, true);
+  assert.equal(reload().get().positions[0].quantity, 1);
+  assert.equal(reload().get().balances.BRL, Number((2000 - funding.debit).toFixed(2)));
+  assert.deepEqual(store.get().movements.slice(0, 2).map(move => move.kind), ["buy", "conversion"]);
+  store.exchange({ from: "BRL", to: "EUR", debit: 51, credit: 10 });
+  const previous = store.get();
+  assert.deepEqual(store.trade({ ...order, funding }), { ok: false, reason: "funding_changed" });
+  assert.deepEqual(store.get(), previous);
 });

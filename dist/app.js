@@ -1,5 +1,6 @@
 import { preferredLanguage } from "./language.js";
-import { linaTrailName } from "./education-copy.js";
+import { pages, renderFeatureSearch, bindFeatureSearch } from "./features/feature-search.js";
+import { currencies } from "./currency.js";
 import { createPanelMenu } from "./features/panel-menu.js";
 import { bindLinaGuidance, installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
@@ -30,22 +31,7 @@ const areas = [
   { id: "onboarding", icon: "✓", names: ["Planejar e proteger", "Plan and protect"], pages: ["onboarding", "succession", "trust"] },
   { id: "education", icon: "✦", names: ["Aprender", "Learn"], pages: ["education", "compliance"] }
 ];
-const pages = [
-  ["home","Portfólio","Portfolio","◈"],
-  ["pix","Depositar","Deposit","⇢"],
-  ["simulation","Simulador de cotas","Share simulator","↗"],
-  ["assets","Explorar ativos","Explore assets","◇"],
-  ["token","Minhas cotas","My shares","◇"],
-  ["market","Mercado secundário","Secondary market","⇄"],
-  ["statement","Extrato e impostos","Statement and tax","▤"],
-  ["advisor","Painel do assessor","Advisor dashboard","▤"],
-  ["onboarding","Cadastro","Verification","▣"],
-  ["succession","Sucessão","Succession","♧"],
-  ["trust","Segurança","Security","◎"],
-  ["education",...linaTrailName,"✦"],
-  ["compliance","Documentos e ajuda","Documents and help","✓"],
-  ["sandbox","Laboratório","Sandbox","⚙"]
-];
+
 
 const image = pose => "./assets/lina-" + pose + ".webp";
 
@@ -95,7 +81,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
 
   const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget, linaFeedback,
     linaHelp: topic => renderLinaHelp(topic, { T, esc, image }) };
-  const education = createEducationPage({ ...context, learningAccount: profile.walletId, learningStorage: window.localStorage });
+  const education = createEducationPage({ ...context, statementAnswer: (question, lang) => statement.statementQuestion(question, lang), learningAccount: profile.walletId, learningStorage: window.localStorage });
   const statement = createStatementPage(context);
   const market = createMarketPage(context);
   const screens = {
@@ -200,6 +186,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
       linaFeedback("error", "Confira o campo destacado para continuar.", "Review the highlighted field to continue.");
     }, true);
     panelMenu.bind($(".app-shell"));
+    bindFeatureSearch($(".app-shell"), T);
     for (const dialog of document.querySelectorAll(".investor-dialog")) {
       dialog.addEventListener("close", () => {
         if (!document.querySelector(".investor-dialog[open]") && lastDialogTrigger?.isConnected) lastDialogTrigger.focus();
@@ -225,8 +212,8 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     $("#investor-nav").setAttribute("aria-label",T("Navegação principal","Main navigation"));
     $("#investor-mobile").setAttribute("aria-label",T("Navegação móvel","Mobile navigation"));
     updateFragment($("#investor-crumb"), `<strong>${current ? T(...current.names) : T("Laboratório","Sandbox")}</strong>`);
-    updateFragment($("#investor-controls"), `<span class="demo-label">${T("Simulação","Simulation")}</span>
-      <select id="investor-currency" aria-label="${T("Moeda base","Base currency")}">${["BRL","USD","EUR"].map(code => `<option value="${code}" ${code === prefs.currency ? "selected" : ""}>${code}</option>`).join("")}</select>
+    updateFragment($("#investor-controls"), `${policyGuest ? "" : renderFeatureSearch(T)}
+      <select id="investor-currency" aria-label="${T("Moeda base","Base currency")}">${currencies.map(code => `<option value="${code}" ${code === prefs.currency ? "selected" : ""}>${code}</option>`).join("")}</select>
       <button class="investor-icon" type="button" data-action="investor-private" aria-label="${privacyLabel}" title="${privacyLabel}" aria-pressed="${prefs.private}"><span class="privacy-icon ${prefs.private ? "private" : ""}" aria-hidden="true"></span></button>
       <button class="investor-icon" type="button" data-action="investor-notices" aria-label="${T("Notificações","Notifications")}${unread ? " · " + unread : ""}" title="${T("Notificações","Notifications")}"><span aria-hidden="true">♧</span>${unread ? `<sup>${unread}</sup>` : ""}</button>
       <div class="locale investor-locale" role="group" aria-label="${T("Idioma","Language")}"><button type="button" data-lang="pt" aria-pressed="${state.lang === "pt"}" class="${state.lang === "pt" ? "active" : ""}">PT</button><button type="button" data-lang="en" aria-pressed="${state.lang === "en"}" class="${state.lang === "en" ? "active" : ""}">EN</button></div>
@@ -245,7 +232,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
   }
 
   function paintAccount() {
-    const { prefs, kyc } = investor.get();
+    const { kyc } = investor.get();
     const labels = {
       pending:T("Pendente","Pending"), draft:T("Rascunho","Draft"),
       review:T("Em revisão","Under review"), rejected:T("Ajustes necessários","Changes required"),
@@ -254,7 +241,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     updateFragment($("#investor-account"), `<div class="investor-dialog-head"><h2 id="investor-account-title">${T("Sua conta","Your account")}</h2>${closeButton()}</div>
       <p class="investor-account-id">${esc(profile.email)}</p>
       <p>${T("Cadastro","Verification")} <strong>${labels[kyc.status] ?? labels.pending}</strong></p>
-      <label class="investor-switch"><input type="checkbox" id="investor-pro" ${prefs.mode === "pro" ? "checked" : ""}><span>${T("Modo Pro","Pro mode")}</span></label>
       <div class="locale account-language" role="group" aria-label="${T("Idioma","Language")}"><button type="button" data-lang="pt" aria-pressed="${state.lang === "pt"}" class="${state.lang === "pt" ? "active" : ""}">PT</button><button type="button" data-lang="en" aria-pressed="${state.lang === "en"}" class="${state.lang === "en" ? "active" : ""}">EN</button></div>
       <div class="investor-account-links">
         <button type="button" class="btn outline" data-page="onboarding">${T("Perfil e cadastro","Profile and verification")}</button>
@@ -417,7 +403,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
   });
   document.addEventListener("change", event => {
     if (event.target.id === "investor-currency") investor.setPreference("currency",event.target.value);
-    else if (event.target.id === "investor-pro") investor.setPreference("mode",event.target.checked ? "pro" : "simple");
     else if (event.target.id === "investor-sandbox") investor.setPreference("sandbox",event.target.checked);
     else screens[state.page].onChange?.(event);
   });

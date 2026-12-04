@@ -24,8 +24,8 @@ export const linaAreas = [
     'home',
     'Portfólio',
     'Portfolio',
-    'No Portfólio você vê o resumo fictício de saldos em BRL, USD e EUR, evolução patrimonial e atalhos para depositar, converter ou investir. É o ponto de partida e de chegada de todas as operações simuladas.',
-    'In Portfolio you see your fictional BRL, USD and EUR balances, simulated performance history, and shortcuts to deposit, exchange or invest. Every simulated operation reflects back here.'
+    'No Portfólio você vê o resumo fictício de saldos em BRL, USD, EUR e GBP, evolução patrimonial e atalhos para depositar, converter ou investir. É o ponto de partida e de chegada de todas as operações simuladas.',
+    'In Portfolio you see your fictional BRL, USD, EUR and GBP balances, simulated performance history, and shortcuts to deposit, exchange or invest. Every simulated operation reflects back here.'
   ],
   [
     'pix',
@@ -38,8 +38,8 @@ export const linaAreas = [
     'simulation',
     'Câmbio',
     'Currency exchange',
-    'No Câmbio você converte saldo fictício entre BRL, USD e EUR vendo cotação base, spread de 2%, IOF de 1% e tarifa fixa antes de confirmar — preparando saldo para explorar Ativos.',
-    'In Currency exchange you convert fictional balances across BRL, USD and EUR while reviewing the base rate, 2% spread, 1% IOF tax and fixed fee up front before exploring Assets.'
+    'No Câmbio você converte saldo fictício entre BRL, USD, EUR e GBP vendo cotação base, spread de 2%, IOF de 1% e tarifa fixa antes de confirmar — preparando saldo para explorar Ativos.',
+    'In Currency exchange you convert fictional balances across BRL, USD, EUR and GBP while reviewing the base rate, 2% spread, 1% IOF tax and fixed fee up front before exploring Assets.'
   ],
   [
     'assets',
@@ -143,6 +143,11 @@ function describeScreenData(screen, data, en) {
     return en
       ? 'The user calculated a fictional contribution of ' + amount + ' and got ' + data.shares + ' shares.'
       : 'O usuário calculou um aporte fictício de ' + amount + '. Resultado: ' + data.shares + ' cotas.';
+  }
+  if (screen === 'statement' && /^20\d{2}-\d{2}$/.test(data.period ?? '')) {
+    const amounts = ['closing', 'performance', 'fees', 'deposits', 'redemptions', 'withholdingBRL']
+      .filter(key => Number.isFinite(data[key])).map(key => `${key}=${data[key]}`).join(', ');
+    return `Fictional statement: ${String(data.profile).slice(0, 60)}, ${data.period}, ${data.currency}. ${amounts}. Tax year: ${data.taxYear}. Withholding is in BRL.`;
   }
   if (screen === 'market') {
     const last = data.lastOperation?.[en ? 'en' : 'pt'];

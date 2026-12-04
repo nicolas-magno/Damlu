@@ -1,8 +1,8 @@
+import { currencies } from "../currency.js";
 import { cashFlowHistory, monthKey, monthlyPerformance, portfolioTotals, snapshotsInOrder } from "./investor-report.js";
 
 const ranges = [["1M", 1], ["6M", 6], ["1A", 12], ["all", 0]];
-const currencies = ["BRL", "USD", "EUR"];
-const currencyColors = ["#076454", "#ca744b", "#729f8d"];
+const currencyColors = ["#076454", "#ca744b", "#729f8d", "#534989"];
 const closedOrders = new Set(["settled", "completed", "canceled", "cancelled", "failed", "rejected"]);
 
 function shiftMonth(period, offset) {
@@ -58,6 +58,9 @@ export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, learni
     const contributions = timelinePoints(points.map(point => point.contributed), floor, ceiling);
     const area = `polygon(1% 100%, ${totals.map(([x, y]) => `${x}% ${y}%`).join(",")}, 99% 100%)`;
     const ticks = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
+    const last = points.at(-1);
+    const initial = points[0].total;
+    const change = value => initial ? percent(value / initial - 1, true) : "—";
     const label = T("Evolução patrimonial e total líquido aportado", "Portfolio value and net contributions");
     return `<div class="portfolio-chart" role="img" aria-label="${label}">
       <div class="portfolio-chart-area" style="clip-path:${area}"></div>
@@ -65,10 +68,10 @@ export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, learni
       <div class="portfolio-chart-line portfolio-chart-total" style="clip-path:${lineShape(totals)}"></div>
     </div>
     <div class="portfolio-chart-ticks">${ticks.map(index => `<span>${esc(labelMonth(points[index].period))}</span>`).join("")}</div>
-    <ul class="portfolio-legend"><li><i></i>${T("Patrimônio", "Portfolio value")}</li><li><i></i>${T("Aportes líquidos", "Net contributions")}</li></ul>
+    <ul class="portfolio-legend"><li><i></i>${T("Patrimônio", "Portfolio value")} · ${fmtMoney(last.total, prefs.currency)} · ${change(last.total)}</li><li><i></i>${T("Aportes líquidos", "Net contributions")} · ${fmtMoney(last.contributed, prefs.currency)}</li></ul>
     <details class="portfolio-chart-details"><summary>${T("Ver dados do gráfico", "View chart data")}</summary><div class="table-wrap"><table class="data-table">
-      <thead><tr><th>${T("Mês", "Month")}</th><th>${T("Patrimônio", "Portfolio value")}</th><th>${T("Aportes líquidos", "Net contributions")}</th></tr></thead>
-      <tbody>${points.map(point => `<tr><th scope="row">${point.period}</th><td>${fmtMoney(point.total, prefs.currency)}</td><td>${fmtMoney(point.contributed, prefs.currency)}</td></tr>`).join("")}</tbody>
+      <thead><tr><th>${T("Mês", "Month")}</th><th>${T("Patrimônio", "Portfolio value")}</th><th>${T("Aportes líquidos", "Net contributions")}</th><th>${T("Variação do patrimônio desde o início", "Portfolio value change since start")}</th></tr></thead>
+      <tbody>${points.map(point => `<tr><th scope="row">${point.period}</th><td>${fmtMoney(point.total, prefs.currency)}</td><td>${fmtMoney(point.contributed, prefs.currency)}</td><td>${change(point.total)}</td></tr>`).join("")}</tbody>
     </table></div></details>`;
   }
 

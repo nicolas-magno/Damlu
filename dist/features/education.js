@@ -25,7 +25,7 @@ const learningHints = {
   record: ["Veja qual fato está no registro e qual conclusão depende de conferir outra fonte.", "Check which fact is in the record and which conclusion calls for another source."]
 };
 
-export function createEducationPage({ app, $, T, image, esc, toast, shell, paintWidget, learningAccount, learningStorage }) {
+export function createEducationPage({ statementAnswer, app, $, T, image, esc, toast, shell, paintWidget, learningAccount, learningStorage }) {
   const trail = createLearningTrail({ account: learningAccount, storage: learningStorage });
   const state = {
     lessonOpen: false,
@@ -225,7 +225,11 @@ export function createEducationPage({ app, $, T, image, esc, toast, shell, paint
     }
     state.chatHistory.push({ role: "user", content: text });
     state.chatError = "";
-    if (tourLocale || area) {
+    const statementTopic = app.page === "statement" || /extrato|statement|central fiscal|tax center|imposto retido|withholding/i.test(text);
+    const statementReply = !tourLocale && !selectedArea && statementTopic ? statementAnswer?.(text, lang) : null;
+    if (statementReply) {
+      state.chatHistory.push({ role: "assistant", content: statementReply, lang, source: "local" });
+    } else if (tourLocale || area) {
       const content = area ? area[lang === "en" ? 4 : 3] : localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
       state.chatHistory.push({ role: "assistant", content, lang, tour: Boolean(tourLocale), page: area?.[0] });
     } else {

@@ -30,7 +30,7 @@ if (server) {
 }
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined,headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const failures=[];
-const ctaName = /Explorar a conta global/i;
+const ctaName = /Acessar conta/i;
 
 async function assertNoOverflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Horizontal overflow');
@@ -49,17 +49,10 @@ async function assertLinaHasRoom(section) {
 }
 
 async function assertOpeningLayout(page) {
-  const opening = page.locator('.opening-bottom');
-  await opening.evaluate(el => el.scrollIntoView({block:'end', behavior:'instant'}));
-  await opening.evaluate(el => {
-    const copy = el.querySelector('.opening-lead').getBoundingClientRect();
-    const cta = el.querySelector('.chapter-cta').getBoundingClientRect();
-    const nav = document.querySelector('.cinematic-nav').getBoundingClientRect();
-    if ([copy, cta].some(box => box.left < 0 || box.right > innerWidth + 1 ||
-      box.top < nav.bottom || box.bottom > innerHeight + 1) || copy.bottom >= cta.top) {
-      throw Error('Opening text or CTA is clipped or obstructed');
-    }
-  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const opening = page.locator('.chapter-opening');
+  assert.deepEqual(await opening.locator('h1, p, a').evaluateAll(nodes => nodes.map(node => node.tagName)), ['H1']);
+  assert.equal(await page.getByRole('progressbar', {name:'Progressão na página'}).getAttribute('value'), '0');
   await page.getByRole('link', {name: ctaName}).click({trial:true});
 }
 
@@ -229,7 +222,7 @@ try {
     const fps = await frameRate(page);
     assert.equal(await page.getByRole('button', {name: 'Efeitos 3D'}).count(), 0);
     assert.equal(await page.locator('.cinematic-canvas canvas').count(), 1);
-    await page.getByRole('link',{name:/Explorar a conta global/i}).click();
+    await page.getByRole('link',{name:/Acessar conta/i}).click();
     await page.getByRole('heading',{name:/login/i}).waitFor();
     if(name==='desktop') await page.screenshot({path:`${out}/login.png`});
     const timing=await page.evaluate(()=>({fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime,dom:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd}));
@@ -244,9 +237,11 @@ try {
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
       await routePage.waitForURL('**/#simulation');
       await routePage.goto(base);
-      await routePage.locator('#historia').evaluate(section => section.scrollIntoView());
-      await routePage.getByRole('link', {name:/Entenda o câmbio/i}).click();
-      await routePage.getByRole('heading', {name:/login/i}).waitFor();
+      await routePage.getByRole('button', {name:'Buscar funcionalidades'}).click();
+      const search = routePage.getByRole('dialog', {name:'Funcionalidades'});
+      await search.getByRole('searchbox').fill('cambio');
+      await search.getByRole('link', {name:/Câmbio e conversão/i}).click();
+      await routePage.waitForURL('**/#simulation/cambio');
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
@@ -455,10 +450,12 @@ try {
   }
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
   await page.goto(base);
-  await page.locator('.cinematic-fallback').waitFor();
+  await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
   await page.getByRole('button', { name: 'Abrir menu' }).click();
+  const canvasBeforeLanguage = await page.locator('.cinematic-canvas canvas').elementHandle();
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await page.getByRole('heading', { name: 'Your money without borders.' }).waitFor();
+  assert.equal(await page.locator('.cinematic-canvas canvas').evaluate((canvas, original) => canvas === original, canvasBeforeLanguage), true);
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await page.reload();
   await page.getByRole('link', { name: 'Sign in' }).click();
@@ -474,11 +471,9 @@ try {
   await page.getByRole('button', { name: 'PT', exact: true }).click();
   await page.getByRole('button', { name: 'Abrir menu' }).click();
   await page.getByRole('heading', { name: 'Seu dinheiro sem fronteiras.' }).waitFor();
-  assert.equal(await page.locator('.cinematic-canvas canvas').count(),0);
-  await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
-  await page.emulateMedia({reducedMotion: 'reduce'});
-  await page.locator('.cinematic-canvas canvas').waitFor({state:'detached'});
+  assert.equal(await page.locator('.cinematic-canvas canvas').count(), 1);
+  assert.equal(await page.locator('.cinematic-fallback, .lina-illustration').count(), 0);
   await openLoginByKeyboard(page);
   await page.close();
 
@@ -486,7 +481,7 @@ try {
   await noWebGL.addInitScript(disableWebGL);
   await noWebGL.goto(base);
   await noWebGL.locator('.cinematic-stage.scene-unavailable').waitFor();
-  assert(await noWebGL.locator('.cinematic-fallback').isVisible());
+  assert.equal(await noWebGL.locator('.cinematic-fallback').count(), 0);
   await assertOpeningLayout(noWebGL);
   await noWebGL.screenshot({path:`${out}/fallback.png`, animations:'disabled'});
   await assertNoOverflow(noWebGL);
@@ -494,7 +489,7 @@ try {
   await noWebGL.getByRole('link', {name: 'Lina', exact: true}).press('Enter');
   await noWebGL.locator('#lina h2').waitFor();
   assert.equal(await noWebGL.evaluate(() => document.activeElement.id), 'lina-title');
-  assert(await noWebGL.locator('#lina .lina-illustration').isVisible());
+  assert.equal(await noWebGL.locator('#lina .lina-illustration').count(), 0);
   await noWebGL.goto(base);
   await openLoginByKeyboard(noWebGL);
   await noWebGL.close();

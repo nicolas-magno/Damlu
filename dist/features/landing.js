@@ -1,3 +1,5 @@
+import { updateFragment } from "../render-fragment.js";
+import { renderFeatureSearch, bindFeatureSearch } from "./feature-search.js";
 import { preferredLanguage } from "../language.js";
 import { linaTrailName } from "../education-copy.js";
 
@@ -11,29 +13,24 @@ export function createLandingPage(openSimulation) {
     ['São Paulo', t('BRL · Origem', 'BRL · Origin'), t('Ponto de partida ilustrativo em reais na conta demonstrativa.', 'Illustrative starting point in Brazilian reais in the demo account.')],
     [t('Nova York', 'New York'), t('USD · Dólar', 'USD · Dollar'), t('A conexão ilustra a etapa educativa em dólares, sem cotação real.', 'Explore a simulated conversion to US dollars using an illustrative rate.')],
     [t('Lisboa', 'Lisbon'), 'EUR · Euro', t('A conexão ilustra a etapa educativa em euros, sem transação real.', 'Explore a simulated conversion to euros without making a transaction.')],
-    [t('Londres', 'London'), t('GBP · Libra', 'GBP · Pound'), t('A conexão ilustra a diversificação internacional em cenário fictício.', 'Explore international diversification in a fictional scenario.')]
+    [t('Londres', 'London'), t('GBP · Libra', 'GBP · Pound'), t('A conexão ilustra a diversificação internacional em cenário fictício.', 'Explore international diversification in a fictional scenario.')],
+    [t('Zurique', 'Zurich'), t('CHF · Franco suíço', 'CHF · Swiss franc'), t('Conexão ilustrativa na Suíça.', 'Illustrative connection in Switzerland.')],
+    [t('Tóquio', 'Tokyo'), t('JPY · Iene', 'JPY · Yen'), t('Conexão ilustrativa no Japão.', 'Illustrative connection in Japan.')],
+    [t('Singapura', 'Singapore'), t('SGD · Dólar de Singapura', 'SGD · Singapore dollar'), t('Conexão ilustrativa em Singapura.', 'Illustrative connection in Singapore.')]
   ];
 
   const costSteps = () => [
     ['01', t('APORTE EM BRL', 'BRL DEPOSIT'), t('Você informa um único valor fictício em reais antes de iniciar qualquer simulação.', 'Enter a fictional amount in Brazilian reais to start the simulation.')],
     ['02', t('COTAÇÃO + SPREAD', 'EXCHANGE RATE + SPREAD'), t('A conversão separa claramente o câmbio base demonstrativo do spread da estrutura.', 'See the illustrative base rate and the exchange spread separately.')],
-    ['03', t('IOF + TARIFAS', 'IOF + FEES'), t('Impostos e tarifas fixas fictícias aparecem abertos linha a linha antes da confirmação.', 'Review the simulated taxes and fixed fees line by line before confirming.')],
+    ['03', t('IOF + TARIFA', 'IOF + FEES'), t('Impostos e tarifas fixas fictícias aparecem abertos linha a linha antes da confirmação.', 'Review the simulated taxes and fixed fees line by line before confirming.')],
     ['04', t('VALOR ALOCADO', 'ALLOCATED AMOUNT'), t('O recibo mostra quantas cotas resultam e para onde vai eventual saldo residual.', 'The receipt shows how many units you receive and where any remaining balance goes.')]
-  ];
-
-  const chapterRail = () => [
-    ['top', '01', t('Mundo', 'World')],
-    ['historia', '02', t('Brasil', 'Brazil')],
-    ['transparencia', '03', t('Transparência', 'Transparency')],
-    ['lina', '04', 'Lina'],
-    ['final', '05', t('Convite', 'Invitation')]
   ];
 
   function render() {
     language = preferredLanguage();
     return `<div class="cinematic-landing" id="top">
-      <div class="cinematic-stage" role="img" aria-label="${t('Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas', '3D illustration of Lina, Earth and international connections')}">
-        <div class="cinematic-fallback" aria-hidden="true"></div>
+      <div class="cinematic-stage" data-preserve-dom role="img" aria-label="${t('Cena tridimensional ilustrativa com a Lina, a Terra e as conexões internacionais ilustrativas', '3D illustration of Lina, Earth and international connections')}">
+
         <div class="cinematic-canvas" aria-hidden="true"></div>
         <div class="globe-hover-card" hidden aria-hidden="true">
           <span class="globe-hover-code"></span>
@@ -50,25 +47,16 @@ export function createLandingPage(openSimulation) {
           ${['pt', 'en'].map(lang => `<button type="button" data-lang="${lang}" aria-pressed="${lang === language}">${lang.toUpperCase()}</button>`).join('')}
         </div>
         </nav>
+        ${renderFeatureSearch(t)}
         <a class="cinematic-account" href="#login">${t('Acessar conta', 'Sign in')} <span aria-hidden="true">↗</span></a>
       </header>
 
-      <aside class="cinematic-rail" aria-label="${t('Capítulos da apresentação', 'Presentation chapters')}">
-        ${chapterRail().map(([target, num, label], idx) =>
-          scrollLink(target, `<span class="rail-num">${num}</span><span class="rail-label">${label}</span>`, `data-rail="${idx}" ${idx === 0 ? 'aria-current="step"' : ''}`)
-        ).join('')}
-      </aside>
+      <progress class="cinematic-rail" max="4" value="0" aria-label="${t('Progressão na página', 'Page progress')}"></progress>
 
       <main class="cinematic-main">
         <section class="cinematic-chapter chapter-opening" data-chapter="0" aria-labelledby="landing-title">
-          <p class="chapter-index"><span>01 / 05</span> ${t('CONTA GLOBAL DEMO · SIMULAÇÃO EDUCATIVA', 'GLOBAL DEMO ACCOUNT · EDUCATIONAL SIMULATION')}</p>
           <h1 id="landing-title" class="split-heading" aria-label="${t('Seu dinheiro sem fronteiras.', 'Your money without borders.')}"><span>${t('Seu dinheiro', 'Your money')}</span><span>${t('sem fronteiras.', 'without borders.')}</span></h1>
           <div class="lina-side-slot lina-side-slot--opening" data-lina-slot aria-hidden="true"></div>
-          <div class="opening-bottom">
-            <p class="opening-lead">${t('Explore câmbio, cotas tokenizadas, sucessão e proteção em uma jornada tridimensional guiada pela Lina — 100% com valores fictícios.', 'Explore currency exchange, tokenized units, inheritance and safeguards on a 3D journey guided by Lina. All amounts are fictional.')}</p>
-            <a class="chapter-cta" href="#login">${t('Explorar a conta global', 'Explore the global account')} <span aria-hidden="true">↗</span></a>
-            ${scrollLink('historia', t('Siga as rotas do câmbio', 'Follow the currency routes'), 'class="chapter-next"')}
-          </div>
         </section>
 
         <section id="historia" class="cinematic-chapter chapter-brazil" data-chapter="1" aria-labelledby="brazil-title">
@@ -76,18 +64,13 @@ export function createLandingPage(openSimulation) {
           <h2 id="brazil-title" class="split-heading"><span>${t('Do Brasil', 'From Brazil')}</span><span>${t('para o mundo.', 'to the world.')}</span></h2>
           <div class="lina-side-slot lina-side-slot--brazil" data-lina-slot aria-hidden="true"></div>
           <div class="globe-connections" role="group" aria-label="${t('Pontos ilustrativos no globo', 'Illustrative locations on the globe')}">
-            <span class="hud-kicker">${t('PASSE O MOUSE NO GLOBO OU SELECIONE UM PONTO', 'HOVER OVER THE GLOBE OR SELECT A LOCATION')}</span>
-            <div class="globe-buttons">${connections().map(([name, badge], index) =>
+            <div class="globe-buttons">${connections().slice(0, 4).map(([name, badge], index) =>
               `<button type="button" data-point="${index}" aria-pressed="false"><b>${name}</b><small aria-hidden="true">${badge}</small></button>`
             ).join('')}</div>
-            <p role="status">${t('Escolha um ponto para explorar rotas educativas entre moedas.', 'Choose a location to explore how currencies connect.')}</p>
+            <p role="status"></p>
           </div>
           <div class="chapter-bottom">
             <p>${t('Reais, dólares e euros no mesmo percurso. As conexões no globo ilustram possibilidades didáticas, não transações ou cotações reais.', 'Follow reais, dollars and euros on the same journey. The routes illustrate how currencies connect. All transactions and rates are fictional.')}</p>
-            <div class="chapter-links">
-              <a class="chapter-text-link" href="#login" data-simulation-login>${t('Entenda o câmbio', 'Explore currency exchange')} <span aria-hidden="true">↗</span></a>
-              ${scrollLink('transparencia', t('Veja como o câmbio é calculado', 'See how the exchange is calculated'), 'class="chapter-next"')}
-            </div>
           </div>
         </section>
 
@@ -96,18 +79,16 @@ export function createLandingPage(openSimulation) {
           <h2 id="transparency-title" class="split-heading"><span>${t('Cada centavo', 'Every cent')}</span><span>${t('explicado.', 'explained.')}</span></h2>
           <div class="lina-side-slot lina-side-slot--costs" data-lina-slot aria-hidden="true"></div>
           <div class="transparency-panel">
-            <p class="illustrative-note">${t('VISUALIZAÇÃO ILUSTRATIVA · NAVEGUE PELAS ETAPAS', 'ILLUSTRATIVE EXAMPLE · EXPLORE EACH STEP')}</p>
             <div class="cost-journey" role="group" aria-label="${t('Etapas ilustrativas da conversão; veja os valores no simulador', 'Illustrative conversion steps. See the amounts in the simulator.')}">
               ${costSteps().map(([num, label, desc], idx) =>
-                `<button type="button" class="cost-step-card" data-cost-step="${idx}">
-                  <span class="cost-step-head"><i></i><b>${num} ${label}</b></span>
-                  <small>${desc}</small>
+                `<button type="button" class="cost-step-card" data-cost-step="${idx}" aria-label="${num} ${label}" aria-expanded="false">
+                  <span class="cost-step-head"><i></i><b>${num}<span class="cost-step-label"> ${label}</span></b></span>
+                  <small hidden>${desc}</small>
                 </button>`
               ).join('')}
             </div>
           </div>
           <div class="chapter-bottom">
-            <p>${t('Antes de confirmar, veja cotação, IOF, spread, tarifas e valor final reproduzível no recibo da simulação.', 'Before confirming, review the exchange rate, IOF tax, spread and fees. The simulation receipt shows how they add up to the final amount.')}</p>
             <div class="chapter-links">
               <a class="chapter-text-link" href="#login" data-simulation-login>${t('Abrir simulador', 'Open simulator')} <span aria-hidden="true">↗</span></a>
               ${scrollLink('lina', t('Conheça a Lina', 'Meet Lina'), 'class="chapter-next"')}
@@ -121,7 +102,7 @@ export function createLandingPage(openSimulation) {
             <h2 id="lina-title">${t('Conheça a Lina.', 'Meet Lina.')}</h2>
           </div>
           <button type="button" class="lina-character" data-lina-slot aria-label="${t('Interagir com a Lina', 'Interact with Lina')}" aria-controls="landing-lina-chat" aria-expanded="false">
-            <img class="lina-illustration" src="./assets/lina-ola.webp" loading="lazy" alt="">
+
           </button>
           <div id="landing-lina-chat" class="landing-lina-chat" hidden>
             <p>${t('Quer que eu te explique a Damlu?', 'Would you like me to explain how Damlu works?')}</p>
@@ -140,7 +121,7 @@ export function createLandingPage(openSimulation) {
           <p class="chapter-index"><span>05 / 05</span> ${t('PRONTO PARA COMEÇAR', 'READY TO GET STARTED')}</p>
           <h2 id="final-title" class="final-heading">${t('O mundo está', 'The world is')}<br><em>${t('ao seu alcance.', 'within reach.')}</em></h2>
           <div class="lina-finale" data-lina-slot>
-            <img class="lina-illustration" src="./assets/lina-comemorando.webp" loading="lazy" alt="${t('Lina convidando você a explorar a conta demo', 'Lina inviting you to explore the demo account')}">
+
           </div>
           <div class="final-action">
             <a class="chapter-cta" href="#login">${t('Explorar a conta demo', 'Explore the demo account')} <span aria-hidden="true">↗</span></a>
@@ -155,21 +136,20 @@ export function createLandingPage(openSimulation) {
 
   function bind(root) {
     const previousLang = document.documentElement.lang;
-    let dispose = bindPage(root);
+    const page = bindPage(root);
     function switchLanguage(event) {
       const button = event.target.closest('.landing-language [data-lang]');
       if (!button || button.dataset.lang === language) return;
       localStorage.setItem('damlu-lang', button.dataset.lang);
       const menuOpen = root.querySelector('.cinematic-menu').getAttribute('aria-expanded');
-      dispose();
-      root.innerHTML = render();
-      dispose = bindPage(root);
+      updateFragment(root, render());
+      page.refreshLanguage();
       root.querySelector('.cinematic-menu').setAttribute('aria-expanded', menuOpen);
       root.querySelector('[data-lang="' + language + '"]').focus({ preventScroll: true });
     }
     root.addEventListener('click', switchLanguage);
     return () => {
-      dispose();
+      page.dispose();
       root.removeEventListener('click', switchLanguage);
       document.documentElement.lang = previousLang;
     };
@@ -179,7 +159,8 @@ export function createLandingPage(openSimulation) {
     document.documentElement.lang = t('pt-BR', 'en');
     const page = root.querySelector('.cinematic-landing');
     const chapters = [...page.querySelectorAll('.cinematic-chapter[data-chapter]')];
-    const railLinks = [...page.querySelectorAll('[data-rail]')];
+    const rail = page.querySelector('.cinematic-rail');
+    bindFeatureSearch(page);
     const menu = page.querySelector('.cinematic-menu');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const stage = page.querySelector('.cinematic-stage');
@@ -259,12 +240,18 @@ export function createLandingPage(openSimulation) {
         return;
       }
       const [name, code, desc] = connections()[index];
+      showSceneCard(code, name, desc, clientX, clientY);
+    }
+
+    function showSceneCard(code, name, desc, clientX, clientY, above = false) {
       hoverCode.textContent = code;
       hoverName.textContent = name;
       hoverDesc.textContent = desc;
       hoverCard.hidden = false;
-      const x = Math.min(window.innerWidth - 270, Math.max(18, clientX + 18));
-      const y = Math.min(window.innerHeight - 130, Math.max(84, clientY - 24));
+      const cardX = above ? clientX - hoverCard.offsetWidth / 2 : clientX + 18;
+      const cardY = above ? clientY - hoverCard.offsetHeight - 24 : clientY - 24;
+      const x = Math.max(12, Math.min(window.innerWidth - hoverCard.offsetWidth - 12, cardX));
+      const y = Math.max(84, Math.min(window.innerHeight - hoverCard.offsetHeight - 12, cardY));
       hoverCard.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     }
 
@@ -273,21 +260,83 @@ export function createLandingPage(openSimulation) {
       button.addEventListener('focus', () => choosePoint(index));
     });
 
+    function showCostStep(index, x, y) {
+      stepCards.forEach((card, i) => {
+        const expanded = i === index && x == null;
+        card.setAttribute('aria-expanded', String(expanded));
+        card.querySelector('small').hidden = !expanded;
+        card.classList.toggle('is-active', i === index);
+      });
+      scene?.setCostStep(index);
+      if (index < 0 || x == null) return;
+      const [code, name, desc] = costSteps()[index];
+      showSceneCard(code, name, desc, x, y, true);
+    }
+
     stepCards.forEach((card, index) => {
-      const activate = () => {
-        stepCards.forEach((item, idx) => item.classList.toggle('is-active', idx === index));
-        scene?.setCostStep(index);
-      };
-      const clear = () => {
-        card.classList.remove('is-active');
-        scene?.setCostStep(-1);
-      };
-      card.addEventListener('pointerenter', activate);
-      card.addEventListener('focus', activate);
-      card.addEventListener('click', activate);
-      card.addEventListener('pointerleave', clear);
-      card.addEventListener('blur', clear);
+      card.addEventListener('pointerenter', () => showCostStep(index));
+      card.addEventListener('focus', () => showCostStep(index));
+      card.addEventListener('click', () => showCostStep(index));
+      card.addEventListener('pointerleave', () => {
+        if (document.activeElement !== card) showCostStep(-1);
+      });
+      card.addEventListener('blur', () => showCostStep(-1));
     });
+
+    const isContent = target => target.closest('a, button, input, dialog, h1, h2, p, .cinematic-nav');
+    let drag = null;
+    page.addEventListener('pointerdown', event => {
+      if (event.button || isContent(event.target) || !scene?.hitGlobe(event.clientX, event.clientY) ||
+          scene.hitCost(event.clientX, event.clientY) >= 0) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+      page.setPointerCapture(event.pointerId);
+    });
+    page.addEventListener('pointermove', event => {
+      if (!scene) return;
+      const { clientX: x, clientY: y } = event;
+      if (drag?.id === event.pointerId) {
+        if (drag.moved || Math.hypot(x - drag.x, y - drag.y) > 4) {
+          drag.moved = true;
+          scene.rotateGlobe(x - drag.x, y - drag.y);
+          drag.x = x;
+          drag.y = y;
+          hoverCard.hidden = true;
+        }
+        return;
+      }
+      if (event.pointerType !== 'touch') inspectScene(event);
+    });
+    page.addEventListener('pointerup', event => {
+      if (drag?.id === event.pointerId && drag.moved) {
+        drag = null;
+        return;
+      }
+      drag = null;
+      if (!isContent(event.target)) inspectScene(event, true);
+    });
+    page.addEventListener('pointercancel', () => { drag = null; });
+    page.addEventListener('pointerleave', () => {
+      hoverCard.hidden = true;
+      scene?.setHoveredPoint(-1);
+      showCostStep(-1);
+    });
+
+    let hoveredCost = -1;
+    function inspectScene(event, select = false) {
+      const { clientX: x, clientY: y } = event;
+      const interactive = !isContent(event.target);
+      const cost = interactive ? scene?.hitCost(x, y) ?? -1 : -1;
+      if (cost !== hoveredCost || cost >= 0) showCostStep(cost, x, y);
+      hoveredCost = cost;
+      const city = interactive && cost < 0 ? scene?.hitPoint(x, y) ?? -1 : -1;
+      scene?.setHoveredPoint(city);
+      if (select && city >= 0) {
+        choosePoint(city);
+        hoverCard.setAttribute('aria-hidden', 'false');
+      }
+      if (cost < 0) showHoverCard(city, x, y);
+      page.classList.toggle('over-globe', interactive && Boolean(scene?.hitGlobe(x, y)));
+    }
 
     const closeMenu = () => menu.setAttribute('aria-expanded', 'false');
     menu.addEventListener('click', () =>
@@ -327,6 +376,7 @@ export function createLandingPage(openSimulation) {
       link.addEventListener('click', event => {
         event.preventDefault();
         const target = link.getAttribute('href');
+        if (link.closest(".feature-search")) { location.hash = target; return; }
         const navigate = () => link.hasAttribute('data-simulation-login') ? openSimulation() : (location.hash = target);
         if (reduced.matches || !scene || !stage.classList.contains('scene-ready')) {
           navigate();
@@ -360,11 +410,9 @@ export function createLandingPage(openSimulation) {
       page.dataset.currentChapter = String(activeIdx);
       stage.dataset.targetProgress = progress.toFixed(3);
       chapters.forEach((ch, idx) => ch.classList.toggle('is-current', idx === activeIdx));
-      railLinks.forEach((link, idx) => {
-        if (idx === activeIdx) link.setAttribute('aria-current', 'step');
-        else link.removeAttribute('aria-current');
-      });
-      if (Math.abs(progress - 1) > 0.5 && hoverCard) hoverCard.hidden = true;
+      rail.value = progress;
+      hoverCard.hidden = true;
+      scene?.setHoveredPoint(-1);
       if (activeIdx !== linaChatChapter && !linaChat.hidden && !linaChat.contains(document.activeElement)) showLinaChat(false);
       scene?.setProgress(progress);
     };
@@ -378,11 +426,9 @@ export function createLandingPage(openSimulation) {
     async function startScene() {
       try {
         const { mountLandingScene } = await import('../landing-scene.js');
-        if (disposed || reduced.matches || scene) return;
+        if (disposed || scene) return;
         stage.classList.remove('scene-unavailable');
         scene = mountLandingScene(page.querySelector('.cinematic-canvas'), {
-          onPoint: choosePoint,
-          onHoverPoint: showHoverCard,
           linaSlots
         });
         if (!scene) stage.classList.add('scene-unavailable');
@@ -395,31 +441,35 @@ export function createLandingPage(openSimulation) {
     }
 
     function updateMotion() {
-      cancelAnimationFrame(sceneFrame);
-      if (reduced.matches) {
-        scene?.dispose();
-        scene = null;
-        return;
-      }
-      if (!scene) sceneFrame = requestAnimationFrame(() => {
-        sceneFrame = requestAnimationFrame(startScene);
-      });
+      if (!scene) sceneFrame = requestAnimationFrame(startScene);
     }
 
     update();
     updateMotion();
     reduced.addEventListener('change', updateMotion);
 
-    return () => {
-      disposed = true;
-      clearTimeout(routeTimer);
-      cancelAnimationFrame(scrollFrame);
-      cancelAnimationFrame(sceneFrame);
-      reduced.removeEventListener('change', updateMotion);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      page.removeEventListener('keydown', onKey);
-      scene?.dispose();
+    return {
+      refreshLanguage() {
+        document.documentElement.lang = t('pt-BR', 'en');
+        stage.setAttribute('aria-label', t('Cena 3D com Lina, Terra e conexões internacionais', '3D scene with Lina, Earth and international connections'));
+        if (pointIndex >= 0) {
+          pointStatus.textContent = connections()[pointIndex][2];
+          pointButtons[pointIndex]?.setAttribute('aria-pressed', 'true');
+        }
+        showLinaChat(false);
+        update();
+      },
+      dispose() {
+        disposed = true;
+        clearTimeout(routeTimer);
+        cancelAnimationFrame(scrollFrame);
+        cancelAnimationFrame(sceneFrame);
+        reduced.removeEventListener('change', updateMotion);
+        window.removeEventListener('scroll', onScroll);
+        window.removeEventListener('resize', onScroll);
+        page.removeEventListener('keydown', onKey);
+        scene?.dispose();
+      }
     };
   }
 
