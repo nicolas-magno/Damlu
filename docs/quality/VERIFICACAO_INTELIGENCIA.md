@@ -196,3 +196,59 @@ A inspeção dos arquivos desta alteração verificou padrões de credenciais e 
 - `services/quant-engine/test/runtests.jl`
 - `tests/assistant-tools.test.js`
 - `tests/market-contract.test.js`
+
+## Desafio 7 · Compliance que fala português
+
+Abra [Documentos e ajuda](http://127.0.0.1:4173/#compliance) no servidor da Damlu. O link também está no rodapé da landing. A consulta e a biblioteca abrem sem cadastro. Para testar o protocolo, selecione **Entrar como investidor fictício**. Faça uma pergunta sobre quando pode solicitar resgate e como declarar o investimento no imposto de renda. Leia o §7.2, envie a pendência tributária, troque para **Entrar como revisor fictício** no mesmo navegador e registre o parecer. Volte ao perfil investidor para acompanhar o mesmo protocolo.
+
+### Matriz de entrega
+
+| Requisito oficial | Implementação | Verificação e resultado observado |
+|---|---|---|
+| Fácil · FAQ pública navegável com 20 dúvidas, respostas citadas e limites | [Perguntas bilíngues](../../dist/features/compliance-faq.js), tela **Aprender → Documentos e ajuda** e entrada direta pelo rodapé | O Chrome abriu a tela sem cadastro, encontrou 20 perguntas e abriu a cláusula da resposta parcial por teclado em 390 px. A tela também passou em 375 px e em paisagem com movimento reduzido. A hospedagem pública externa segue pendente. |
+| Fácil · Documentos fictícios e gabarito | [Manifesto do corpus](../../dist/fixtures/corpus-politicas.json) com cinco Markdown, autoridade por assunto, versão e vigência inclusiva. [Gabarito semântico](../../tests/fixtures/compliance/gabarito.json) e [variantes isoladas](../../tests/fixtures/compliance/variantes.json) | Node e Python conferiram as fronteiras v1/v2 e da versão futura, a carência de 29/30/31 dias, a precedência sobre a FAQ, o conflito, a retirada da tabela e a instrução inofensiva em cláusula recuperada. O índice e a biblioteca listaram somente os cinco documentos aprovados. |
+| Fácil · Encaminhamento humano | A tela cria e acompanha casos em `/api/reviews`. O servidor confirma a pendência e registra data, snapshot e fontes. Os perfis fictícios do mesmo navegador compartilham a fila daquele cenário. | O navegador confirmou erro com retry, reenvio idempotente após perder a resposta, decisão do revisor, recarga, reinício e acesso negado a outra sessão. |
+| Médio · Buscar evidência, responder e citar o trecho | O manifesto mapeia cada cláusula ao assunto. Os motores filtram pela data de referência e pela autoridade, recuperam a cláusula e vinculam cada conclusão às suas fontes. O Markdown e o manifesto abastecem a biblioteca e os links de cláusula. | A homologação HTTP verificou 7/7 referências esperadas e 7/7 trechos fiéis por modo. Os 6 enunciados materiais emitidos em cada modo tinham referência. |
+| Médio · Abster-se quando faltar evidência | Estados de conflito, esclarecimento de data, abstenção e resposta parcial. A Lina usa a mesma política documental em `/api/chat`. A tela diferencia limite HTTP e falha de conexão. | 5/5 abstenções na homologação por modo, incluindo um resgate com pergunta tributária parcialmente atendida. Os testes também cobriram liquidação, valor do resgate, idade e matrícula escolar. |
+| Médio · Avaliação automatizada e reprodução | [Avaliação HTTP](../../scripts/evaluate-compliance.mjs), [paráfrases reservadas](../../tests/fixtures/compliance/homologacao.json), [suíte Node](../../tests/compliance-policy.test.js), [suíte Python](../../services/ai-orchestrator/test_policy_corpus.py) e [teste de navegador](../../tests/compliance-browser.mjs) | 16/16 casos de desenvolvimento do corpus normal e 10/10 de homologação em cada modo, sem expor arquivos de avaliação nas consultas. |
+
+### Linha de base e medição
+
+A amostra exploratória anterior às mudanças continha 16 consultas, com conclusão, estado e fonte verificados pelo endpoint real. O Python acertou **8/16**. Falhou na fronteira de 30 e 31 dias, na paráfrase com “sacar”, no cálculo simples e no tratamento de liquidação, valor, idade e datas divergentes. A contingência acertou **2/16** e chegou a citar a tarifa fictícia ao receber uma pergunta sobre matrícula escolar. Os resultados devem ser lidos como testes de amostra, com o mecanismo de recuperação restrito aos assuntos anotados no corpus.
+
+Snapshot publicado `damlu-policy-2026-12-r1`. A data explícita da consulta e a selecionada devem coincidir. Sem uma data informada, vale o dia em São Paulo. As versões Damlu têm sua própria linha do tempo. A v1 termina em 30/06/2026 e a v2 começa em 01/07/2026. O limite se completa no 60º ou 30º dia corrido, conforme a versão.
+
+| Fase | Modo | Respondíveis | Abstenções corretas | Referências recuperadas | Trechos fiéis | Afirmações citadas | p50 / p95 local |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Desenvolvimento HTTP | Python | 9/9 | 6/6 | 12/12 | 12/12 | 11/11 | 13,6 / 77,2 ms |
+| Desenvolvimento HTTP | Contingência | 9/9 | 6/6 | 12/12 | 12/12 | 11/11 | 8,0 / 131,6 ms |
+| Homologação HTTP | Python | 5/5 | 5/5 | 7/7 | 7/7 | 6/6 | 11,4 / 71,5 ms |
+| Homologação HTTP | Contingência | 5/5 | 5/5 | 7/7 | 7/7 | 6/6 | 4,4 / 57,5 ms |
+
+A suíte Node passou 158 testes com `npm test`. A suíte Python passou 60 testes com `pytest`. O fluxo de navegador passou com Python ativo e com a contingência Node. O caso adicional de esclarecimento no desenvolvimento passou nos dois modos. As latências são de rodadas sequenciais em loopback, com gateway e FastAPI locais e sem provedor externo. Recuperação mede as referências esperadas no conjunto recuperado. Fidelidade confere referência, trecho e vigência. Cobertura exige vincular cada afirmação a uma referência fiel. As variantes isoladas são exercitadas nas suítes diretas dos dois motores.
+
+### Reprodução
+
+Com as dependências de desenvolvimento já disponíveis, execute os comandos na raiz da Damlu. Use um arquivo temporário de revisão para que os testes fiquem separados da base de demonstração.
+
+```sh
+npm test
+D07_TEMP=$(mktemp -d)
+DAMLU_REVIEW_DB="$D07_TEMP/reviews.sqlite" python -m pytest -q services/ai-orchestrator
+```
+
+Para testar com Python, inicie `python -m uvicorn app:app --app-dir services/ai-orchestrator --port 8174` em um terminal e `npm run serve` em outro. Em uma instância configurada apenas para contingência, use `PORT=4174 DAMLU_ASSISTANT_PORT=1 npm run serve`. Abra o navegador em `/#compliance` na porta correspondente.
+
+```sh
+node scripts/evaluate-compliance.mjs http://127.0.0.1:4173 python
+node scripts/evaluate-compliance.mjs http://127.0.0.1:4174 contingencia
+CHROME_BIN=/usr/bin/google-chrome node tests/compliance-browser.mjs
+```
+
+Para repetir o desenvolvimento HTTP, use o terceiro argumento `desenvolvimento` em uma nova instância ou aguarde a janela do limite de requisições. Para repetir o teste de navegador com o Python, mantenha o serviço ativo e execute `DAMLU_ASSISTANT_PORT=8174 CHROME_BIN=/usr/bin/google-chrome node tests/compliance-browser.mjs`.
+
+Na jornada da tela, a API Node é a autoridade para os protocolos consultáveis. O contrato legado de revisão explícita no Python permanece disponível para seus consumidores. O ingresso fictício usa uma identidade aleatória no navegador e escopo por sessão. A política pode encaminhar novas formulações quando o assunto ficar ambíguo ou faltar fonte.
+
+### Segunda etapa
+
+O nível difícil ainda requer validação da implantação pública, trilha de auditoria correlacionada entre o gateway e o orquestrador, limites e proteção verificados na topologia hospedada, avaliação ampliada de manipulação e alerta de IA com evidência, ponto de investigação e ação para o operador. Os testes atuais cobrem instrução em documento fictício, abstenção, idempotência, isolamento de caso, estados de rede e HTTP 429. A demo precisa ser publicada e conferida em uma janela anônima para entrega à banca. [Enunciado oficial](https://hacklabglina.com/#compliance-que-fala-portugues) · [Guia oficial](https://hacklabglina.com/#compliance-que-fala-portugues/recursos)

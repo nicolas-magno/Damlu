@@ -49,7 +49,7 @@ const pages = [
 
 const image = pose => "./assets/lina-" + pose + ".webp";
 
-export function startInvestorApp(profile) {
+export function startInvestorApp(profile,{policyGuest=false} = {}) {
   const investor = createInvestorStore(profile, { storage: window.localStorage });
   const state = { page: "home", lang: preferredLanguage() };
   const T = (pt, en) => state.lang === "pt" ? pt : en;
@@ -146,12 +146,13 @@ export function startInvestorApp(profile) {
     const params = new URLSearchParams(questionMark < 0 ? "" : hash.slice(questionMark + 1));
     const [id, segment, detail] = path.split("/");
     const mode = id === "assets" && segment === "sell" ? detail : segment;
-    const route = { page: Object.hasOwn(screens, id) ? id : "home", mode: null, selection: null };
+    const route = { page: policyGuest ? "compliance" : Object.hasOwn(screens, id) ? id : "home", mode: null, selection: null };
     if (id === "simulation") {
       if (segment === "cambio") route.selection = segment;
       route.brl = params.get("brl");
       route.scenario = params.get("cenario");
     }
+    if (id === "compliance") route.clause = params.get("clause") ?? "";
     if (id === "assets" && segment === "sell") route.mode = "sell";
     if (id === "assets" && ASSETS.some(asset => asset.id === mode) ||
         id === "compliance" && policyLibrary.some(doc => doc.id === mode)) route.selection = mode;
@@ -159,7 +160,7 @@ export function startInvestorApp(profile) {
   }
 
   function routeChanged(route) {
-    return ["page", "mode", "selection", "brl", "scenario"].some(key => activeRoute?.[key] !== route[key]);
+    return ["page", "mode", "selection", "clause", "brl", "scenario"].some(key => activeRoute?.[key] !== route[key]);
   }
 
   function renderSandbox() {
@@ -302,7 +303,7 @@ export function startInvestorApp(profile) {
       if (activeRoute?.page !== route.page || activeRoute?.mode !== route.mode) screen.openMode?.(route.mode);
       screen.openRoute?.(route);
       if (route.page === "assets") screen.openAsset?.(route.selection);
-      if (route.selection && route.page === "compliance") screen.openDocument?.(route.selection);
+      if (route.selection && route.page === "compliance") screen.openDocument?.(route.selection,route.clause);
     }
     const model = investor.get();
     preparedPrefs = model.prefs;
@@ -393,7 +394,7 @@ export function startInvestorApp(profile) {
     else if (action === "clear-flash") { flash.shift(); paintFlash(); }
     else if (action === "lina-dismiss-context") window.__lina.dismiss();
     else if (control.closest("#lina-widget, #lina-dock") || action === "open-lina-voice") education.onClick(control);
-    else screens[state.page].onClick?.(control);
+    else screens[state.page].onClick?.(control,event);
   });
 
   document.addEventListener("keydown", event => {
@@ -431,15 +432,18 @@ export function startInvestorApp(profile) {
     if (routeChanged(route)) {
       closeDialogs();
       shell();
-      window.scrollTo({top:0,behavior:"instant"});
+      if (route.clause) $("#policy-clause")?.focus();
+      else window.scrollTo({top:0,behavior:"instant"});
     }
     openLinkedChat();
   });
   investor.subscribe(() => { if (frame === null) frame = requestAnimationFrame(shell); });
   shell();
   openLinkedChat();
-  screens.token.loadEvents?.();
-  screens.succession.init?.();
-  screens.trust.init?.();
-  screens.pix.init?.();
+  if (!policyGuest) {
+    screens.token.loadEvents?.();
+    screens.succession.init?.();
+    screens.trust.init?.();
+    screens.pix.init?.();
+  }
 }

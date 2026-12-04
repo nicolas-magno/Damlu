@@ -1,3 +1,4 @@
+import {isPolicyQuestion} from '../policy-engine.js';
 import { linaTrailName } from "../education-copy.js";
 import Vapi from "../vapi-sdk.js";
 import { updateFragment } from "../render-fragment.js";
@@ -157,7 +158,8 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     }
     const tourLocale = selectedArea ? null : linaTourLocale(text);
     const followingTour = state.chatHistory.some(message => message.tour);
-    const area = selectedArea || (followingTour ? linaAreaForQuestion(text) : null);
+    const policyQuestion = !tourLocale && !selectedArea && (app.page === "compliance" || isPolicyQuestion(text));
+    const area = selectedArea || (!policyQuestion && followingTour ? linaAreaForQuestion(text) : null);
     const lang = selectedLocale || tourLocale || (area && followingTour ? state.chatHistory.findLast(message => message.tour).lang : null)
       || (/\b(the|and|share|wallet|risk|fund|loss|how|what)\b/i.test(text) && !/\b(uma|cota|risco|carteira|fundo)\b/i.test(text) ? "en" : app.lang);
     if (/\b(?:sou adolescente|i am a teenager|i'm a teenager)\b/i.test(text)) state.detectedProfile = "teen";
@@ -182,13 +184,15 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
           preview:screen === "trust" ? window.__damluPreview : undefined,
           concept, audience:effectiveProfile(), observations:state.observations[concept] || [], ...fixture}, { withSource: true });
       } catch {
-        turn = { reply: localLinaAnswer(text, screen, lang, history), source: "local" };
+        turn = policyQuestion ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
+          "A consulta às fontes está indisponível. Tente novamente em Documentos e ajuda.", policy:{sources:[]} }
+          : { reply: localLinaAnswer(text, screen, lang, history), source: "local" };
       } finally {
         state.chatLoading = false;
       }
-      const content = resolveLinaReply(text, screen, lang, history, turn.reply);
+      const content = turn.policy ? turn.reply : resolveLinaReply(text, screen, lang, history, turn.reply);
       const source = content === turn.reply ? turn.source : "local";
-      state.chatHistory.push({ role: "assistant", content, lang, source });
+      state.chatHistory.push({ role: "assistant", content, lang, source, policy:turn.policy });
       if (state.widgetOpen) {
         // Text replies are silent. The mouth moves briefly as the reply appears.
         chatReplyTimer = setTimeout(() => {
@@ -416,6 +420,9 @@ export function createEducationPage({ app, $, T, fmt, image, heading, esc, toast
     return `<div class="chat-bubble chat-bubble--${message.role === "assistant" ? "lina" : "user"}" ${message.lang ? `lang="${en ? "en" : "pt-BR"}"` : ""}>
       ${message.role === "assistant" ? `<img class="chat-bubble__avatar" src="${image("rosto")}" alt="">` : ""}
       <div><span>${esc(message.content)}</span>
+      ${message.policy ? `<div class="lina-policy-sources">${(message.policy.evidence ?? []).map(source=>
+        `<a href="#compliance/${esc(source.documentId)}?clause=${esc(source.item)}">${esc((en ? source.titleEn : source.title) + " v" + source.version + " §" + source.item)}</a>`).join("")}
+        <a href="#compliance" data-page="compliance">${en ? "Documents and help" : "Documentos e ajuda"}</a></div>` : ""}
       ${message.source ? `<small class="source">${message.source === "groq" ? "Groq" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
       ${message.tour ? `<div class="lina-tour-areas" role="group" aria-label="${en ? "Explore an area" : "Explorar uma área"}">${linaAreas.map(([id, pt, eng]) =>
         `<button type="button" class="btn outline" data-action="tour-area" data-area="${id}" data-locale="${en ? "en" : "pt"}">${en ? eng : pt}</button>`).join("")}</div>` : ""}

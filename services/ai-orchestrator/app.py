@@ -19,7 +19,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ConfigDict, Field
-from policy import answer, compare_kyc_checklist, tokens
+from policy import answer, tokens
 from observability import AssistantLimiter, AssistantTelemetry, audit_record, client_key
 
 class Strict(BaseModel):
@@ -123,9 +123,8 @@ async def specialist(s):
     t, route = s["turn"], s["route"]
     response = abstain("Qual tela ou exemplo fictício você quer consultar?")
     if route == "compliance":
-        response = answer(t.question,t.asOf)
-        if t.kycChecklist and response["status"] != "injection_blocked":
-            response = compare_kyc_checklist(t.kycChecklist.model_dump(), t.asOf, t.locale)
+        response = answer(t.question, t.asOf if "asOf" in t.model_fields_set else None, t.locale,
+                          t.kycChecklist.model_dump() if t.kycChecklist else None)
     elif route == "portfolio" and t.profile and t.period:
         result = await fixture("statement", t.model_dump(include={"profile","period","question","locale"}))
         if result:
@@ -487,7 +486,7 @@ async def execute_turn(t, started, owner_id="demo-investor@damlu.example"):
             else:
                 result = await graph.ainvoke({"turn":t})
                 response = result["response"]
-                if t.screen == "compliance" and (response.get("status") == "human_review" or t.requestReview):
+                if t.screen == "compliance" and t.requestReview:
                     key = str(uuid4())
                     created = review_store.create(key, domain="compliance", screen="compliance", owner_id=owner_id)
                     return {

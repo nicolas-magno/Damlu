@@ -14,6 +14,7 @@ const login = createLoginPage(() => {
 const linaChatRoute = "home?lina=chat";
 let destination = "home";
 let panelLoaded = false;
+let policyGuest = false;
 let disposeLanding = () => {};
 
 async function route() {
@@ -40,16 +41,22 @@ async function route() {
     else window.scrollTo(0, 0);
     return;
   }
-  if (panelLoaded) return;
+  const complianceDemo = /^compliance(?:[/?]|$)/.test(page);
+  if (panelLoaded) {
+    if (policyGuest && !complianceDemo) location.reload();
+    return;
+  }
   destination = page;
   document.documentElement.lang = t("pt-BR", "en-US");
   root.setAttribute("aria-busy", "true");
   root.innerHTML = `<main class="entry-loading surface"><p role="status">${t("Carregando a conta global…", "Loading your global account…")}</p><div class="entry-skeleton" aria-hidden="true"></div></main>`;
   try {
-    const session = await fetch("/api/session", { cache: "no-store" });
+    const session = await fetch("/api/session", { cache: "no-store" }).catch(error => {
+      if (!complianceDemo) throw error;
+    });
     if (hash !== location.hash) return;
-    const result = session.ok ? await session.json() : null;
-    if (!result?.profile) {
+    const result = session?.ok ? await session.json() : null;
+    if (!result?.profile && !complianceDemo) {
       if (page === linaChatRoute || page === "succession") sessionStorage.setItem("damlu-login-destination", page);
       location.replace("#login");
       return;
@@ -58,7 +65,8 @@ async function route() {
     root.className = "";
     panelLoaded = true;
     const { startInvestorApp } = await import("./app.js");
-    startInvestorApp(result.profile);
+    policyGuest = !result?.profile;
+    startInvestorApp(result?.profile ?? {email:"demo-compliance@damlu.example",walletId:"public-compliance",role:"investor"}, {policyGuest});
     root.removeAttribute("aria-busy");
   } catch {
     if (hash !== location.hash) return;

@@ -1,3 +1,4 @@
+import {localService} from '../server/local-services.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHttpSecurity, SlidingWindowCounter } from '../server/http-security.mjs';
@@ -51,9 +52,10 @@ test('assistant proxy preserves upstream Retry-After and audits policy fallback'
   assert.equal(limited.wrap(dispatch)(null,429,{}).headers['Retry-After'],'17');
   upstream.mock.mockImplementation(async () => { throw new TypeError('offline'); });
   const offline = proxy();
-  await assert.rejects(offline.fetch('http://127.0.0.1:8174/v1/assistant/turn',
-    {body:JSON.stringify({screen:'compliance',question:'Checklist KYC',kycChecklist:{form:true,address:false,funds:true}})}));
-  const result = offline.wrap(dispatch)(null,503,{});
+  const input = {screen:'compliance',question:'Checklist KYC',kycChecklist:{form:true,address:false,funds:true}};
+  const path = '/v1/assistant/turn';
+  await assert.rejects(offline.fetch('http://127.0.0.1:8174'+path,{body:JSON.stringify(input)}));
+  const result = offline.wrap(dispatch)(null,200,localService(path,input));
   assert.equal(result.status,200);
   assert.deepEqual(result.data.missing,['address']);
   assert.deepEqual(events[1].sources[0],{documentId:'politica-kyc',version:'1.0',item:'3.1'});

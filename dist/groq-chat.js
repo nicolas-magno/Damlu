@@ -310,6 +310,7 @@ export async function requestAssistant(turn) {
   if (!response.ok && response.status !== 429) throw Error('Assistant offline');
   const result = await response.json();
   if (!Array.isArray(result.claims) || !Array.isArray(result.sources)) throw Error('Missing evidence');
+  if (response.status === 429) return {...result, abstention:'retry', retryAfter:Number(response.headers.get('retry-after')) || 60};
   return result;
 }
 
@@ -326,5 +327,5 @@ export async function assistantTurn(turn, { withSource = false } = {}) {
   const result = await response.json();
   if (typeof result.reply !== 'string') throw Error('Invalid chat reply');
   if (!withSource) return result.reply;
-  return { reply: result.reply, source: result.source === "local" || result.source === "groq" ? result.source : null };
+  return { reply: result.reply, policy:result.policy, source: result.source === "local" || result.source === "groq" ? result.source : null };
 }

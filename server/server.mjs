@@ -4,6 +4,7 @@ import {resolve,relative,extname} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {PaymentService} from './payment-service.mjs';
 import {SuccessionService} from './succession-service.mjs';
+import {complianceSessionToken, openComplianceDemo, complianceReviewInput} from './compliance-reviews.mjs';
 import {localService} from './local-services.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
@@ -44,6 +45,13 @@ async function body(req,limit=40_000){let text='';for await(const chunk of req){
 function parseJson(raw){try{return raw?JSON.parse(raw):{}}catch{throw Object.assign(new Error('JSON inválido.'),{status:400})}}
 const cookieToken=req=>req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('damlu_demo='))?.slice(11)||'';
 async function requireSession(req){const session=await service.session(cookieToken(req));if(!session||!(Date.parse(session.createdAt)>Date.now()-86400000))throw Object.assign(new Error('Entre na demonstração.'),{status:401});return session}
+async function reviewSession(req) {
+  const token = complianceSessionToken(req);
+  if (!token) return requireSession(req);
+  const session = await service.session(token);
+  if (!session?.demoGroup) throw Object.assign(new Error('Entre na demonstração.'),{status:401});
+  return session;
+}
 function sameOrigin(req){if(!req.headers.origin)return;const expected=publicOrigin||`http://${req.headers.host}`;if(req.headers.origin!==expected)throw Object.assign(new Error('Origem não permitida.'),{status:403})}
 const handler=async(req,res)=>{
   let send = sendJson;
@@ -141,19 +149,29 @@ const handler=async(req,res)=>{
         const result = await succession.act(session, family, action, parseJson(await body(req, 12_000)), req.headers['idempotency-key']);
         return send(res, 200, { scenario: result });
       }
+      if(req.method==='POST'&&path==='/api/auth/compliance-demo'){
+        const input = parseJson(await body(req));
+        const {identity,cookies} = await openComplianceDemo(req,service,input.profile,Boolean(publicOrigin));
+        return send(res,200,{profile:identity},{'Set-Cookie':cookies});
+      }
+      if(req.method==='GET'&&path==='/api/reviews/session'){
+        const session = await reviewSession(req);
+        return send(res,200,{profile:{walletId:session.walletId,role:session.role,
+          demoProfile:session.demoProfile,reviewDomains:session.reviewDomains}});
+      }
       if(req.method==='GET'&&path==='/api/reviews'){
-        const session=await requireSession(req);
+        const session=await reviewSession(req);
         return send(res,200,{reviews:await service.listReviewCases(session,{domain:url.searchParams.get('domain')||undefined})});
       }
       if(req.method==='POST'&&path==='/api/reviews'){
-        const session=await requireSession(req);
-        const input=parseJson(await body(req));
+        const session=await reviewSession(req);
+        const input=complianceReviewInput(parseJson(await body(req)));
         const review=await service.createReviewCase(session,{...input,idempotencyKey:req.headers['idempotency-key']});
         return send(res,201,{review});
       }
       const reviewMatch=path.match(/^\/api\/reviews\/([0-9a-f-]+)(?:\/(decide))?$/);
       if(reviewMatch){
-        const session=await requireSession(req);const [,id,action]=reviewMatch;
+        const session=await reviewSession(req);const [,id,action]=reviewMatch;
         if(req.method==='GET'&&!action)return send(res,200,{review:await service.getReviewCase(session,id)});
         if(req.method==='POST'&&action==='decide'){
           const input=parseJson(await body(req));

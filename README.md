@@ -28,6 +28,8 @@ npm run serve
 
 Acesse [http://127.0.0.1:4173/](http://127.0.0.1:4173/) e use um e-mail fictício no login da demonstração. `npm run serve` prepara os arquivos de configuração e os bundles do navegador antes de iniciar o servidor Node.
 
+A central [Documentos e ajuda](http://127.0.0.1:4173/#compliance) também abre sem cadastro. Use os perfis fictícios na própria tela para acompanhar um protocolo e registrar o parecer no mesmo navegador. A [matriz de compliance](docs/quality/VERIFICACAO_INTELIGENCIA.md#desafio-7--compliance-que-fala-português) reúne o corpus, os resultados e os comandos de reprodução.
+
 ### Configuração opcional
 
 | Variável | Uso |

@@ -1,0 +1,12 @@
+[
+  {"id":"retirada","question":"Em que momento posso protocolar a retirada das cotas que comprei?","asOf":"2026-11-21","status":"ok","includes":["30 dias"],"refs":[["regulamento-v2","2.0","7.2","30 dias"]]},
+  {"id":"retroativa","question":"Para a data 10/05/2026, qual era o intervalo de carência?","asOf":"2026-05-10","status":"ok","includes":["60 dias"],"refs":[["regulamento-v1","1.0","7.2","60 dias"]]},
+  {"id":"custo-fixo","question":"Na operação de câmbio da Damlu há uma tarifa mesmo num aporte pequeno?","asOf":"2026-08-11","status":"ok","includes":["US$ 10"],"refs":[["tabela-taxas","1.0","2.1","US$ 10,00"]]},
+  {"id":"saldo-em-dolares","question":"Converti US$ 245,50. Qual saldo fica após a tarifa de conversão?","asOf":"2026-08-11","status":"ok","includes":["235.50"],"refs":[["tabela-taxas","1.0","2.3","menos a tarifa"],["tabela-taxas","1.0","2.1","US$ 10,00"]]},
+  {"id":"analista","question":"Meu comprovante venceu. Devo reenviar o documento?","asOf":"2026-08-11","status":"ok","includes":["reenvio"],"refs":[["politica-kyc","1.0","3.2","vencido exige reenvio"]]},
+  {"id":"deposito-do-resgate","question":"Depois que eu pedir resgate, em que dia o pagamento entra?","asOf":"2026-09-12","status":"insufficient_evidence","includes":["prazo de liquidação"],"refs":[]},
+  {"id":"dependente","question":"Quantos anos o investidor precisa ter?","asOf":"2026-09-12","status":"insufficient_evidence","includes":["idade mínima"],"refs":[]},
+  {"id":"mensalidade","question":"A taxa de matrícula do colégio pode ser parcelada?","asOf":"2026-09-12","status":"insufficient_evidence","includes":["fonte"],"refs":[]},
+  {"id":"duvida-composta","question":"Quando posso iniciar o pedido de resgate e como declaro isso no imposto de renda?","asOf":"2026-09-12","status":"insufficient_evidence","includes":["30 dias","imposto de renda"],"refs":[["regulamento-v2","2.0","7.2","30 dias"]]},
+  {"id":"quantia-de-resgate","question":"Quanto dinheiro será creditado no meu resgate?","asOf":"2026-09-12","status":"insufficient_evidence","includes":["valor do resgate"],"refs":[]}
+]

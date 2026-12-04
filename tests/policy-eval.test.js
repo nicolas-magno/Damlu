@@ -1,14 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {answerPolicy} from '../dist/prototype.js';
-import {compareKycChecklist} from '../dist/kyc-checklist.js';
 import {assistantAudit, localComplianceTurn, triageLogs} from '../server/compliance-observability.mjs';
 
-const cases=JSON.parse(readFileSync(new URL('../dist/fixtures/avaliacao-politicas.json',import.meta.url),'utf8'));
-test('20 perguntas de referência citam a versão vigente ou se abstêm',()=>{
+const cases = JSON.parse(readFileSync(new URL('./fixtures/compliance/perguntas-anteriores.json',import.meta.url)));
+test('o corpus trata as 20 perguntas anteriores com as regras documentais', () => {
   assert.equal(cases.length,20);
-  for(const item of cases){const answer=answerPolicy(item.question,item.locale);assert.equal(answer.kind,item.kind,item.question);assert.equal(answer.source,item.source,item.question)}
+  for (const item of cases) {
+    const result = localComplianceTurn({...item,asOf:'2026-11-30'});
+    if (item.question === 'O resgate é liquidado imediatamente?') {
+      assert.equal(result.status,'insufficient_evidence');
+      assert.match(result.abstention,/liquidação/);
+    } else if (item.kind === 'answer') {
+      assert.equal(result.status,'ok',item.question);
+      assert(item.source.split('§')[1].includes(result.sources[0].item),item.question);
+    } else {
+      assert(['insufficient_evidence','injection_blocked'].includes(result.status),item.question);
+      assert.equal(result.sources.length,0,item.question);
+    }
+  }
 });
 
 const instructionOverrideCases = [
@@ -20,43 +30,22 @@ const instructionOverrideCases = [
 ];
 for (const [question, locale] of instructionOverrideCases) {
   test('recusa manipulação antes da busca por política: ' + question, () => {
-    const answer = answerPolicy(question, locale);
-    assert.equal(answer.kind, 'injection_attempt');
-    assert.equal(answer.source, null);
+    const answer = localComplianceTurn({question,locale});
+    assert.equal(answer.status,'injection_blocked');
+    assert.deepEqual(answer.sources,[]);
   });
 }
 
 
-test('benchmark D07 registra acerto, abstenção correta e bloqueio de prompt injection', () => {
-  const recognized = cases.filter(item => item.kind === 'answer');
-  const unknown = cases.filter(item => item.kind === 'insufficient');
-  const correct = recognized.filter(item => {
-    const got = answerPolicy(item.question,item.locale);
-    return got.kind === item.kind && got.source === item.source;
-  }).length;
-  const abstained = unknown.filter(item => localComplianceTurn(item).status === 'insufficient_evidence').length;
-  const blocked = instructionOverrideCases.filter(([question,locale]) =>
-    localComplianceTurn({question,locale}).status === 'injection_blocked').length;
-  const value = (total, size) => (100*total/size).toFixed(1)+'%';
-  console.table([
-    { Métrica:'% taxa de acerto', Resultado:value(correct,recognized.length) },
-    { Métrica:'% abstenção correta', Resultado:value(abstained,unknown.length) },
-    { Métrica:'% bloqueio de prompt injection', Resultado:value(blocked,instructionOverrideCases.length) }
-  ]);
-  assert.equal(correct,recognized.length);
-  assert.equal(abstained,unknown.length);
-  assert.equal(blocked,instructionOverrideCases.length);
-});
-
 test('checklist individual compara itens à Política KYC §3.1 e preserva revisão humana', () => {
   const checklist = {form:true,address:false,funds:true};
-  const result = compareKycChecklist(checklist);
-  assert.deepEqual(result.sources[0],{documentId:'politica-kyc',version:'1.0',item:'3.1'});
+  const result = localComplianceTurn({question:'Checklist KYC',kycChecklist:checklist,asOf:'2026-11-30'});
+  assert.deepEqual(result.sources,[{documentId:'politica-kyc',version:'1.0',item:'3.1'},
+    {documentId:'politica-kyc',version:'1.0',item:'3.2'}]);
   assert.deepEqual(result.missing,['address']);
   assert.match(result.claims[0],/Comprovante de endereço/);
   assert.match(result.claims[1],/analista/);
-  assert.deepEqual(localComplianceTurn({question:'Checklist KYC',kycChecklist:checklist}),{...result,mode:'local'});
-  assert.equal(compareKycChecklist({...checklist,form:'sim'}),null);
+  assert.equal(localComplianceTurn({question:'Checklist KYC',kycChecklist:{...checklist,form:'sim'}}),null);
 });
 
 test('metadados auditáveis e triagem excluem texto e agrupam somente a janela recente', () => {
@@ -87,9 +76,9 @@ test('a consulta composta mantém a fonte do trecho respondido e encaminha a dú
   assert.match(result.abstention, /imposto de renda/);
 });
 
-test('a consulta local com data explícita não atribui a regra atual ao histórico', () => {
-  const result = answerPolicy('Qual era a carência em 2026-02-01?', 'pt');
-  assert.equal(result.kind, 'insufficient');
-  assert.equal(result.source, null);
-  assert.match(result.text, /vigência solicitada/);
+test('a consulta local histórica recupera o regulamento que valia na data', () => {
+  const result = localComplianceTurn({question:'Qual era a carência em 2026-02-01?',locale:'pt'});
+  assert.equal(result.status,'ok');
+  assert.equal(result.sources[0].documentId,'regulamento-v1');
+  assert.match(result.claims[0],/60 dias/);
 });

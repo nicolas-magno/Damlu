@@ -149,3 +149,61 @@
 .cartorio-person, .cartorio-evidence { min-inline-size: 0; border: 1px solid var(--line, #c8ccd5); border-radius: .75rem; padding: .85rem; }
 .cartorio-evidence label { display: block; margin-block: .3rem; }
 .cartorio-quote dd { overflow-wrap: anywhere; }
+
+.policy-chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content auto;
+  align-items: end;
+  gap: .75rem;
+}
+.policy-chat .field { margin: 0; }
+.policy-chat input { width: 100%; min-width: 0; }
+.policy-chat .btn { min-height: 44px; }
+.policy-consult, .policy-review { margin-block: 1.125rem; }
+.policy-consult { container-type: inline-size; }
+.policy-consult > p:empty, .policy-review > p:empty { margin: 0; }
+.policy-answer, .policy-case, .policy-document { overflow-wrap: anywhere; }
+.policy-answer { border-inline-start: .3rem solid var(--teal); }
+.policy-answer, .policy-clause, .policy-review [tabindex="-1"] {
+  scroll-margin-block: 5rem;
+}
+.policy-claim { margin-block: .8rem 1.25rem; }
+.policy-evidence {
+  margin-block: .5rem .85rem;
+  padding: .6rem .9rem;
+  border-inline-start: 2px solid var(--line);
+  background: var(--paper);
+}
+.policy-evidence p, .policy-evidence blockquote { margin: .25rem 0; }
+.policy-gap, .policy-state { color: var(--deep); }
+.policy-clause-link, .lina-policy-sources a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--deep);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.lina-policy-sources { display: flex; flex-wrap: wrap; gap: .5rem; }
+.policy-clause {
+  background: var(--green);
+  border-radius: .35rem;
+  padding: .75rem;
+}
+.policy-clause:focus, .policy-answer:focus, .policy-review [tabindex="-1"]:focus,
+.policy-clause-link:focus-visible, .policy-question summary:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+}
+.policy-cases button { white-space: normal; text-align: start; }
+.policy-question summary { min-height: 44px; align-content: center; }
+.policy-review textarea { width: 100%; min-height: 6rem; }
+.policy-review .button-row { flex-wrap: wrap; }
+@media (max-width: 680px) {
+  .policy-chat { grid-template-columns: minmax(0, 1fr); }
+  .policy-chat .btn { justify-self: start; }
+}
+@container (max-width: 510px) {
+  .policy-chat { grid-template-columns: minmax(0, 1fr); }
+  .policy-chat .btn { justify-self: start; }
+}

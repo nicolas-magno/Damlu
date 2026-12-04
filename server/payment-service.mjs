@@ -64,7 +64,7 @@ function sanitizeReviewSummary(summary) {
   for (const [key, value] of Object.entries(summary)) {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(key)) continue;
     if (['cpf', 'documentNumber', 'password', 'secret', 'token', 'privateKey'].includes(key)) continue;
-    if (typeof value === 'string') allowed[key] = value.slice(0, 200);
+    if (typeof value === 'string') allowed[key] = value.slice(0, key === "question" || key === "pending" ? 500 : 200);
     else if (typeof value === 'number' || typeof value === 'boolean') allowed[key] = value;
     else if (Array.isArray(value) && value.length <= 12 && value.every(item => typeof item === 'string')) {
       allowed[key] = value.map(item => item.slice(0, 80));
@@ -209,6 +209,19 @@ export class PaymentService {
     }
     return {role:'investor',actorId:normalized,portfolioIds:[],reviewDomains:[]};
   }
+  async startComplianceDemo(group, profile) {
+    if (!['investor','reviewer'].includes(profile)) throw httpError(422, 'Perfil fictício inválido.');
+    const token = randomBytes(32).toString('base64url');
+    const walletId = 'policy:' + sha(group + ':' + profile).slice(0,24);
+    const session = {walletId, demoGroup:group, demoProfile:profile, createdAt:new Date(this.clock()).toISOString()};
+    await this.store.transact(db => { db.sessions[sha(token)] = session; });
+    return {token, profile:{walletId, demoProfile:profile, ...this.reviewActor(session)}};
+  }
+  reviewActor(session) {
+    if (!session.demoGroup) return this.deriveRole(session.email);
+    const reviewer = session.demoProfile === 'reviewer';
+    return {role:reviewer ? 'compliance' : 'investor', reviewDomains:reviewer ? ['compliance'] : []};
+  }
   async startLogin(email){
     const value=String(email||'').trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)||value.length>180)throw httpError(422,'Informe um e-mail fictício válido.');
@@ -250,7 +263,7 @@ export class PaymentService {
     const session=db.sessions[sha(token)];
     const expiresAt=Date.parse(session?.createdAt)+SESSION_MAX_AGE_SECONDS*1000;
     if(!(this.clock()<expiresAt)) return null;
-    return {...session,...this.deriveRole(session.email)};
+    return {...session,...this.reviewActor(session)};
   }
   async logout(token) {
     if (!token) return;
@@ -704,7 +717,9 @@ export class PaymentService {
     if (!session) throw httpError(401, 'Entre na demonstração.');
     const normalizedDomain = REVIEW_DOMAIN_ALIASES[String(domain || '').trim().toLowerCase()];
     if (!normalizedDomain) throw httpError(422, 'Domínio de revisão inválido. Use onboarding, succession ou compliance.');
-    const derived = this.deriveRole(session.email);
+    const derived = this.reviewActor(session);
+    if (session.demoGroup && (normalizedDomain !== 'compliance' || session.demoProfile !== 'investor'))
+      throw httpError(403, 'Use o perfil investidor para enviar uma consulta de compliance.');
     const effectiveRuleVersion = ruleVersion ? String(ruleVersion).slice(0, 64) : DEFAULT_RULE_VERSIONS[normalizedDomain];
     const cleanSummary = sanitizeReviewSummary(summary);
     const cleanSubject = subjectId ? String(subjectId).trim().slice(0, 100) : null;
@@ -733,6 +748,7 @@ export class PaymentService {
         caseId: id,
         domain: normalizedDomain,
         ownerWalletId: session.walletId,
+        ...(session.demoGroup ? {demoGroup:session.demoGroup} : {}),
         status: 'PENDING_REVIEW',
         version: 1,
         ruleVersion: effectiveRuleVersion,
@@ -767,6 +783,7 @@ export class PaymentService {
   }
   canReadReview(derived, session, record) {
     if (record.linkedSuccession) return false;
+    if (record.demoGroup !== session.demoGroup) return false;
     if (record.ownerWalletId === session.walletId) return true;
     if (derived.reviewDomains.includes(record.domain)) return true;
     if (derived.role === 'manager') return true;
@@ -774,7 +791,7 @@ export class PaymentService {
   }
   async listReviewCases(session, { domain } = {}) {
     if (!session) throw httpError(401, 'Entre na demonstração.');
-    const derived = this.deriveRole(session.email);
+    const derived = this.reviewActor(session);
     const normalizedDomain = domain ? REVIEW_DOMAIN_ALIASES[String(domain).trim().toLowerCase()] : null;
     if (domain && !normalizedDomain) throw httpError(422, 'Domínio de revisão inválido.');
     const db = await this.store.read();
@@ -785,7 +802,7 @@ export class PaymentService {
   }
   async getReviewCase(session, id) {
     if (!session) throw httpError(401, 'Entre na demonstração.');
-    const derived = this.deriveRole(session.email);
+    const derived = this.reviewActor(session);
     const db = await this.store.read();
     const record = db.reviews[id];
     if (!record) throw httpError(404, 'Caso de revisão não encontrado.');
@@ -803,12 +820,12 @@ export class PaymentService {
     if (!session) throw httpError(401, 'Entre na demonstração.');
     const normalizedDecision = DECISION_ALIASES[String(decision || '').trim()];
     if (!normalizedDecision) throw httpError(422, 'Decisão inválida. Use APPROVED, REJECTED ou NEEDS_DOCUMENTS.');
-    const derived = this.deriveRole(session.email);
+    const derived = this.reviewActor(session);
     return (transaction ?? (fn => this.store.transact(fn)))(db => {
       const record = db.reviews[id];
       if (!record) throw httpError(404, 'Caso de revisão não encontrado.');
       if (record.linkedSuccession && !transaction) throw httpError(404, 'Caso de revisão não encontrado.');
-      if (!derived.reviewDomains.includes(record.domain)) {
+      if (record.demoGroup !== session.demoGroup || !derived.reviewDomains.includes(record.domain)) {
         log(db, 'review_denied', id, { actor: session.walletId, role: derived.role, domain: record.domain });
         throw httpError(403, 'Papel da sessão não autorizado para decidir este domínio.', {
           code: 'AUTHORIZATION_DENIED',

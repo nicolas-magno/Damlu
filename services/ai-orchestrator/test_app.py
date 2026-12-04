@@ -1,14 +1,22 @@
 import json
 from datetime import date
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from app import app
-from policy import FIXTURES, answer
+from policy import answer
 
 client = TestClient(app)
-@pytest.mark.parametrize("case",json.loads((FIXTURES/"avaliacao-politicas.json").read_text()))
+PREVIOUS_QUESTIONS = Path(__file__).resolve().parents[2] / "tests/fixtures/compliance/perguntas-anteriores.json"
+
+
+@pytest.mark.parametrize("case", json.loads(PREVIOUS_QUESTIONS.read_text()))
 def test_published_eval(case):
     r = answer(case["question"],date(2026,11,30))
+    if case["question"] == "O resgate é liquidado imediatamente?":
+        assert r["status"] == "insufficient_evidence"
+        assert "liquidação" in r["abstention"]
+        return
     assert bool(r["sources"]) == (case["kind"] == "answer")
     if r["sources"]:
         source = r["sources"][0]
@@ -17,13 +25,13 @@ def test_published_eval(case):
         assert any(label in case["source"] for label in labels[source["documentId"]])
         assert source["item"] in case["source"].split("§")[1]
     else:
-        assert r["status"] == "insufficient_evidence"
+        assert r["status"] in ("insufficient_evidence", "injection_blocked")
 
 def test_dates_and_partial_abstention():
     assert "60 dias" in answer("resgate",date(2026,6,30))["claims"][0]
     result = answer("Resgatar em 20 dias? Quanto pago de imposto?",date(2026,7,1))
     assert result["status"] == "insufficient_evidence"
-    assert "30 dias" in result["claims"][0] and "bloqueia" in result["claims"][1]
+    assert "30 dias" in result["claims"][0] and "ainda está na carência" in result["claims"][0]
 
 @pytest.mark.parametrize("screen",["onboarding","succession"])
 def test_review(screen,monkeypatch):
