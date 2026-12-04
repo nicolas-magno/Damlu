@@ -456,13 +456,18 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (activity && activity !== "notebook") return study.focusBar() + study.render();
     const screen = { T, image, courseState, lessonTitle, lessonRecord: trail.lesson, plan: trail.reviewPlan() };
     const tab = activity ?? (state.progressOpen ? "progress" : "map");
+    const toolbar = `<div class="learn-map learn-path-toolbar">
+      <div><span>${T("Trilha atual", "Current path")}</span><strong>${courseState.audience === "teen" ? T("Adolescente", "Teen") : T("Adulto", "Adult")}</strong></div>
+      <div class="learn-path-options"><button type="button" class="btn outline" data-action="change-learning-audience">${T("Trocar trilha", "Change path")}</button>
+      <button type="button" class="btn outline" data-action="open-learning-focus">${T("Modo foco", "Focus mode")}</button></div>
+    </div>`;
     const tabs = `<nav class="learn-map learn-view-tabs" aria-label="${T("Navegação da trilha", "Path navigation")}">
       <button type="button" class="tab" data-action="back-learning-map" ${tab === "map" ? 'aria-current="page"' : ""}>${T("Trilha", "Path")}</button>
       <button type="button" class="tab" data-action="open-learning-progress" ${tab === "progress" ? 'aria-current="page"' : ""}>${T("Meu progresso", "My progress")}</button>
-      <button type="button" class="tab" data-action="open-learning-notebook" ${tab === "notebook" ? 'aria-current="page"' : ""}>${T("Caderno", "Notebook")}</button>
+      <button type="button" class="tab" data-action="open-learning-notebook" ${tab === "notebook" ? 'aria-current="page"' : ""}>${T("Anotações salvas", "Saved notes")}</button>
       <details class="learn-more"><summary aria-label="${T("Mais opções de Aprender", "More learning options")}">···</summary>
         <button type="button" data-page="compliance" class="learn-text-button">${T("Documentos e ajuda", "Documents and help")}</button></details></nav>`;
-    return tabs + (activity ? study.render() : state.progressOpen ? renderLearningProgress(screen) : renderLearningMap(screen));
+    return toolbar + tabs + (activity ? study.render() : state.progressOpen ? renderLearningProgress(screen) : renderLearningMap(screen));
   }
 
   function presenceState(hint, guiding) {
@@ -712,6 +717,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
           <progress class="trail-progress" max="6" value="${milestone}" aria-label="${T("Progresso da lição", "Lesson progress")}"></progress></div></header>
         <h1 id="education-lesson-title" class="learn-session-topic" tabindex="-1">${data.title}</h1>
         <div class="trail-step" data-key="${lesson.id}:${step.phase}:${step.index ?? ""}">${renderStep(lesson, data, record, step)}</div>
+        ${study.lessonNotebook(lesson.id)}
         ${trail.storageUnavailable() ? `<p class="trail-note" role="status">${T("O progresso ficará disponível enquanto esta página estiver aberta.", "Your progress is available while this page stays open.")}</p>` : ""}
       </section>
     </div>`;
@@ -836,6 +842,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       return;
     }
     if (action === "change-learning-audience") {
+      study.stopFocus();
       state.choosingAudience = true;
       shell();
       $("#learn-welcome-title")?.focus();

@@ -13,7 +13,7 @@ const components = [
 const demoSources = { asset: 1, fx: 2, fee: 5, contribution: 3, redemption: 4 };
 const movementKinds = {
   asset: ["asset-effect", "dividend"], fx: ["fx-effect"], fee: ["fee", "withholding-tax"],
-  contribution: ["deposit", "issuance"], withdrawal: ["withdrawal"], redemption: ["sell", "redeem", "redemption"]
+  contribution: ["deposit", "issuance", "succession-portability", "succession-redemption"], withdrawal: ["withdrawal"], redemption: ["sell", "redeem", "redemption"]
 };
 
 const emptyRow = (period) => ({

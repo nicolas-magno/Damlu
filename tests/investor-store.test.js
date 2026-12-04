@@ -93,3 +93,22 @@ test("a reviewed EUR purchase converts only the shortfall from BRL and rejects a
   assert.deepEqual(store.trade({ ...order, funding }), { ok: false, reason: "funding_changed" });
   assert.deepEqual(store.get(), previous);
 });
+
+test("succession receipts reconcile the portfolio and are applied only once", () => {
+  const { store, reload } = setup();
+  const base = { at: "2026-11-29T12:00:00Z", currency: "EUR" };
+  const receipts = [
+    { ...base, id: "portable", choice: "port", units: 6000, grossCents: 60000, cents: 60000, penaltyCents: 0 },
+    { ...base, id: "redeemed", choice: "redeem", units: 0, grossCents: 40000, cents: 39200, penaltyCents: 800 },
+    { ...base, id: "invalid", choice: "redeem", units: 0, grossCents: 50000, cents: 60000, penaltyCents: 0 }
+  ];
+  store.syncSuccession(receipts);
+  const again = reload();
+  again.syncSuccession(receipts);
+  const result = again.get();
+  assert.equal(result.positions[0].quantity, 60);
+  assert.equal(result.positions[0].availableQuantity, 60);
+  assert.equal(result.balances.EUR, 392);
+  assert.equal(result.snapshots[0].balances.EUR, 392);
+  assert.equal(result.movements.length, 2);
+});

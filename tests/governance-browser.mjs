@@ -87,12 +87,9 @@ try {
   console.log('D05 · evt-003 · evento fictício sem link público · 172 → 172 cotas');
 
   await visit('succession');
-  await page.getByRole('button', { name: 'Simular: beneficiário não sabia do investimento' }).click();
-  await page.getByRole('button', { name: 'Simular contestação', exact: true }).click();
-  assert(await page.getByRole('button', { name: 'Registrar para revisão' }).isDisabled());
-  assert(await page.getByRole('button', { name: 'Próxima etapa' }).isDisabled());
-  await page.locator('#succession-condition').getByText(/Contestação em aberto/).waitFor();
-  console.log('D06 · contestação em aberto · registro e avanço desabilitados');
+  await page.getByRole('link', { name: 'Entrar com uma conta fictícia' }).waitFor();
+  assert.equal(await page.locator('[data-cartorio-scenario]').count(), 0);
+  console.log('D06 · fluxos de decisão disponíveis apenas para os participantes do caso');
 
   await verifySuccessionBrowser(browser, base);
 

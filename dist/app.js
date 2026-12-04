@@ -431,7 +431,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
   openLinkedChat();
   if (!policyGuest) {
     screens.token.loadEvents?.();
-    screens.succession.init?.();
+    if (/^herdeir[ao]-.*@damlu\.example$/.test(profile.email)) screens.succession.onEnter?.();
     screens.trust.init?.();
     screens.pix.init?.();
   }

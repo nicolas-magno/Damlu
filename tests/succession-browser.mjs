@@ -36,12 +36,14 @@ export async function verifySuccessionBrowser(browser, base) {
   }
 
   async function evidence(scenario, gross) {
+    await scenario.getByLabel('Já sabia deste investimento?').selectOption('unaware');
     await press(scenario, 'Abrir meu requerimento');
     const form = scenario.locator('[data-cartorio-form="evidence"]');
     await form.waitFor();
     for (const checkbox of await form.getByRole('checkbox').all()) await checkbox.check();
     await press(form, 'Enviar evidências fictícias');
     await scenario.getByText('Conferência das evidências', { exact: true }).waitFor();
+    await scenario.getByText('Valores de portabilidade e resgate', { exact: true }).click();
     const quote = await scenario.locator('.cartorio-quote').innerText();
     assert.match(quote, gross);
   }
@@ -67,6 +69,11 @@ export async function verifySuccessionBrowser(browser, base) {
     await press(source.scenario('silva'), 'Comunicar óbito fictício');
     await source.scenario('silva').getByText('Caso aberto', { exact: true }).waitFor();
 
+    const anaNotice = source.scenario('silva').locator('[data-cartorio-claim="ana"]');
+    await anaNotice.getByLabel('Canal do aviso fictício').selectOption('email');
+    await press(anaNotice, 'Registrar canal');
+    await anaNotice.getByText(/E-mail fictício · Aviso em/).waitFor();
+
     for (const [heir, id] of [[ana, 'ana'], [pedro, 'pedro']]) {
       await heir.refresh();
       const scenario = heir.scenario('silva');
@@ -79,7 +86,7 @@ export async function verifySuccessionBrowser(browser, base) {
       const review = reviewer.scenario('silva').locator('[data-cartorio-claim="' + id + '"]');
       await press(review, 'Confirmar evidências básicas');
       await review.getByText('Aguardando guardiões', { exact: true }).waitFor();
-      for (const [guardian, votes] of [[guard1, '1/3'], [guard2, '2/3']]) {
+      for (const [guardian, votes] of [[guard1, '1/2 necessárias'], [guard2, '2/2 necessárias']]) {
         await guardian.refresh();
         const claim = guardian.scenario('silva').locator('[data-cartorio-claim="' + id + '"]');
         await press(claim, 'Confirmar como guardião');
@@ -98,10 +105,18 @@ export async function verifySuccessionBrowser(browser, base) {
     await reviewer.scenario('silva').getByText('Apto para executar', { exact: true }).first().waitFor();
     await ana.refresh();
     await press(ana.scenario('silva'), 'Executar portabilidade');
+    await press(ana.page.getByRole('dialog'), 'Confirmar saída');
     await ana.scenario('silva').getByText('Comprovante de portabilidade', { exact: true }).waitFor();
     await pedro.refresh();
     await press(pedro.scenario('silva'), 'Executar resgate');
+    await press(pedro.page.getByRole('dialog'), 'Confirmar saída');
     await pedro.scenario('silva').getByText('Comprovante de resgate', { exact: true }).waitFor();
+    await ana.scenario('silva').getByRole('link', { name: 'Ver cotas na carteira' }).click();
+    await ana.page.waitForURL('**/#token');
+    await ana.page.getByText('Ver posições por ativo', { exact: true }).click();
+    await ana.page.getByText('Damlu · EUR', { exact: true }).waitFor();
+    await ana.page.goto(base + '#market');
+    await ana.page.locator('#market-position').locator('option').filter({ hasText: 'Damlu · EUR' }).waitFor({ state: 'attached' });
     await owner.refresh();
     await plan.getByText('Caso concluído', { exact: true }).waitFor();
     console.log('D06 · sete sessões de papéis distintos · notificação, verificação, dois guardiões, revisão, portabilidade e resgate simulados');
@@ -115,12 +130,14 @@ export async function verifySuccessionBrowser(browser, base) {
       await press(titleScenario, 'Publicar plano');
       await titleScenario.getByText('Plano publicado v1', { exact: true }).waitFor();
       await source.refresh();
+      await source.page.locator('#cartorio-case-selector').selectOption(family);
       await press(source.scenario(family), 'Comunicar óbito fictício');
       await source.scenario(family).getByText('Caso aberto', { exact: true }).waitFor();
       const heir = await signIn(beneficiary);
       const scenario = heir.scenario(family);
       await evidence(scenario, amount);
       await scenario.locator('[data-cartorio-claim] summary').filter({ hasText: opinion }).waitFor();
+      await scenario.getByText('Estados e trilha de auditoria', { exact: true }).click();
       await scenario.getByText('Trilha de auditoria', { exact: true }).click();
       await scenario.getByText('Parecer registrado · ' + opinion, { exact: true }).waitFor();
       assert.equal(await scenario.getByRole('button', { name: 'Executar resgate' }).count(), 0);

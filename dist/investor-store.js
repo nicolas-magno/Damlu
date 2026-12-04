@@ -14,6 +14,16 @@ const initial = () => ({
   completedPix: [], completedRedemptions: []
 });
 
+function validSuccessionReceipt(receipt) {
+  if (!receipt?.id || typeof receipt.id !== "string" || !isCurrency(receipt.currency) ||
+      !Number.isFinite(Date.parse(receipt.postedAt ?? receipt.at)) ||
+      ![receipt.grossCents, receipt.cents, receipt.penaltyCents].every(value => Number.isSafeInteger(value) && value >= 0) ||
+      receipt.cents !== receipt.grossCents - receipt.penaltyCents) return false;
+  return receipt.choice === "port"
+    ? receipt.penaltyCents === 0 && Number.isSafeInteger(receipt.units) && receipt.units > 0
+    : receipt.choice === "redeem";
+}
+
 function rebuildSnapshots(movements) {
   const balances = emptyBalances();
   const positions = new Map();
@@ -28,6 +38,8 @@ function rebuildSnapshots(movements) {
       if (item.residual) credit(item.residualCurrency, item.residual);
     } else if (["deposit","redemption","buy","sell"].includes(item.kind)) {
       credit(item.currency, item.amount);
+    } else if (item.kind === "succession-redemption") {
+      credit(item.currency, item.amount - item.fee);
     }
     if (item.assetId && item.quantity) {
       const previous = positions.get(item.assetId);
@@ -171,6 +183,39 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
     publish();
   }
 
+  function syncSuccession(receipts) {
+    refresh();
+    const recorded = new Set(state.movements.filter(move => move.kind.startsWith("succession-")).map(move => move.orderId));
+    let imported = false;
+    for (const receipt of receipts) {
+      if (!validSuccessionReceipt(receipt) || recorded.has(receipt.id)) continue;
+      recorded.add(receipt.id);
+      recordSuccessionReceipt(receipt);
+      imported = true;
+    }
+    if (imported) publish();
+  }
+
+  function recordSuccessionReceipt({ id, choice, at: scenarioDate, postedAt, currency, units, grossCents, cents, penaltyCents }) {
+    const at = postedAt ?? scenarioDate;
+    const portable = choice === "port";
+    const kind = portable ? "succession-portability" : "succession-redemption";
+    const labels = portable ? { label: "Portabilidade por sucessão", labelEn: "Succession transfer" }
+      : { label: "Resgate por sucessão", labelEn: "Succession redemption" };
+    const amount = grossCents / 100;
+    const details = {};
+    if (portable) {
+      const quantity = units / 100;
+      const asset = { id: "succession-" + id, name: "Damlu · " + currency, currency, price: amount / quantity };
+      addPosition(asset, quantity);
+      Object.assign(details, { assetId: asset.id, assetName: asset.name, price: asset.price, quantity });
+    } else {
+      state.balances[currency] = monetary(state.balances[currency] + cents / 100);
+    }
+    updateOrder({ id, kind, status: "settled", amount: cents / 100, currency, at, ...labels });
+    movement({ kind, amount, fee: penaltyCents / 100, currency, at, orderId: id, ...labels, ...details });
+  }
+
   function exchange({ from, to, debit, credit, label = "Conversão de moeda" }) {
     if (!isCurrency(from) || !isCurrency(to) || from === to || !positive(debit) || !positive(credit)) return fail("invalid");
     refresh();
@@ -266,7 +311,7 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
   if (typeof window !== "undefined" && storage) window.addEventListener("storage", handleStorage);
 
   return {
-    get, convertValue, syncPix, syncRedemption, exchange, trade, scheduleConversion, recordMarket, setPreference,
+    get, convertValue, syncPix, syncRedemption, syncSuccession, exchange, trade, scheduleConversion, recordMarket, setPreference,
     setKyc: patch => patchSection("kyc", patch),
     setSuccession: patch => patchSection("succession", patch),
     subscribe(listener) {

@@ -1,7 +1,12 @@
+import { createSuccessionClaims } from "./succession-claims.js";
+import { renderSuccessionRoles, renderSuccessionSteps, successionPhase } from "./succession-navigation.js";
+
 export function createSharedSuccession({ app, T, heading, esc, shell, $, investor }) {
   let rows = null;
   let loading = false;
   let error = '';
+  let selectedCase = null;
+  let changingRole = false;
   let activeRequest = null;
   const retries = new Map();
   const selected = () => T('pt-BR', 'en-US');
@@ -9,7 +14,6 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
   const date = value => escape(new Date(value).toLocaleString(selected()));
   const money = (cents, currency) => escape(new Intl.NumberFormat(selected(), { style: 'currency', currency }).format(cents / 100));
   const units = count => escape(new Intl.NumberFormat(selected()).format(count / 100));
-  const email = actor => actor + '@damlu.example';
   const disabled = () => loading || activeRequest ? ' disabled' : '';
   const roles = () => ({
     owner: T('Titular', 'Holder'), structure: T('Estrutura responsável', 'Structure operator'),
@@ -31,7 +35,7 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
   const events = () => ({
     save: T('Rascunho salvo', 'Draft saved'), publish: T('Plano publicado', 'Plan published'),
     unpublish: T('Publicação revogada', 'Publication revoked'),
-    report: T('Óbito fictício comunicado', 'Fictional death reported'), claim: T('Convite aceito', 'Invitation accepted'),
+    report: T('Óbito fictício comunicado', 'Fictional death reported'), notify: T('Canal de contato registrado', 'Contact channel recorded'), claim: T('Convite aceito', 'Invitation accepted'),
     evidence: T('Evidências enviadas', 'Evidence submitted'), verify: T('Identidade conferida', 'Identity verified'),
     vote: T('Confirmação de guardião', 'Guardian confirmation'), review: T('Decisão humana', 'Human decision'),
     dispute: T('Contestação aberta', 'Dispute opened'), resolve: T('Contestação analisada', 'Dispute resolved'),
@@ -42,29 +46,26 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
   const actionLabel = id => events()[id] ?? escape(id);
   const docName = code => ({
     death: T('Atestado de óbito', 'Death certificate'), identity: T('Documento de identidade', 'Identity document'),
-    biometric: T('Biometria facial simulada', 'Simulated facial biometrics')
+    biometric: T('Biometria facial simulada', 'Simulated facial biometrics'),
+    representation: T('Comprovação de representação legal', 'Proof of legal representation')
   })[code] ?? escape(code);
+  const contactChannels = () => ({
+    portal: T('Caixa de avisos da Damlu', 'Damlu inbox'), email: T('E-mail fictício', 'Fictional email'), phone: T('Telefone fictício', 'Fictional phone')
+  });
+  const awarenessLabels = () => ({
+    unaware: T('Não sabia do investimento', 'Unaware of the investment'),
+    aware: T('Já sabia do investimento', 'Aware of the investment'),
+    undisclosed: T('Preferiu não informar', 'Chose not to say')
+  });
   const control = (action, label, value, outline = false) => `<button type="button" class="btn${outline ? ' outline' : ''}" data-cartorio-action="${action}"${value ? ' value="' + escape(value) + '"' : ''}${disabled()}>${label}</button>`;
   const submit = (label, blocked = false) => `<button type="submit" class="btn"${blocked ? ' disabled' : disabled()}>${label}</button>`;
-
-  function help() {
-    return `<details class="surface"><summary>${T('Contas e roteiro da demonstração', 'Demo accounts and walkthrough')}</summary>
-      <p>${T('Abra cada conta em um perfil separado do navegador ou saia antes de trocar. Use apenas as contas fictícias desta lista.', 'Open each account in a separate browser profile or sign out before switching. Use only the fictional accounts below.')}</p>
-      <ol><li>${T('Titulares publicam o plano', 'Holders publish the plan')} · ${['titular-silva', 'titular-santos', 'titular-alemao'].map(actor => '<code>' + email(actor) + '</code>').join(', ')}</li>
-        <li>${T('A estrutura comunica o óbito fictício', 'The structure reports a fictional death')} · <code>${email('estrutura-cartorio')}</code></li>
-        <li>${T('O beneficiário recebe a notificação e apresenta evidências', 'The beneficiary receives a notice and submits evidence')} · ${['herdeira-ana', 'herdeiro-pedro', 'herdeiro-miguel', 'herdeiro-erik'].map(actor => '<code>' + email(actor) + '</code>').join(', ')}</li>
-        <li>${T('A revisão confere as evidências e decide após o quórum', 'The reviewer verifies evidence and decides after quorum')} · <code>${email('revisor')}</code></li>
-        <li>${T('Dois guardiões confirmam o mesmo requerimento', 'Two guardians confirm the same claim')} · ${[1, 2, 3, 4].map(number => '<code>' + email('guardiao-' + number) + '</code>').join(', ')}</li></ol>
-      <a href="#login" data-action="cartorio-demo-login" data-cartorio-action="login">${T('Entrar com uma conta fictícia', 'Sign in with a fictional account')}</a>
-    </details>`;
-  }
 
   function editPlan(row) {
     const { plan, id } = row;
     const saved = new Map(plan.beneficiaries.map(person => [person.id, person]));
     const draft = plan.version === 0 ? investor?.get().succession?.cases?.[id] : null;
-    return `<form class="invest-stack" data-cartorio-form="save">
-      <h3>${T('Plano de beneficiários', 'Beneficiary plan')}</h3>
+    return `<form class="invest-stack" data-cartorio-form="save" ${draft ? 'data-imported-draft' : ''}>
+      <h4>${T('Plano de beneficiários', 'Beneficiary plan')}</h4>
       <p><span class="pill">${T('Rascunho v', 'Draft v')}${plan.version}</span>
         <span class="pill">${plan.published ? T('Plano publicado v', 'Published plan v') + plan.published : T('Sem plano publicado', 'No published plan')}</span></p>
       ${draft ? `<p>${T('Há um rascunho da simulação anterior neste navegador. As instruções e os percentuais compatíveis podem ser conferidos antes de salvar.', 'This browser contains a previous simulation draft. Review the compatible instructions and allocations before saving.')}</p>` : ''}
@@ -75,17 +76,18 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
         const inputId = 'cartorio-' + id + '-' + person.id;
         return `<fieldset class="cartorio-person" data-cartorio-person="${escape(person.id)}"><legend>${escape(person.name)}</legend>
           <label><input type="checkbox" name="include" ${stored ? 'checked' : ''}> ${T('Incluir no plano', 'Include in plan')}</label>
-          <div class="field"><label for="${escape(inputId)}-country">${T('País (código)', 'Country (code)')}</label><input id="${escape(inputId)}-country" type="text" name="country" maxlength="2" value="${escape(stored?.country ?? 'BR')}"></div>
+          <div class="field"><label for="${escape(inputId)}-country">${T('País (código)', 'Country (code)')}</label><input id="${escape(inputId)}-country" type="text" name="country" maxlength="2" value="${escape(stored?.country ?? person.country ?? 'BR')}"></div>
           <div class="field"><label for="${escape(inputId)}-share">${T('Percentual', 'Allocation percent')}</label><input id="${escape(inputId)}-share" type="number" name="share" min="0" max="100" step="1" value="${Number.isInteger(legacyShare) ? escape(legacyShare) : stored?.share ?? 0}"></div>
         </fieldset>`;
       }).join('')}
+      <p class="cartorio-total" role="status" data-allocation-total></p>
       <div class="field"><label for="cartorio-${id}-instructions">${T('Instruções do titular', 'Holder instructions')}</label>
       <textarea id="cartorio-${id}-instructions" name="instructions" maxlength="1000">${escape(draft?.instructions ?? plan.instructions)}</textarea></div>
       <div class="button-row">${submit(T('Salvar rascunho','Save draft'))}
         ${plan.canPublish ? control('publish', T('Publicar plano','Publish plan'), null, true) : ''}
         ${plan.canPublish && plan.published ? control('unpublish', T('Revogar publicação','Revoke publication'), null, true) : ''}</div>
-        <p>${T('A publicação usa o último rascunho salvo. Durante um caso, a versão publicada fica vinculada ao protocolo.',
-          'Publishing uses the last saved draft. During a case, the published version remains linked to its protocol.')}</p></form>
+        <p>${T('Salve o rascunho antes de publicar. Durante um caso, o rascunho pode ser editado e a versão publicada fica vinculada ao protocolo.',
+          'Save the draft before publishing. During a case, you can edit the draft and the published version remains linked to its protocol.')}</p></form>
       ${plan.history.length ? `<details><summary>${T('Histórico de versões do plano', 'Plan version history')}</summary>
         <ol class="timeline">${[...plan.history].reverse().map(event => `<li><time datetime="${escape(event.at)}">${date(event.at)}</time>
           <strong>${actionLabel(event.event)} · v${event.version}</strong> · ${escape(event.actor)}
@@ -93,78 +95,9 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
           <p>${escape(event.snapshot.instructions)}</p></li>`).join('')}</ol></details>` : ''}`;
   }
 
-  function formatQuote(quote) {
-    const { units: count, grossCents, penaltyCents, netCents, currency } = quote;
-    return `<dl class="invest-facts cartorio-quote">
-      <div><dt>${T('Parcela em cotas', 'Shares allocated')}</dt><dd>${units(count)}</dd></div>
-      <div><dt>${T('Valor bruto e valor da portabilidade', 'Gross value and portability value')}</dt><dd>${money(grossCents, currency)}</dd></div>
-      <div><dt>${T('Penalidade fictícia de resgate (2%)', 'Fictional redemption penalty (2%)')}</dt><dd>${money(penaltyCents, currency)}</dd></div>
-      <div><dt>${T('Valor líquido do resgate', 'Net redemption value')}</dt><dd>${money(netCents, currency)}</dd></div>
-    </dl>`;
-  }
-
-  function receiptHtml(receipt) {
-    const port = receipt.choice === 'port';
-    return `<div class="result" role="status"><strong>${port ? T('Comprovante de portabilidade', 'Portability receipt') : T('Comprovante de resgate', 'Redemption receipt')}</strong>
-      <p><code>${escape(receipt.id)}</code> · <time datetime="${escape(receipt.at)}">${date(receipt.at)}</time></p>
-      <p>${port ? T('Cotas transferidas na demo', 'Shares transferred in demo') : T('Cotas baixadas na demo', 'Shares retired in demo')} · ${units(port ? receipt.units : receipt.retiredUnits)}</p>
-      <p>${port ? T('Valor da posição transferida', 'Position value transferred') : T('Crédito fictício líquido', 'Net fictional credit')} · ${money(receipt.cents, receipt.currency)}</p></div>`;
-  }
-
-  function findingsHtml(opinion) {
-    return `<ul class="line-list">${opinion.findings.map(item => `<li><strong>${escape(item.country)}</strong><span>
-      ${escape(T(item.reason, item.reasonEn ?? item.reason))}${item.missing.length ? ' · ' + T('Pendentes', 'Missing') + ' ' + item.missing.map(docName).join(', ') : ''}</span></li>`).join('')}</ul>`;
-  }
-
-  function opinionHtml(claim) {
-    const { opinion } = claim;
-    return `<details><summary>${T('Parecer por jurisdição', 'Jurisdiction opinion')} · ${state(opinion.status)} · v${opinion.version}</summary>
-      ${findingsHtml(opinion)}
-      ${claim.minor ? `<p>${T('A estrutura deve orientar o representante legal e encaminhar o caso para análise humana. O recebimento direto fica bloqueado.', 'The structure must guide the legal representative and refer the case for human review. Direct receipt is blocked.')}</p>` : ''}
-      ${opinion.status === 'REJECTED' ? `<p>${T('A revisão deve avaliar uma alternativa jurídica. Portabilidade e resgate estão bloqueados para esta parcela.', 'The reviewer must assess a legal alternative. Portability and redemption are blocked for this allocation.')}</p>` : ''}
-      ${claim.reviewReason ? `<p>${T('Decisão humana', 'Human decision')} · ${state(claim.reviewStatus)} · ${escape(claim.reviewReason)}</p>` : ''}</details>`;
-  }
-
-  function claimControls(row, claim) {
-    if (row.case.status !== 'open' || claim.status === 'executed') return '';
-    if (row.role === 'beneficiary') {
-      if (claim.status === 'ready') return `<p>${T('O registro da saída é definitivo neste caso fictício. Confira os valores antes de escolher.', 'The exit is final in this fictional case. Review the amounts before choosing.')}</p>
-        <div class="button-row">${control('execute', T('Executar portabilidade', 'Execute portability'), 'port')}${control('execute', T('Executar resgate', 'Execute redemption'), 'redeem', true)}</div>`;
-      if (['awaiting_evidence', 'verifying', 'NEEDS_DOCUMENTS'].includes(claim.status)) {
-        return `<form data-cartorio-form="evidence" class="invest-stack"><fieldset class="cartorio-evidence">
-          <legend>${T('Evidências do requerimento (simulação)', 'Claim evidence (simulation)')}</legend>
-          ${claim.opinion.required.map(doc => `<label><input type="checkbox" name="document" value="${escape(doc)}"${claim.documents.includes(doc) ? ' checked' : ''}> ${docName(doc)}</label>`).join('')}
-          </fieldset>${submit(T('Enviar evidências fictícias', 'Submit fictional evidence'))}</form>`;
-      }
-    }
-    if (row.role === 'guardian' && ['awaiting_guardians', 'PENDING_REVIEW'].includes(claim.status) && !claim.voted) {
-      return control('vote', T('Confirmar como guardião', 'Confirm as guardian'));
-    }
-    if (row.role === 'reviewer' && claim.status === 'verifying') {
-      const complete = ['death', 'identity', 'biometric'].every(item => claim.documents.includes(item));
-      return `<p>${claim.documents.map(docName).join(', ')}</p>${complete ? control('verify', T('Confirmar evidências básicas', 'Verify basic evidence'))
-        : `<p>${T('Aguardando as três evidências básicas.', 'Waiting for all three basic proofs.')}</p>`}`;
-    }
-    if (row.role === 'reviewer' && claim.status === 'PENDING_REVIEW') {
-      const available = claim.opinion.status === 'APPROVED' ? ['APPROVED', 'NEEDS_DOCUMENTS', 'REJECTED'] : ['NEEDS_DOCUMENTS', 'REJECTED'];
-      return `<form class="invest-stack" data-cartorio-form="review">
-        <label>${T('Decisão humana', 'Human decision')} <select name="decision">${available.map(key => `<option value="${key}">${state(key)}</option>`).join('')}</select></label>
-        <label>${T('Justificativa da revisão', 'Review rationale')} <textarea name="reason" required maxlength="300"></textarea></label>
-        ${submit(T('Registrar decisão', 'Record decision'))}</form>`;
-    }
-    return '';
-  }
-
-  function claimHtml(row, claim) {
-    return `<article class="cartorio-claim" data-key="cartorio-claim-${escape(claim.id)}" data-cartorio-claim="${escape(claim.id)}">
-      <h4>${escape(claim.name ?? claim.id)} ${claim.country ? '· ' + escape(claim.country) + ' · ' + claim.share + '%' : ''}</h4>
-      <p><strong>${state(claim.status)}</strong> · ${T('Quórum', 'Quorum')} <span>${claim.voteCount}/3</span></p>
-      ${claim.deadline ? `<p>${T('Término da contestação', 'Dispute window ends')} · <time datetime="${escape(claim.deadline)}">${date(claim.deadline)}</time> · ${claim.daysLeft} ${T('dias restantes', 'days left')}</p>` : ''}
-      ${claim.quote ? formatQuote(claim.quote) : ''}
-      ${claim.opinion.findings ? opinionHtml(claim) : ''}
-      ${claim.receipt ? receiptHtml(claim.receipt) : claimControls(row, claim)}
-    </article>`;
-  }
+  const { claimHtml, findingsHtml } = createSuccessionClaims({
+    T, escape, money, units, date, docName, state, control, submit, contactChannels, awarenessLabels
+  });
 
   function historyHtml(record) {
     return `<details><summary>${T('Trilha de auditoria', 'Audit trail')}</summary><ol class="timeline">
@@ -175,6 +108,7 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
         ${event.detail?.opinion?.findings ? `<details><summary>${T('Parecer registrado', 'Recorded opinion')} · ${state(event.detail.opinion.status)}</summary>
           ${findingsHtml(event.detail.opinion)}</details>` : ''}
         ${event.detail?.decision ? `<p>${state(event.detail.decision)}</p>` : ''}
+        ${event.detail?.channel ? `<p>${contactChannels()[event.detail.channel]}${event.detail.awareness ? ' · ' + awarenessLabels()[event.detail.awareness] : ''}</p>` : ''}
         ${event.detail?.reason ? `<p>${escape(event.detail.reason)}</p>` : ''}</li>`).join('')}
       </ol></details>`;
   }
@@ -184,12 +118,20 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       <p><strong>${T('Você recebeu uma notificação fictícia.', 'You received a fictional notice.')}</strong></p>
       <p>${T('A estrutura identificou uma posição que pode envolver você. Use o protocolo abaixo para acessar seu requerimento. Em caso de dúvida, fale com o canal fictício indicado.', 'The structure found an investment position that may involve you. Use this protocol to access your claim. For help, use the fictional contact below.')}</p>
       <p>${T('Protocolo', 'Protocol')} · <code>${escape(row.notice.protocol)}</code> · <time datetime="${escape(row.notice.issuedAt)}">${date(row.notice.issuedAt)}</time></p>
-      <p>${T('Canal de atendimento fictício', 'Fictional support contact')} · <code>${escape(row.notice.contact)}</code></p>
-      ${control('claim', T('Abrir meu requerimento', 'Open my claim'))}</div>`;
+      <p>${contactChannels()[row.notice.channel]} · ${T('Canal de atendimento fictício', 'Fictional support contact')} · <code>${escape(row.notice.contact)}</code></p>
+      <form data-cartorio-form="claim" class="invest-stack">
+        <label class="field">${T('Já sabia deste investimento?', 'Did you know about this investment?')}
+        <select name="awareness">${Object.entries(awarenessLabels()).reverse().map(([key, label]) =>
+          `<option value="${key}">${label}</option>`).join('')}</select></label>
+        ${submit(T('Abrir meu requerimento', 'Open my claim'))}</form></div>`;
     const record = row.case;
-    if (!record) return `<p>${T('Nenhum caso disponível para esta conta.', 'No case is available for this account.')}</p>`;
-    return `<div class="invest-stack"><p><strong>${state(record.status)}</strong> · <code>${escape(record.id)}</code></p>
-      <p>${T('Estrutura', 'Structure')} · ${escape(record.structureCountry)} · ${T('Titular', 'Holder')} · ${escape(record.holderCountry)} · ${T('Cotas restantes', 'Remaining shares')} · ${units(record.remainingUnits)}</p>
+    if (!record) {
+      if (row.role === 'owner') return row.plan.published ? `<p>${T('Plano publicado. A estrutura pode comunicar o evento sucessório.', 'Plan published. The structure can report the succession event.')}</p>` : '';
+      if (row.role === 'structure' && row.plan.canReport) return '';
+      return `<p>${T('Nenhum caso em andamento para esta conta.', 'No active case for this account.')}</p>`;
+    }
+    return `<div class="invest-stack"><p class="cartorio-case-status"><strong>${state(record.status)}</strong></p>
+      <p>${T('Estrutura', 'Structure')} · ${escape(record.structureCountry)} · ${T('Titular', 'Holder')} · ${escape(record.holderCountry)} ${record.remainingUnits == null ? '' : ' · ' + T('Cotas restantes', 'Remaining shares') + ' · ' + units(record.remainingUnits)}</p>
       ${record.instructions ? `<p>${T('Instruções da versão publicada', 'Published instructions')} · ${escape(record.instructions)}</p>` : ''}
       ${record.claims.map(claim => claimHtml(row, claim)).join('')}
       <div class="button-row">
@@ -200,19 +142,25 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       ${record.status === 'disputed' && row.role === 'reviewer' ? `<form data-cartorio-form="resolve" class="invest-stack">
         <label>${T('Justificativa do encerramento', 'Resolution rationale')} <textarea name="reason" required maxlength="300"></textarea></label>
         ${submit(T('Encerrar contestação', 'Resolve dispute'))}</form>` : ''}
-      ${record.status === 'open' && row.role === 'guardian' && !record.guardians.includes('guardiao-4') ?
+      ${record.status === 'open' && row.role === 'guardian' && record.substitutes?.length ?
         `<form data-cartorio-form="replace" class="invest-stack"><h4>${T('Substituir guardião', 'Replace guardian')}</h4>
           ${record.replacement ? `<p>${T('Proposta atual', 'Current proposal')} · ${escape(record.replacement.target)} · ${record.replacement.votes.length}/2</p>` : ''}
           <label>${T('Guardião a ser substituído', 'Guardian to replace')} <select name="guardian" required>
           ${record.guardians.filter(guardian => guardian !== row.actorId && (!record.replacement || record.replacement.target === guardian)).map(guardian => `<option>${escape(guardian)}</option>`).join('')}</select></label>
+          <label>${T('Substituto', 'Replacement')} <select name="substitute" required>
+          ${record.substitutes.filter(id => !record.replacement || id === (record.replacement.substitute ?? 'guardiao-4')).map(id => `<option>${escape(id)}</option>`).join('')}</select></label>
           ${submit(T('Consentir substituição', 'Consent to replacement'), record.replacement?.votes.includes(row.actorId) || record.replacement?.target === row.actorId)}</form>` : ''}
-      ${historyHtml(record)}</div>`;
+      <details class="cartorio-technical"><summary>${T('Estados e trilha de auditoria', 'States and audit trail')}</summary>
+        <p>${T('Protocolo', 'Protocol')} <code>${escape(record.id)}</code> · ${T('Caso', 'Case')} v${record.version} · ${T('Plano', 'Plan')} v${record.planRevision} · ${T('Regra', 'Rule')} v${record.ruleVersion}</p>
+        ${historyHtml(record)}</details></div>`;
   }
 
   function scenarioHtml(row) {
-    return `<section class="surface invest-stack cartorio-scenario" id="cartorio-scenario-${escape(row.id)}" data-cartorio-scenario="${escape(row.id)}">
-      <h3 tabindex="-1">${escape(row.label)}</h3><p class="eyebrow">${roles()[row.role]}</p>
-      ${row.role === 'owner' ? editPlan(row) : ''}
+    return `<section class="surface invest-stack cartorio-scenario" id="cartorio-scenario-${escape(row.id)}" data-cartorio-scenario="${escape(row.id)}"
+      ${row.id !== selectedCase ? 'hidden' : ''}>
+      <header class="cartorio-case-heading"><h3 tabindex="-1">${escape(row.label)}</h3><span class="pill">${roles()[row.role]}</span></header>
+      ${renderSuccessionSteps(T, successionPhase(row))}
+      ${row.role === 'owner' ? `<details class="cartorio-plan" ${row.case ? '' : 'open'}><summary>${T('Editar beneficiários e instruções', 'Edit beneficiaries and instructions')}</summary>${editPlan(row)}</details>` : ''}
       ${row.role === 'structure' && row.plan.canReport ?
         control('report', T('Comunicar óbito fictício', 'Report fictional death')) : ''}
       ${caseHtml(row)}
@@ -223,17 +171,38 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
 
   function render() {
     const title = heading(T('SUCESSÃO', 'SUCCESSION'), T('Cartório Digital', 'Digital Succession Registry'),
-      T('Planeje a sucessão e acompanhe a habilitação em casos fictícios compartilhados.', 'Plan succession and follow eligibility in shared fictional cases.'));
-    return `${rows?.length ? title : ''}<section id="cartorio" class="invest-stack cartorio-registry" aria-busy="${loading || Boolean(activeRequest)}">
-      ${rows?.length ? '' : `<h2>${T('Cartório Digital', 'Digital Succession Registry')}</h2>`}
-      <p class="callout">${T('Simulação fictícia. A revisão da demo representa etapas que, em um caso real, dependem de profissionais e do processo jurídico.',
-        'Fictional simulation. Demo reviews represent steps that would require professional involvement and legal proceedings in a real case.')}</p>
-      ${help()}
-      <div>${control('refresh', T('Atualizar casos', 'Refresh cases'), null, true)}</div>
-      ${error ? `<p role="alert" class="action-blocked">${escape(error)}</p>` : ''}
+      T('Planeje a sucessão e acompanhe os passos de cada participante em casos fictícios.', 'Plan succession and follow each participant’s steps in fictional cases.'));
+    return `${title}<section id="cartorio" class="invest-stack cartorio-registry" aria-busy="${loading || Boolean(activeRequest)}">
+      ${rows?.length ? `<div class="surface cartorio-workspace">
+        ${rows.length > 1 ? `<label class="field">${T('Caso disponível', 'Available case')}<select id="cartorio-case-selector">
+          ${rows.map(row => `<option value="${escape(row.id)}" ${row.id === selectedCase ? 'selected' : ''}>${escape(row.label)}</option>`).join('')}</select></label>` : ''}
+        ${control('refresh', T('Atualizar casos', 'Refresh cases'), null, true)}</div>`
+        : `<div class="surface">${renderSuccessionSteps(T, -1)}<p>${T('Escolha uma conta fictícia abaixo para abrir o primeiro plano ou entrar em um caso existente.',
+          'Choose a fictional account below to start a plan or join an existing case.')}</p></div>`}
+      ${error ? `<p id="cartorio-action-error" role="alert" tabindex="-1" class="action-blocked">${escape(error)}</p>` : ''}
       ${loading ? `<p role="status">${T('Carregando casos…', 'Loading cases…')}</p>` : ''}
-      ${rows && !rows.length ? `<p>${T('Use uma conta fictícia do roteiro para participar de um caso compartilhado.', 'Use a fictional walkthrough account to join a shared case.')}</p>` : ''}
-      ${rows?.map(scenarioHtml).join('') ?? ''}</section>`;
+      ${error && !rows?.length ? control('refresh', T('Atualizar casos', 'Refresh cases'), null, true) : ''}
+      ${rows?.map(scenarioHtml).join('') ?? ''}${renderSuccessionRoles(T, escape, rows?.length === 0)}
+      </section>`;
+  }
+
+  function syncReceipts() {
+    for (const row of rows ?? []) {
+      if (row.role === 'beneficiary') investor?.syncSuccession?.(row.case?.ledger ?? []);
+    }
+  }
+
+  function updateAllocation(form) {
+    const total = [...form.querySelectorAll('[data-cartorio-person]')].reduce((sum, person) =>
+      sum + (person.querySelector('[name="include"]').checked ? Number(person.querySelector('[name="share"]').value) : 0), 0);
+    const dirty = form.hasAttribute('data-imported-draft') || [...form.elements].some(field =>
+      field.type === 'checkbox' ? field.checked !== field.defaultChecked :
+        ['text', 'number', 'textarea'].includes(field.type) && field.value !== field.defaultValue);
+    const note = form.querySelector('[data-allocation-total]');
+    note.textContent = T(`Total distribuído: ${total}% de 100%`, `Total allocated: ${total}% of 100%`)
+      + (total === 100 && dirty ? T(' · Salve as alterações para publicar.', ' · Save changes to publish.') : '');
+    const publish = form.querySelector('[data-cartorio-action="publish"]');
+    if (publish) publish.disabled = Boolean(disabled()) || dirty || total !== 100;
   }
 
   async function refresh() {
@@ -243,6 +212,8 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       const response = await fetch('/api/succession', { cache: 'no-store' });
       if (!response.ok) throw Error();
       rows = (await response.json()).scenarios;
+      if (!rows.some(row => row.id === selectedCase)) selectedCase = rows[0]?.id;
+      syncReceipts();
       error = '';
     } catch {
       error = T('Não foi possível carregar os casos. Tente atualizar.', 'Cases could not be loaded. Try refreshing.');
@@ -287,6 +258,7 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       }
       error = '';
       rows = rows.map(item => item.id === id ? result.scenario : item);
+      syncReceipts();
     } catch {
       error = T('A resposta não chegou. Repita a mesma ação para confirmar o registro.', 'The response was interrupted. Repeat the same action to confirm the record.');
     } finally {
@@ -295,7 +267,8 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       if (app.page === 'succession') {
         const focused = scope.contains(document.activeElement) || document.activeElement === document.body;
         shell();
-        if (focused && document.activeElement === document.body) $('#cartorio-scenario-' + id + ' h3')?.focus();
+        if (error) $('#cartorio-action-error')?.focus();
+        else if (focused && document.activeElement === document.body) $('#cartorio-scenario-' + id + ' h3')?.focus();
       }
     }
   }
@@ -303,8 +276,26 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
   function onClick(button) {
     const action = button.dataset.cartorioAction;
     if (!action) return false;
+    if (action === 'confirm-exit') {
+      const claim = button.closest('[data-cartorio-claim]');
+      const row = rows?.find(item => item.id === selectedCase);
+      const quote = row?.case.claims.find(item => item.id === claim?.dataset.cartorioClaim)?.quote;
+      if (quote) confirmExit(button, quote);
+      return true;
+    }
+    if (action === 'revoke' || action === 'unpublish') {
+      const isCase = action === 'revoke';
+      confirmCommand(button, action, {}, isCase ? T('Revogar caso', 'Revoke case') : T('Revogar publicação', 'Revoke publication'),
+        isCase ? T('As parcelas que ainda não foram executadas ficarão bloqueadas.', 'Allocations that have yet to execute will be blocked.')
+          : T('A estrutura só poderá comunicar um evento após uma nova publicação.', 'The structure can report an event once a new plan is published.'),
+        T('Confirmar revogação', 'Confirm revocation'));
+      return true;
+    }
     if (action === 'login') {
+      if (changingRole) return true;
+      changingRole = true;
       sessionStorage.setItem('damlu-login-destination', 'succession');
+      sessionStorage.setItem('damlu-demo-login-email', $('#cartorio-demo-actor')?.value ?? '');
       return true;
     }
     if (action === 'refresh') {
@@ -312,9 +303,7 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
       shell();
       return true;
     }
-    const row = rows?.find(item => item.id === button.closest('[data-cartorio-scenario]')?.dataset.cartorioScenario);
-    const data = action === 'claim' ? { protocol: row?.notice?.protocol } : action === 'execute' ? { choice: button.value } : {};
-    command(button, action, data);
+    command(button, action);
     return true;
   }
 
@@ -334,10 +323,55 @@ export function createSharedSuccession({ app, T, heading, esc, shell, $, investo
         }];
       });
       data = { instructions: fields.get('instructions'), beneficiaries };
+    } else if (action === 'claim') {
+      const row = rows?.find(item => item.id === form.closest('[data-cartorio-scenario]')?.dataset.cartorioScenario);
+      data = { awareness: fields.get('awareness'), protocol: row?.notice?.protocol };
     } else if (action === 'evidence') data = { documents: fields.getAll('document') };
     else data = Object.fromEntries(fields);
     command(form, action, data);
   }
 
-  return { render, onClick, onSubmit, refresh, hasCaseAccess: () => Boolean(rows?.length) };
+  function confirmExit(button, quote) {
+    const port = button.value === 'port';
+    confirmCommand(button, 'execute', { choice: button.value },
+      port ? T('Confirmar portabilidade', 'Confirm portability') : T('Confirmar resgate', 'Confirm redemption'),
+      port ? T('Cotas a receber', 'Shares to receive') + ' · ' + units(quote.units)
+        : T('Crédito líquido', 'Net credit') + ' · ' + money(quote.netCents, quote.currency),
+      T('Confirmar saída', 'Confirm exit'));
+  }
+
+  function confirmCommand(button, action, payload, title, message, label) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'bridge-dialog invest-dialog';
+    dialog.setAttribute('aria-labelledby', 'cartorio-confirm-title');
+    dialog.innerHTML = `<h3 id="cartorio-confirm-title">${title}</h3><p>${message}</p>
+      <form method="dialog" class="button-row"><button class="btn outline" value="cancel" autofocus>${T('Voltar', 'Back')}</button>
+      <button class="btn" value="confirm">${label}</button></form>`;
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (dialog.returnValue === 'confirm') command(button, action, payload);
+      else button.focus();
+    }, { once: true });
+    dialog.showModal();
+  }
+
+  function onChange({ target }) {
+    if (target.id === 'cartorio-case-selector' && rows?.some(row => row.id === target.value)) {
+      selectedCase = target.value;
+      shell();
+      $('#cartorio-scenario-' + selectedCase + ' h3')?.focus();
+    }
+  }
+
+  function onInput({ target }) {
+    const form = target.closest?.('[data-cartorio-form="save"]');
+    if (form) updateAllocation(form);
+  }
+
+  function afterRender() {
+    document.querySelectorAll('#cartorio [data-cartorio-form="save"]').forEach(updateAllocation);
+  }
+
+  return { render, onClick, onSubmit, onInput, onChange, afterRender, onEnter: refresh };
 }

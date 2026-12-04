@@ -103,27 +103,14 @@ test("market reviews persist a listing and settle the same order against the sha
   assert.equal(restored.get().orders.filter(order => order.kind === "market" && order.status === "settled").length, 2);
 });
 
-test("succession saves a valid allocation and the simulated dispute and restores them on return", async context => {
-  const { readFile } = await import("node:fs/promises");
+test("the succession page shows one shared workflow and keeps unauthorized visitors outside case controls", async context => {
   const { createSuccessionPage } = await import("../dist/features/succession.js");
-  const fixture = JSON.parse(await readFile(new URL("../dist/fixtures/familias-ficticicias.json", import.meta.url), "utf8"));
-  context.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => structuredClone(fixture) }));
-  const saved = {};
-  const investor = { get: () => ({ succession: saved }), setSuccession: patch => Object.assign(saved, structuredClone(patch)) };
-  const options = { T, esc, heading: () => "", shell: () => {}, $: () => null, investor, app: { page: "succession" } };
-  const first = createSuccessionPage(options);
-  await first.init();
-  first.onChange({ target: { dataset: { beneficiary: "ana" }, valueAsNumber: 70 } });
-  assert.match(first.render(), /110%/);
-  assert.match(first.render(), /succession-review" disabled/);
-  first.onChange({ target: { dataset: { beneficiary: "pedro" }, valueAsNumber: 30 } });
-  first.onClick({ dataset: { action: "succession-review" } });
-  assert.equal(saved.status, "review");
-  first.onClick({ dataset: { action: "succession-dispute" } });
-  assert.equal(saved.status, "disputed");
-  const resumed = createSuccessionPage(options);
-  await resumed.init();
-  assert.match(resumed.render(), /Contestação · execução suspensa/);
-  assert.match(resumed.render(), /value="70"/);
-  assert.match(resumed.render(), /2 de 3 aprovações necessárias/);
+  context.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => ({ scenarios: [] }) }));
+  const page = createSuccessionPage({ T, esc, heading: () => "Cartório Digital", shell: () => {}, $: () => null,
+    app: { page: "succession" } });
+  await page.onEnter();
+  const markup = page.render();
+  assert.match(markup, /cartorio-demo-actor/);
+  assert.match(markup, /Definir o plano/);
+  assert.doesNotMatch(markup, /data-cartorio-form="save"|data-cartorio-action="execute"|data-cartorio-action="vote"/);
 });

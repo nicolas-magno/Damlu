@@ -1,7 +1,7 @@
 import { courseLessons } from "../learning-courses.js";
 import { lessonExercises } from "../learning-exercises.js";
 import { memoryCards } from "../learning-review-content.js";
-import { reviewStats, splitReviewKey } from "../learning-practice.js";
+import { notebookLimit, reviewStats, splitReviewKey } from "../learning-practice.js";
 import { courseStories } from "../learning-stories.js";
 import { lessonMetrics, lessonQuestion, nextCourseLesson } from "../learning-trail.js";
 import { renderFocusOptions, renderNotebook, renderReviewHome, renderReviewResult, renderReviewSession, renderStory } from "./education-study.js";
@@ -152,6 +152,17 @@ export function createStudyFlow({ app, trail, $, T, image, esc, toast, shell, le
     else goToLesson(next);
   }
 
+  function lessonNotebook(id) {
+    const text = trail.get().study.notes[id]?.text ?? "";
+    return `<details class="learn-inline-notebook" data-key="lesson-note:${esc(id)}">
+      <summary>${T("Caderno da lição", "Lesson notebook")}</summary>
+      <label class="field" for="learning-inline-note">${T("Minha anotação", "My note")}
+        <textarea id="learning-inline-note" maxlength="${notebookLimit}" rows="4">${esc(text)}</textarea></label>
+      <button type="button" class="btn outline" data-action="save-inline-learning-note" data-lesson-id="${esc(id)}">${T("Salvar anotação", "Save note")}</button>
+      <p class="learn-note-status" role="status"></p>
+    </details>`;
+  }
+
   function onClick(el) {
     switch (el.dataset.action) {
       case "open-learning-review":
@@ -224,6 +235,17 @@ export function createStudyFlow({ app, trail, $, T, image, esc, toast, shell, le
         noteTopic = trail.get().selected;
         setView("notebook");
         return true;
+      case "save-inline-learning-note": {
+        const field = $("#learning-inline-note");
+        const status = el.closest(".learn-inline-notebook")?.querySelector('[role="status"]');
+        if (field && el.dataset.lessonId === trail.get().selected) {
+          trail.saveNote(el.dataset.lessonId, field.value);
+          if (status) status.textContent = trail.storageUnavailable()
+            ? T("Anotação guardada nesta sessão.", "Note saved for this session.")
+            : T("Anotação salva.", "Note saved.");
+        }
+        return true;
+      }
       case "save-learning-note":
         if (view === "notebook" && trail.saveNote(noteTopic, $("#learning-note-text")?.value)) {
           shell();
@@ -281,7 +303,7 @@ export function createStudyFlow({ app, trail, $, T, image, esc, toast, shell, le
   }
 
   return {
-    view: () => view, clearView, stopFocus, focusActive: () => deadline > 0, render, onClick, onChange, help,
+    view: () => view, clearView, stopFocus, focusActive: () => deadline > 0, render, lessonNotebook, onClick, onChange, help,
     hasFeedback: () => Boolean(reviewFeedback || storyFeedback),
     focusBar: () => !deadline ? "" : `<div class="learn-focus-bar"><b>${T("Modo foco", "Focus mode")}</b><span role="timer" id="learn-focus-clock">${focusText()}</span>
       <button type="button" class="learn-text-button" data-action="stop-learning-focus">${T("Encerrar foco", "End focus")}</button></div>`,

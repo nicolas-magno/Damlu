@@ -367,6 +367,7 @@ try {
       assert.equal(await page.getByRole('dialog', {name:'Converse com a Lina'}).count(), 0);
       await page.getByRole('button', {name:'Trilha', exact:true}).press('Enter');
       await investorNav.getByRole('button', {name:'Planejar e proteger'}).press('Enter');
+      await page.getByText('Ferramentas de verificação', {exact:true}).click();
       const vault = page.getByRole('region', {name:'Cofre de documentos fictícios'});
       await vault.getByText('Nenhum documento adicionado.').waitFor();
       await vault.getByRole('button', {name:'Adicionar comprovante fictício'}).click();

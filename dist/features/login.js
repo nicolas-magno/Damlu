@@ -35,6 +35,11 @@ export function createLoginPage(onSuccess) {
     const form = root.querySelector("form");
     root.querySelector("h1").focus({ preventScroll: true });
     const email = form.elements.email;
+    const demoEmail = sessionStorage.getItem('damlu-demo-login-email');
+    if (demoEmail) {
+      sessionStorage.removeItem('damlu-demo-login-email');
+      email.value = demoEmail;
+    }
     email.addEventListener("input", () => email.setCustomValidity(""));
     email.addEventListener("invalid", () => email.setCustomValidity(
       t("Informe um e-mail fictício válido.", "Enter a valid fictional email address.")

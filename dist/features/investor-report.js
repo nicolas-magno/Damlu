@@ -38,6 +38,8 @@ export function monthlyPerformance(movements, currency, convert) {
     switch (movement.kind) {
       case "deposit":
       case "issuance":
+      case "succession-portability":
+      case "succession-redemption":
         row.contribution += Math.abs(amount);
         break;
       case "withdrawal":
