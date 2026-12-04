@@ -327,5 +327,5 @@ export async function assistantTurn(turn, { withSource = false } = {}) {
   const result = await response.json();
   if (typeof result.reply !== 'string') throw Error('Invalid chat reply');
   if (!withSource) return result.reply;
-  return { reply: result.reply, policy:result.policy, source: result.source === "local" || result.source === "groq" ? result.source : null };
+  return { reply: result.reply, policy:result.policy, source: result.source === "local" || result.source === "deepseek" ? result.source : null };
 }

@@ -1,6 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {GROQ_MODEL} from '../dist/groq-chat.js';
 
+export function resolveGroqApiKey(processEnv = {}, fileEnv = {}) {
+  const value = processEnv.GROQ_API_KEY || processEnv.GROQ_API || fileEnv.GROQ_API_KEY || fileEnv.GROQ_API || '';
+  return String(value).trim().replace(/^(["'])(.*)\1$/, '$2');
+}
+
 const WINDOW = 300_000;
 const rules = {
   scan:{min:1,title:'Varredura de rotas públicas',where:'Filtre pelo identificador do evento e pelo escopo da rota no gateway.',

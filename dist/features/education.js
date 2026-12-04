@@ -492,7 +492,7 @@ export function createEducationPage({ app, $, T, image, esc, toast, shell, paint
         `<a href="#compliance/${esc(source.documentId)}?clause=${esc(source.item)}">${esc((en ? source.titleEn : source.title) + " v" + source.version + " §" + source.item)}</a>`).join("")}
         <a href="#compliance" data-page="compliance">${en ? "Documents and help" : "Documentos e ajuda"}</a></div>` : ""}
       ${message.tip ? `<button type="button" class="learn-text-button lina-save-tip" data-action="save-learning-chat-tip" data-message="${index - 1}">${en ? "Save to notebook" : "Guardar no caderno"}</button>` : ""}
-      ${message.source ? `<small class="source">${message.source === "groq" ? "Groq" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
+      ${message.source ? `<small class="source">${message.source === "deepseek" ? "DeepSeek" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
       ${message.tour ? `<div class="lina-tour-areas" role="group" aria-label="${en ? "Explore an area" : "Explorar uma área"}">${linaAreas.map(([id, pt, eng]) =>
         `<button type="button" class="btn outline" data-action="tour-area" data-area="${id}" data-locale="${en ? "en" : "pt"}">${en ? eng : pt}</button>`).join("")}</div>` : ""}
       ${message.page ? `<a class="lina-tour-link" href="#${message.page}${converter ? "/cambio" : ""}" data-page="${message.page}" ${converter ? 'data-selection="cambio"' : ""}>${label} · ${linaAreas.find(area => area[0] === message.page)[en ? 2 : 1]}</a>` : ""}</div>

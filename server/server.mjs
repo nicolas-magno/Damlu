@@ -8,10 +8,10 @@ import {complianceSessionToken, openComplianceDemo, complianceReviewInput} from 
 import {localService} from './local-services.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
-import {answerLinaChat,resolveGroqApiKey} from './lina-chat.mjs';
+import {answerLinaChat,resolveDeepSeekApiKey} from './lina-chat.mjs';
 import {createHttpSecurity} from './http-security.mjs';
 import {assistantForwardHeaders, requestAudit} from './compliance-observability.mjs';
-import {createIncidentModel, createIncidentMonitor, sampleIncident} from './incident-monitor.mjs';
+import {createIncidentModel, createIncidentMonitor, resolveGroqApiKey, sampleIncident} from './incident-monitor.mjs';
 import {checkAssistantTurn, httpError, object, parseJson, readBody as body, requireJson, reviewInput} from './http-json.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -32,11 +32,12 @@ const succession = new SuccessionService({
   payments: service,
   allowDemoClock: !publicOrigin && process.env.DAMLU_SUCCESSION_DEMO_CLOCK === '1'
 });
-const modelKey = resolveGroqApiKey(process.env,env);
+const chatKey = resolveDeepSeekApiKey(process.env,env);
 const incidentKey = process.env.DAMLU_INCIDENT_OPERATOR_KEY ?? env.DAMLU_INCIDENT_OPERATOR_KEY ?? '';
 if (incidentKey && !/^[!-~]{24,120}$/.test(incidentKey)) throw Error('Chave de operador inválida.');
 const modelRequested = (process.env.DAMLU_INCIDENT_MODEL ?? env.DAMLU_INCIDENT_MODEL) === 'groq';
-const incidentMonitor = createIncidentMonitor({modelRequested,analyze:modelRequested ? createIncidentModel(modelKey) : null});
+const incidentMonitor = createIncidentMonitor({modelRequested,
+  analyze:modelRequested ? createIncidentModel(resolveGroqApiKey(process.env,env)) : null});
 function positiveSetting(name,fallback){
   const value=Number(process.env[name]??fallback);
   if(!Number.isSafeInteger(value)||value<1)throw new Error(`${name} deve ser inteiro positivo.`);
@@ -128,8 +129,8 @@ const handler=async(req,res)=>{
         if (opensLegacyCase && !proxyKey) throw httpError(503,'Transporte da revisão indisponível.');
         return await forwardAssistant({raw,input,gate,audit,send,res,path,actor});
       }
-      const result=await answerLinaChat(input,{apiKey:modelKey});
-      audit.use(result.source === 'groq' ? 'groq' : 'local');
+      const result=await answerLinaChat(input,{apiKey:chatKey});
+      audit.use(result.source);
       audit.capture(result.policy ?? {status:'ok'});
       return sendJson(res,200,result);
     }

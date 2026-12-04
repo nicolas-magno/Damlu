@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 import { createEducationPage } from '../dist/features/education.js';
-import { answerLinaChat, resolveGroqApiKey } from '../server/lina-chat.mjs';
+import { answerLinaChat, resolveDeepSeekApiKey } from '../server/lina-chat.mjs';
 
 test('offline text chat answers different topics and varies consecutive replies', () => {
   const questions = ['O que é uma cota?', 'Como funciona a carteira?', 'E a insolvência da emissora?', 'O que é Sepolia?', 'Como funciona a sucessão?'];
@@ -26,9 +26,11 @@ test('unknown questions no longer fall into a fixed generic answer', () => {
   assert.notEqual(resolveLinaReply('O que é Sepolia?', 'home', 'pt', previous, 'Resposta genérica'), 'Resposta genérica');
 });
 
-test('server chat accepts conversation history and falls back when Groq is absent', async () => {
-  assert.equal(resolveGroqApiKey({}, { GROQ_API: 'test-key' }), 'test-key');
-  assert.equal(resolveGroqApiKey({ GROQ_API_KEY: 'preferred' }, { GROQ_API: 'test-key' }), 'preferred');
+test('server chat uses DeepSeek Pro with recent history and falls back when unavailable', async () => {
+  assert.equal(resolveDeepSeekApiKey({}, { DEEPSEEK_KEY: '', DEEPSEEK_API: 'test-key' }), 'test-key');
+  assert.equal(resolveDeepSeekApiKey({}, { DEEPSEEK_KEY: '"test-key"' }), 'test-key');
+  assert.equal(resolveDeepSeekApiKey({ DEEPSEEK_KEY: 'preferred' }, { DEEPSEEK_API: 'test-key' }), 'preferred');
+  assert.equal(resolveDeepSeekApiKey({ DEEPSEEK_KEY: '' }, { DEEPSEEK_API: 'test-key' }), '');
   const input = { screen: 'home', locale: 'pt', question: 'O que é Sepolia?', history: [
     { role: 'user', content: 'O que é uma cota?' }, { role: 'assistant', content: 'Uma cota é participação.' },
     { role: 'user', content: 'O que é Sepolia?' }
@@ -37,11 +39,16 @@ test('server chat accepts conversation history and falls back when Groq is absen
   assert.equal(offline.source, 'local');
   assert.match(offline.reply, /Sepolia/);
   let sent;
-  const online = await answerLinaChat(input, { apiKey: 'test-key', fetcher: async (_url, options) => {
+  const online = await answerLinaChat(input, { apiKey: 'test-key', fetcher: async (url, options) => {
+    assert.equal(url, 'https://api.deepseek.com/chat/completions');
+    assert.equal(options.headers.Authorization, 'Bearer test-key');
     sent = JSON.parse(options.body);
     return { ok: true, json: async () => ({ choices: [{ message: { content: 'Sepolia é uma rede de teste.' } }] }) };
   } });
-  assert.equal(online.source, 'groq');
+  assert.equal(online.source, 'deepseek');
+  assert.equal(sent.model, 'deepseek-v4-pro');
+  assert.equal(sent.max_tokens, 400);
+  assert.deepEqual(sent.thinking, { type: 'disabled' });
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
   assert.equal(sent.messages.filter(message => message.content === input.question).length, 1);
@@ -49,6 +56,8 @@ test('server chat accepts conversation history and falls back when Groq is absen
     ok: true, json: async () => ({ choices: [{ message: { content: 'Uma cota é participação.' } }] })
   }) });
   assert.deepEqual(repeated, offline);
+  const noBalance = await answerLinaChat(input, { apiKey: 'test-key', fetcher: async () => ({ ok: false, status: 402 }) });
+  assert.deepEqual(noBalance, offline);
 });
 
 test('sending clears both state and DOM before reply, sends history, and removes Listen', async () => {
@@ -77,9 +86,10 @@ test('sending clears both state and DOM before reply, sends history, and removes
     assert.doesNotMatch(page.renderWidget(null, 'Portfólio'), /speak-chat|🔊 Ouvir/);
     assert.equal(payload.question, 'O que é Sepolia?');
     assert.equal(payload.history.at(-1).content, 'O que é Sepolia?');
-    resolveRequest({ ok: true, json: async () => ({ claims: ['Sepolia é uma rede de teste.'], sources: [] }) });
+    resolveRequest({ ok: true, json: async () => ({ reply: 'Sepolia é uma rede de teste.', source: 'deepseek' }) });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(input.value, '');
+    assert.match(page.renderWidget(null, 'Investir'), /class="source">DeepSeek</);
     assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="speaking"/);
     await page.onClick({ dataset: { action: 'close-lina' } });
     assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="idle"/);
