@@ -16,21 +16,36 @@ export function identifyChannel(value) {
   return null;
 }
 
-export function createTrustPage({ app, $, T, heading, esc, shell }) {
-  const state = { value: "", trustResult: "", scope: "", trustRegistry: null, registryStatus: "loading",
+export function createTrustPage({ app, $, T, heading, esc, shell, linaHelp }) {
+  const state = { value: "", trustResult: "", identifier: "", trustRegistry: null, registryStatus: "loading",
     transactionPreview: null, expanded: false, transactionTo: "", transactionData: "" };
 
   function checkResult() {
-    const messages = {
-      known: state.scope === "domain"
-        ? T("Domínio encontrado no registro de exemplo", "Domain found in the sample registry")
-        : T("Identificador encontrado no registro de exemplo", "Identifier found in the sample registry"),
-      unknown: T("Canal não reconhecido", "Channel not recognized"),
-      invalid: T("Registro de canais indisponível", "Channel registry unavailable"),
-      input: T("Informe um link, domínio, e-mail, carteira ou código de remetente válido.", "Enter a valid link, domain, email, wallet or sender code.")
+    const decisions = {
+      known: ["✓", T("Canal conhecido", "Known channel"),
+        T("O endereço consta no registro. Confirme qualquer pedido pelo canal que você já conhece.", "The address is in the registry. Confirm any request through your known channel.")],
+      unknown: ["?", T("Canal não reconhecido", "Unknown channel"),
+        T("Pause antes de clicar, responder ou assinar. Abra um canal conhecido e confirme o pedido.", "Pause before clicking, replying or signing. Open a known channel and confirm the request.")],
+      invalid: ["!", T("Assinatura inválida ou registro fora da vigência", "Invalid signature or registry outside its validity period"),
+        T("Suspenda a verificação e procure suporte por um canal conhecido.", "Pause verification and contact support through a known channel.")],
+      unavailable: ["!", T("Registro de canais indisponível", "Channel registry unavailable"),
+        T("Tente novamente ou procure suporte por um canal conhecido.", "Try again or contact support through a known channel.")],
+      loading: ["…", T("Verificação em andamento", "Verification in progress"),
+        T("Aguarde o carregamento do registro e consulte novamente.", "Wait for the registry to load, then check again.")],
+      input: ["!", T("Formato inválido", "Invalid format"),
+        T("Informe um link, domínio, e-mail, carteira ou código de remetente válido.", "Enter a valid link, domain, email, wallet or sender code.")]
     };
-    return state.trustResult ? `<div class="result ${state.trustResult === "known" ? "" : "warn"}" role="status" id="trust-result" tabindex="-1"><strong>${messages[state.trustResult]}</strong>
-      <p>${state.trustResult === "known" ? T("A correspondência vale para o endereço registrado. Verifique a mensagem por um canal conhecido antes de responder ou compartilhar dados.", "The match applies to the registered address. Check the message through a known channel before replying or sharing information.") : T("Abra o canal conhecido por conta própria e peça confirmação antes de agir.", "Open the known channel yourself and ask for confirmation before acting.")}</p></div>` : "";
+    const choice = decisions[state.trustResult];
+    if (!choice) return "";
+    const [icon, title, action] = choice;
+    return `<div class="result ${state.trustResult === "known" ? "" : "warn"}" role="status" id="trust-result" tabindex="-1">
+      <strong><span aria-hidden="true">${icon}</span> ${title}</strong>
+      <p>${action}</p>
+      ${state.trustResult === "unavailable" ? `<button class="btn outline action-recovery" data-action="trust-retry">${T("Recarregar registro", "Reload registry")}</button>` : ""}
+      ${state.identifier ? `<p>${T("Origem consultada", "Origin checked")} <code>${esc(state.identifier)}</code></p>` : ""}
+      <p class="source">${T("Fonte", "Source")} · <a href="./fixtures/registro-assinado.json" target="_blank" rel="noopener noreferrer">${T("Registro assinado fictício", "Fictional signed registry")}</a>
+      ${state.trustResult !== "invalid" && state.registryStatus === "ready" ? " · " + esc(state.trustRegistry.payload.version) : ""}</p>
+    </div>`;
   }
 
   function transaction() {
@@ -47,6 +62,10 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
     const units = value => value.unlimited ? T("Ilimitado", "Unlimited") :
       new Intl.NumberFormat(T("pt-BR", "en-US")).format(BigInt(value.whole)) + (value.fraction ? T(",", ".") + value.fraction : "") + " DMO";
     const simulation = preview?.simulation;
+    const permission = preview?.functionName === "approve" && preview.displayAmount
+      ? T("Delegar movimentação", "Delegate spending") + " · " + units(preview.displayAmount)
+      : preview?.functionName === "transfer" && preview.displayAmount ? T("Transferir", "Transfer") + " · " + units(preview.displayAmount)
+        : T("Permissão não identificada. Não assine.", "Permission unidentified. Do not sign.");
     return `<details class="surface protection-section" ${state.expanded ? "open" : ""}><summary>${T("Inspeção técnica de transação", "Technical transaction inspection")}</summary>
       <p>${T("A análise usa um contrato fictício e funciona localmente.", "Analysis uses a fictional contract and runs locally.")}</p>
       <div class="button-row">
@@ -60,7 +79,12 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
         <button class="btn outline" type="submit">${T("Analisar transação", "Analyze transaction")}</button>
       </form>
       ${preview ? `<div class="result ${preview.risk !== "low" ? "warn" : ""}" id="trust-preview" role="status" tabindex="-1">
-        <strong class="pill">${risk[preview.risk]}</strong><p>${explanation}</p>
+        <strong>${preview.risk === "low" ? T("Confira o destino antes de assinar", "Check the recipient before signing")
+          : T("Pause antes de assinar", "Pause before signing")}</strong>
+        <p class="pill">${risk[preview.risk]}</p>
+        <p><b>${T("Permissão solicitada", "Requested permission")}</b> · ${esc(permission)}</p>
+        <p class="source">${T("Origem da análise", "Analysis source")} · ${preview.sourceId ? T("ABI do contrato fictício", "Fictional contract ABI") : T("Origem do contrato não reconhecida", "Unrecognized contract origin")} · <code>${esc(state.transactionTo)}</code></p>
+        <p>${explanation}</p>
         ${preview.recipient ? `<p>${T("Destinatário", "Recipient")} <code>${esc(preview.recipient)}</code></p>` : ""}
         ${preview.args?.length ? `<p><code>${esc(preview.functionName)}</code> · ${esc(preview.args.map(arg => arg.name+"="+arg.value).join(", "))}</p>` : ""}
         ${preview.displayAmount ? `<p>${T("Quantidade", "Amount")} <strong>${esc(units(preview.displayAmount))}</strong></p>` : ""}
@@ -82,6 +106,10 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
       ${state.registryStatus === "loading" ? `<p role="status">${T("Carregando registro de exemplo…", "Loading sample registry…")}</p>` : ""}
       ${state.registryStatus === "ready" ? registryMetadata() : ""}
       ${checkResult()}
+      ${linaHelp?.({ id: "trust", question: T("Posso confiar neste pedido?", "Can I trust this request?"),
+        answer: T("Compare a origem com o registro assinado. Se o canal for desconhecido ou a assinatura falhar, pause. Leia a permissão antes de assinar.",
+          "Compare the origin with the signed registry. If the channel is unknown or the signature fails, pause. Read the permission before signing."),
+        href: "./fixtures/registro-assinado.json" }) ?? ""}
       </section><section class="surface"><h2>${T("Recebi uma mensagem suspeita", "I received a suspicious message")}</h2>
       <ol><li>${T("Interrompa o contato e guarde uma cópia da mensagem, ocultando códigos e chaves.", "Stop the contact and save a copy of the message with codes and keys hidden.")}</li>
       <li>${T("Abra o canal oficial pelo endereço que você já conhece e confirme o pedido.", "Open the official channel using the address you already know and confirm the request.")}</li>
@@ -132,7 +160,14 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
     } catch {}
   }
 
-  function onClick(element) {
+  async function onClick(element) {
+    if (element.dataset.action === "trust-retry" && state.registryStatus === "unavailable") {
+      state.registryStatus = state.trustResult = "loading";
+      shell();
+      $("#trust-result")?.focus();
+      await init();
+      return;
+    }
     if (element.dataset.action === "trust-example" && Object.hasOwn(transactionExamples, element.dataset.example)) {
       analyze(transactionExamples[element.dataset.example]);
     }
@@ -146,6 +181,10 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
       analysisId++;
       state.expanded = true;
       window.__damluPreview = null;
+      if (state.transactionPreview) {
+        state.transactionPreview = null;
+        shell();
+      }
     }
   }
 
@@ -154,8 +193,10 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
       event.preventDefault();
       state.value = event.target.elements.channel.value;
       const channel = identifyChannel(state.value);
-      state.scope = channel?.scope ?? "";
-      state.trustResult = !channel ? "input" : state.registryStatus === "ready" ? checkRegisteredIdentifier(state.trustRegistry, channel.identifier).status : "invalid";
+      state.identifier = channel?.identifier ?? "";
+      state.trustResult = !channel ? "input" : state.registryStatus !== "ready" ? state.registryStatus
+        : Date.now() >= Date.parse(state.trustRegistry.payload.expiresAt) ? "invalid"
+          : checkRegisteredIdentifier(state.trustRegistry, channel.identifier).status;
       shell();
       $("#trust-result")?.focus();
     }
@@ -170,11 +211,18 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
       const response = await fetch("./fixtures/registro-assinado.json");
       if (!response.ok) throw new Error("Registry unavailable");
       const registry = await response.json();
-      if (!await verifySignedRegistry(registry)) throw new Error("Registry invalid");
-      state.trustRegistry = registry;
-      state.registryStatus = "ready";
+      if (await verifySignedRegistry(registry)) {
+        state.trustRegistry = registry;
+        state.registryStatus = "ready";
+      } else {
+        state.registryStatus = "invalid";
+      }
     } catch {
       state.registryStatus = "unavailable";
+    }
+    if (state.trustResult === "loading") {
+      state.trustResult = state.registryStatus === "ready"
+        ? checkRegisteredIdentifier(state.trustRegistry, state.identifier).status : state.registryStatus;
     }
     if (app.page === "trust") shell();
   }
@@ -182,7 +230,7 @@ export function createTrustPage({ app, $, T, heading, esc, shell }) {
   function resetSession() {
     analysisId++;
     window.__damluPreview = null;
-    Object.assign(state, { value: "", trustResult: "", scope: "", transactionPreview: null, expanded: false, transactionTo: "", transactionData: "" });
+    Object.assign(state, { value: "", trustResult: "", identifier: "", transactionPreview: null, expanded: false, transactionTo: "", transactionData: "" });
   }
 
   return { render, onInput, onClick, onSubmit, init, resetSession };

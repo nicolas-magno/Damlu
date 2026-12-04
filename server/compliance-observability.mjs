@@ -21,8 +21,8 @@ export function localComplianceTurn({ question, locale, kycChecklist, asOf }) {
   const sources = label ? [{ documentId: label.endsWith('-v') ? label + parsed[2] : label,
     version: parsed[2] + '.0', item: parsed[3] }] : [];
   return { mode: 'local', status: { answer:'ok', injection_attempt:'injection_blocked', insufficient:'insufficient_evidence' }[answer.kind],
-    claims: answer.kind === 'answer' ? [answer.text] : [], sources:answer.sources ?? sources,
-    abstention: answer.kind === 'answer' ? null : answer.text };
+    claims: answer.claims ?? (answer.kind === 'answer' ? [answer.text] : []), sources:answer.sources ?? sources,
+    abstention: answer.kind === 'answer' ? null : answer.abstention ?? answer.text };
 }
 
 function safeSources(items) {

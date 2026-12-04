@@ -34,7 +34,8 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
     const result = await response.json();
     const remote = result.choices?.[0]?.message?.content;
     if (typeof remote !== 'string' || !remote.trim()) throw Error('Empty answer');
-    return { reply: resolveLinaReply(turn.question, turn.screen, turn.locale, turn.history, remote), source: 'groq' };
+    const reply = resolveLinaReply(turn.question, turn.screen, turn.locale, turn.history, remote);
+    return { reply, source: reply === remote.trim() ? 'groq' : 'local' };
   } catch {
     return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   }

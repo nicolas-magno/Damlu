@@ -45,6 +45,10 @@ test('server chat accepts conversation history and falls back when Groq is absen
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
   assert.equal(sent.messages.filter(message => message.content === input.question).length, 1);
+  const repeated = await answerLinaChat(input, { apiKey: 'test-key', fetcher: async () => ({
+    ok: true, json: async () => ({ choices: [{ message: { content: 'Uma cota é participação.' } }] })
+  }) });
+  assert.deepEqual(repeated, offline);
 });
 
 test('sending clears both state and DOM before reply, sends history, and removes Listen', async () => {
@@ -68,6 +72,7 @@ test('sending clears both state and DOM before reply, sends history, and removes
     await page.onClick({ dataset: { action: 'send-chat' } });
     assert.equal(input.value, '');
     assert.equal(input.focused, true);
+    assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="thinking"/);
     assert.match(page.renderWidget(null, 'Portfólio'), /<textarea[^>]*id="chat-input"[^>]*><\/textarea>/);
     assert.doesNotMatch(page.renderWidget(null, 'Portfólio'), /speak-chat|🔊 Ouvir/);
     assert.equal(payload.question, 'O que é Sepolia?');
@@ -75,10 +80,29 @@ test('sending clears both state and DOM before reply, sends history, and removes
     resolveRequest({ ok: true, json: async () => ({ claims: ['Sepolia é uma rede de teste.'], sources: [] }) });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(input.value, '');
+    assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="speaking"/);
+    await page.onClick({ dataset: { action: 'close-lina' } });
+    assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="idle"/);
   } finally {
     globalThis.document = savedDocument;
     globalThis.window = savedWindow;
     globalThis.fetch = savedFetch;
+  }
+});
+
+test('the panel explains when a help control has focus and keeps validation feedback visible', () => {
+  const savedDocument = globalThis.document;
+  globalThis.document = { addEventListener() {} };
+  try {
+    const page = createEducationPage({ app: { lang: 'pt', page: 'pix' }, T: pt => pt,
+      image: () => '', esc: String });
+    assert.match(page.renderWidget(null, 'Investir', true), /data-animation="explaining"/);
+    const hint = { pose: 'alerta', message: 'Confira o valor.', reveal: true };
+    const widget = page.renderWidget(hint, 'Investir', true);
+    assert.match(widget, /data-animation="listening"/);
+    assert.match(widget, /id="lina-speech-bubble" class="lina-speech-bubble"\s*>/);
+  } finally {
+    globalThis.document = savedDocument;
   }
 });
 
