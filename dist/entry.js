@@ -25,7 +25,7 @@ async function route() {
   if (publicPage) {
     if (panelLoaded) return location.reload();
     const savedDestination = sessionStorage.getItem("damlu-login-destination");
-    if (page === "login" && ["simulation", linaChatRoute].includes(savedDestination)) {
+    if (page === "login" && ["simulation", "succession", linaChatRoute].includes(savedDestination)) {
       destination = savedDestination;
     } else if (publicPage === landing) {
       sessionStorage.removeItem("damlu-login-destination");
@@ -50,7 +50,7 @@ async function route() {
     if (hash !== location.hash) return;
     const result = session.ok ? await session.json() : null;
     if (!result?.profile) {
-      if (page === linaChatRoute) sessionStorage.setItem("damlu-login-destination", page);
+      if (page === linaChatRoute || page === "succession") sessionStorage.setItem("damlu-login-destination", page);
       location.replace("#login");
       return;
     }

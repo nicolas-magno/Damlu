@@ -138,3 +138,14 @@
   border-color: #86ab9a;
   color: #173b3d;
 }
+
+.cartorio-registry, .cartorio-scenario, .cartorio-claim { min-width: 0; }
+.cartorio-registry code { overflow-wrap: anywhere; }
+.cartorio-registry ol { padding-inline-start: 1.4rem; }
+.cartorio-registry details > summary { cursor: pointer; }
+.cartorio-scenario { scroll-margin-top: 1rem; }
+.cartorio-claim { border-block-start: 1px solid var(--line, #c8ccd5); padding-block: 1rem; }
+.cartorio-person { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .75rem; }
+.cartorio-person, .cartorio-evidence { min-inline-size: 0; border: 1px solid var(--line, #c8ccd5); border-radius: .75rem; padding: .85rem; }
+.cartorio-evidence label { display: block; margin-block: .3rem; }
+.cartorio-quote dd { overflow-wrap: anywhere; }

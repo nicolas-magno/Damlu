@@ -6,7 +6,7 @@ import {answerStatement, makeStatements, simulate} from '../dist/domain.js';
 import {pixIssuancePayload, pixRedemptionDays} from '../dist/pix-journey.js';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
-const fresh=()=>({challenges:{},sessions:{},accounts:{},orders:{},orderKeys:{},events:{},chainOps:{},redemptionIntents:{},redemptions:{},reviews:{},reviewKeys:{},nextRetrySeq:0,audit:[]});
+const fresh=()=>({challenges:{},sessions:{},accounts:{},orders:{},orderKeys:{},events:{},chainOps:{},redemptionIntents:{},redemptions:{},reviews:{},reviewKeys:{},succession:{},nextRetrySeq:0,audit:[]});
 const httpError=(status,message,extra={})=>Object.assign(new Error(message),{status,...extra});
 const nowIso=()=>new Date().toISOString();
 const isSafeEventId=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(value)&&!['__proto__','constructor','prototype'].includes(value);
@@ -700,7 +700,7 @@ export class PaymentService {
       }
     };
   }
-  async createReviewCase(session, { domain, subjectId = null, summary = {}, ruleVersion, idempotencyKey } = {}) {
+  async createReviewCase(session, { domain, subjectId = null, summary = {}, ruleVersion, idempotencyKey, linkedSuccession } = {}, transaction) {
     if (!session) throw httpError(401, 'Entre na demonstração.');
     const normalizedDomain = REVIEW_DOMAIN_ALIASES[String(domain || '').trim().toLowerCase()];
     if (!normalizedDomain) throw httpError(422, 'Domínio de revisão inválido. Use onboarding, succession ou compliance.');
@@ -708,9 +708,9 @@ export class PaymentService {
     const effectiveRuleVersion = ruleVersion ? String(ruleVersion).slice(0, 64) : DEFAULT_RULE_VERSIONS[normalizedDomain];
     const cleanSummary = sanitizeReviewSummary(summary);
     const cleanSubject = subjectId ? String(subjectId).trim().slice(0, 100) : null;
-    const bodyHash = sha(JSON.stringify({ domain: normalizedDomain, subjectId: cleanSubject, summary: cleanSummary, ruleVersion: effectiveRuleVersion }));
+    const bodyHash = sha(JSON.stringify({ domain: normalizedDomain, subjectId: cleanSubject, linkedSuccession: transaction ? linkedSuccession : undefined, summary: cleanSummary, ruleVersion: effectiveRuleVersion }));
 
-    const record = await this.store.transact(db => {
+    const record = await (transaction ?? (fn => this.store.transact(fn)))(db => {
       if (idempotencyKey) {
         const key = `${session.walletId}:review:${normalizedDomain}:${idempotencyKey}`;
         const prior = db.reviewKeys[key];
@@ -737,6 +737,7 @@ export class PaymentService {
         version: 1,
         ruleVersion: effectiveRuleVersion,
         subjectId: cleanSubject,
+        ...(transaction && linkedSuccession ? { linkedSuccession } : {}),
         summary: cleanSummary,
         decision: null,
         decidedBy: null,
@@ -765,6 +766,7 @@ export class PaymentService {
     return formatReviewCase(record);
   }
   canReadReview(derived, session, record) {
+    if (record.linkedSuccession) return false;
     if (record.ownerWalletId === session.walletId) return true;
     if (derived.reviewDomains.includes(record.domain)) return true;
     if (derived.role === 'manager') return true;
@@ -797,14 +799,15 @@ export class PaymentService {
     }
     return formatReviewCase(record);
   }
-  async decideReviewCase(session, id, { decision, expectedVersion, reason, idempotencyKey } = {}) {
+  async decideReviewCase(session, id, { decision, expectedVersion, reason, idempotencyKey } = {}, transaction) {
     if (!session) throw httpError(401, 'Entre na demonstração.');
     const normalizedDecision = DECISION_ALIASES[String(decision || '').trim()];
     if (!normalizedDecision) throw httpError(422, 'Decisão inválida. Use APPROVED, REJECTED ou NEEDS_DOCUMENTS.');
     const derived = this.deriveRole(session.email);
-    return this.store.transact(db => {
+    return (transaction ?? (fn => this.store.transact(fn)))(db => {
       const record = db.reviews[id];
       if (!record) throw httpError(404, 'Caso de revisão não encontrado.');
+      if (record.linkedSuccession && !transaction) throw httpError(404, 'Caso de revisão não encontrado.');
       if (!derived.reviewDomains.includes(record.domain)) {
         log(db, 'review_denied', id, { actor: session.walletId, role: derived.role, domain: record.domain });
         throw httpError(403, 'Papel da sessão não autorizado para decidir este domínio.', {
