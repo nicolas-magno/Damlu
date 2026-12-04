@@ -177,6 +177,18 @@ try {
         assert.equal(await step.getAttribute('aria-pressed'), 'true');
       }
 
+      const verifier = page.getByRole('region', {name: 'Verifique sua cota'});
+      const wallet = verifier.getByLabel('Endereço da carteira em Sepolia');
+      await verifier.getByRole('button', {name: 'Usar carteira de exemplo'}).click();
+      assert.match(await wallet.inputValue(), /^0x[0-9a-f]{40}$/);
+      await verifier.getByRole('button', {name: 'Consultar saldo e eventos'}).click();
+      await verifier.getByText(/Dados simulados da demonstração/).waitFor();
+      await verifier.getByText('162 cotas', {exact: true}).waitFor();
+      const pending = verifier.locator('details').filter({hasText: 'Pendente'});
+      await pending.locator('summary').click();
+      await pending.getByText(/ainda aguarda confirmação/).waitFor();
+      assert.equal(await verifier.getByRole('link', {name: /Etherscan/}).count(), 0);
+
       await page.goto(`${base}#pix`);
       const charge = page.waitForResponse(response => response.url() === new URL('/api/orders', base).href &&
         response.request().method() === 'POST' && response.ok());

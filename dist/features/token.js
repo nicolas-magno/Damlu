@@ -1,6 +1,8 @@
 import { evmAddress, verifyShares } from '../sepolia-client.js';
 import { projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification } from "../prototype.js";
 
+const exampleAddress = "0x000000000000000000000000000000000000d005";
+
 export function createTokenPage({ app, $, T, image, heading, esc, shell, investor, fmtMoney = value => value }) {
   const state = {
     wallet: "alpha",
@@ -19,19 +21,27 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   let address = "";
   let lookup;
   let request = 0;
+  let fixtureRequest;
 
   function renderVerifier() {
     const descriptions = {
       issue: T("Emissão", "Issuance"), transfer: T("Transferência", "Transfer"), redeem: T("Resgate", "Redemption"),
       blocked: T("Carteira bloqueada", "Wallet blocked"), approved: T("Carteira aprovada", "Wallet approved")
     };
-    return `<section class="surface invest-stack protection-section"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
+    return `<section class="surface invest-stack protection-section" aria-labelledby="token-verifier-title"><h2 id="token-verifier-title">${T("Verifique sua cota", "Verify your share")}</h2>
       <form id="token-sepolia-lookup" class="invest-stack">
         <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
-          <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
-        <button class="btn" ${lookup?.pending ? "disabled" : ""}>${T("Consultar saldo e eventos", "Look up balance and events")}</button>
+          <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" aria-describedby="token-address-help token-example-help" required></label>
+        <p id="token-address-help">${T("O aplicativo da carteira gera esse endereço público para você. Para consultar a rede de teste Sepolia, copie o endereço exibido na sua carteira. Ele começa com 0x e tem mais 40 caracteres de 0 a 9 ou de A a F.",
+          "Your wallet app generates this public address for you. To look up shares on the Sepolia test network, copy the address shown in your wallet. It starts with 0x, followed by 40 characters from 0 to 9 or A to F.")}</p>
+        <p id="token-example-help" class="muted">${T("Você pode testar com uma carteira de exemplo e dados simulados.", "You can try this with an example wallet and simulated data.")}</p>
+        <div class="button-row">
+          <button type="button" class="btn outline" data-action="token-use-example">${T("Usar carteira de exemplo", "Use example wallet")}</button>
+          <button type="submit" class="btn" ${lookup?.pending ? "disabled" : ""}>${T("Consultar saldo e eventos", "Look up balance and events")}</button>
+        </div>
       </form>
       <div role="status">${lookup?.message || ""}</div>
+      ${lookup?.example ? renderExampleLookup(lookup.example) : ""}
       ${lookup?.data ? `<dl class="invest-facts">
         <div><dt>balanceOf</dt><dd>${esc(lookup.data.balance)}</dd></div>
         <div><dt>${T("Soma dos eventos", "Event sum")}</dt><dd>${esc(lookup.data.indexedBalance)}</dd></div>
@@ -45,6 +55,22 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
         </details></li>`).join("")}</ol>` : ""}
         ${lookup.data.events.length ? "" : `<p>${T("Nenhum evento para este endereço.", "No events for this address.")}</p>`}` : ""}
     </section>`;
+  }
+
+  function renderExampleLookup({ events, balance, pending }) {
+    const originals = new Map(events.map(event => [event.id, event]));
+    return `<h3>${T("Resultado da carteira de exemplo", "Example wallet results")}</h3>
+      <p class="callout">${T("Dados simulados da demonstração. Esta consulta não acessa Sepolia.", "Simulated demo data. This lookup does not access Sepolia.")}</p>
+      <dl class="invest-facts">
+        <div><dt>${T("Saldo confirmado no exemplo", "Confirmed balance in this example")}</dt><dd>${balance} ${T("cotas", "shares")}</dd></div>
+        <div><dt>${T("Eventos pendentes", "Pending events")}</dt><dd>${pending}</dd></div>
+      </dl>
+      <ol class="timeline share-timeline" role="list">${describeTokenEvents(events, app.lang).reverse().map(event => `<li data-key="example:${esc(event.id)}"><details>
+        <summary><strong>${esc(event.text)}</strong>${event.final ? "" : ` <span class="pill orange">${T("Pendente", "Pending")}</span>`}
+          <small><time datetime="${esc(event.date)}">${esc(event.date)}</time></small></summary>
+        <p>${event.final ? esc(narrateTokenEvent(originals.get(event.id), app.lang))
+          : T("Esta movimentação ainda aguarda confirmação e não alterou o saldo.", "This movement is awaiting confirmation and has not changed the balance.")}</p>
+      </details></li>`).join("")}</ol>`;
   }
 
   function chainExplanation(event) {
@@ -70,15 +96,32 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
       shell();
       return;
     }
-    lookup = { pending: true, message: T("Consultando Sepolia…", "Reading Sepolia…") };
+    const example = address.toLowerCase() === exampleAddress;
+    lookup = { pending: true, message: example
+      ? T("Carregando carteira de exemplo…", "Loading the example wallet…")
+      : T("Consultando Sepolia…", "Reading Sepolia…") };
     shell();
     try {
-      const data = await verifyShares(address);
-      if (current === request) lookup = { data };
+      if (example) {
+        const events = (await loadEvents())?.wallets?.alpha;
+        if (!events?.length) throw new Error("EXAMPLE_UNAVAILABLE");
+        const projected = projectTokenEvents(events.filter(event => event.type !== "blocked"));
+        if (current === request) lookup = { example: { events, ...projected } };
+      } else {
+        const data = await verifyShares(address);
+        if (current === request) lookup = { data };
+      }
     } catch (error) {
-      if (current === request) lookup = { message: ["NOT_DEPLOYED", "NO_RPC"].includes(error.message)
-        ? T("Configure o contrato de cotas e o RPC público de Sepolia para consultar a rede.", "Configure the shares contract and public Sepolia RPC to query the network.")
-        : T("A leitura de Sepolia está indisponível. Tente novamente.", "Sepolia reads are unavailable. Try again.") };
+      if (current === request) {
+        let message = T("A leitura de Sepolia está indisponível. Tente novamente.", "Sepolia reads are unavailable. Try again.");
+        if (example) {
+          message = T("A carteira de exemplo não carregou. Tente novamente.", "The example wallet could not be loaded. Try again.");
+        } else if (["NOT_DEPLOYED", "NO_RPC"].includes(error.message)) {
+          message = T("A consulta em Sepolia ainda não está configurada neste ambiente. Você pode testar com a carteira de exemplo.",
+            "Sepolia lookups are not configured in this environment. You can try the example wallet.");
+        }
+        lookup = { message };
+      }
     }
     if (current === request && app.page === "token") shell();
   }
@@ -223,6 +266,15 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   }
 
   function onClick(el) {
+    if (el.dataset.action === "token-use-example") {
+      request++;
+      lookup = undefined;
+      address = exampleAddress;
+      shell();
+      const input = $("#token-sepolia-address");
+      input.value = exampleAddress;
+      input.focus();
+    }
     if (el.dataset.action === "token-stage") {
       stage = Number(el.dataset.stage);
       shell();
@@ -264,11 +316,18 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   }
 
   function loadEvents() {
-    fetch("./fixtures/eventos-cotas-ficticios.json").then((r) => r.ok ? r.json() : null).then((data) => {
+    fixtureRequest ??= fetch("./fixtures/eventos-cotas-ficticios.json").then(response => {
+      if (!response.ok) throw new Error("EXAMPLE_UNAVAILABLE");
+      return response.json();
+    }).then(data => {
       state.tokenData = data;
-      if (app.page === "token" || app.page === "sandbox") shell();
+      if (app.page === "sandbox") shell();
+      return data;
     }).catch(() => {
+      fixtureRequest = undefined;
+      return null;
     });
+    return fixtureRequest;
   }
   return { render, renderSandbox, onClick, onChange, onSubmit, loadEvents, afterRender,
     contextData: () => ({ events: investor ? shareMovements(investor.get()).length : state.tokenData?.wallets?.[state.wallet]?.length ?? 0 }) };
