@@ -123,6 +123,18 @@
 .lina-widget-context .investor-icon { width: 34px; height: 34px; min-height: 34px; min-width: 34px; }
 #lina-root .lina-widget-panel .lina-widget-context { width: auto; margin: .5rem .7rem; box-shadow: none; }
 .utility-sandbox { margin-top: .9rem; }
+.fx-learning { margin-top: 1rem; }
+.fx-learning > summary { cursor: pointer; font-weight: 750; padding-block: .25rem; }
+.fx-learning-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap: 1rem; }
+.fx-learning-grid damlu-scenario { display: block; min-width: 0; padding: 1rem; border: 1px solid var(--investor-line); border-radius: .75rem; }
+.fx-learning-grid h3 { margin-top: 0; }
+.fx-learning-grid .btn { max-width: 100%; white-space: normal; }
+.quant-result { display: block; margin-top: 1rem; border-top: 1px solid var(--investor-line); padding-top: 1rem; overflow-wrap: anywhere; }
+.quant-result[hidden] { display: none; }
+.quant-result dl { display: grid; gap: .75rem; margin: 0 0 1rem; }
+.quant-result dt { color: var(--investor-muted); font-size: .85rem; }
+.quant-result dd { margin: .2rem 0 0; font-weight: 750; }
+.quant-result p:last-child { margin-bottom: 0; }
 .sandbox-intro { margin-bottom: 1rem; }
 
 @media (max-width: 700px) {

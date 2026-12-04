@@ -96,9 +96,7 @@ export function createSimulationPage(context) {
     const balance = investor.get().balances[state.from] ?? 0;
     const lock = state.lock;
     const { mode, private: hideAmounts } = investor.get().prefs;
-    return `<damlu-scenario data-model="portfolio-optimize"><button class="btn outline">${T("Comparar risco de cauda · exemplo de R$ 10.200","Compare tail risk · BRL 10,200 example")}</button> <output></output></damlu-scenario>
-    <damlu-scenario data-model="regime-hurst" data-seed="0" data-days="252"><button class="btn outline">${T("Analisar série cambial fictícia","Analyze fictional FX series")}</button> <output aria-live="polite"></output></damlu-scenario>
-    <div class="invest-layout">
+    return `<div class="invest-layout">
       <section class="surface invest-stack" aria-labelledby="fx-title">
         <div><h2 id="fx-title">${T("Conversor", "Currency converter")}</h2><p class="muted">${T("Saldo disponível", "Available balance")} <b id="fx-balance">${fmtMoney(balance, state.from)}</b></p></div>
         <div class="invest-amount"><div class="field"><label for="fx-debit">${T("Você envia", "You send")}</label>
@@ -134,7 +132,25 @@ export function createSimulationPage(context) {
         <div id="fx-alternatives" class="invest-alternatives">${alternatives(q)}</div>
         ${mode === "pro" ? `<p class="muted">${T("O crédito é calculado após IOF, tarifa e spread, e arredondado para baixo ao centavo.", "We calculate the credit after IOF, fees and spread, and round it down to the nearest cent.")}</p>` : ""}
       </aside>
-    </div>`;
+    </div>
+    <details class="surface fx-learning">
+      <summary>${T("Entender risco e comportamento cambial", "Understand risk and currency behaviour")}</summary>
+      <p class="muted">${T("Exemplos educativos com dados fictícios fixos. Eles não usam seu saldo, o valor informado nem as moedas selecionadas no conversor.", "Educational examples with fixed fictional data. They do not use your balance, entered amount or the currencies selected in the converter.")}</p>
+      <div class="fx-learning-grid">
+        <damlu-scenario data-model="portfolio-optimize" data-presentation="explained">
+          <h3>${T("O que acontece nos piores cenários?", "What happens in the worst scenarios?")}</h3>
+          <p>${T("Compare combinações fictícias de reais e dólares para um exemplo de R$ 10.200.", "Compare fictional combinations of reais and dollars for a BRL 10,200 example.")}</p>
+          <button type="button" class="btn outline">${T("Comparar risco de cauda", "Compare tail risk")}</button>
+          <output class="quant-result" aria-live="polite" hidden></output>
+        </damlu-scenario>
+        <damlu-scenario data-model="regime-hurst" data-seed="0" data-days="252" data-presentation="explained">
+          <h3>${T("Como analisar uma série cambial?", "How can a currency series be analysed?")}</h3>
+          <p>${T("Observe o padrão estatístico de 252 retornos diários simulados. A série é a mesma a cada cálculo.", "Observe the statistical pattern of 252 simulated daily returns. Each calculation uses the same series.")}</p>
+          <button type="button" class="btn outline">${T("Analisar série cambial fictícia", "Analyse fictional currency series")}</button>
+          <output class="quant-result" aria-live="polite" hidden></output>
+        </damlu-scenario>
+      </div>
+    </details>`;
   }
 
   function renderSchedule() {
@@ -192,6 +208,7 @@ export function createSimulationPage(context) {
   function onChange(event) {
     const { id, value } = event.target;
     if ((id !== "fx-from" && id !== "fx-to") || !currencies.includes(value) || state.lock) return;
+    preserveSendingAmount();
     const side = id === "fx-from" ? "from" : "to";
     const other = side === "from" ? "to" : "from";
     if (state[other] === value) state[other] = state[side];
@@ -199,6 +216,16 @@ export function createSimulationPage(context) {
     resetMessage();
     state.target = "";
     shell();
+  }
+
+  function preserveSendingAmount() {
+    // Currency changes keep the number shown in "You send", even when the
+    // last edit was a target credit. Fees only affect the new quote's result.
+    if (state.side === "credit") {
+      const currentQuote = quote();
+      state.amount = currentQuote ? currentQuote.debit.toFixed(2).replace(".", T(",", ".")) : "";
+    }
+    state.side = "debit";
   }
 
   function secondsRemaining() { return Math.max(0, Math.ceil((state.lock.expiresAt - Date.now()) / 1000)); }
@@ -235,10 +262,8 @@ export function createSimulationPage(context) {
     switch (action) {
       case "fx-swap": {
         if (state.lock) return;
-        const currentQuote = quote();
+        preserveSendingAmount();
         [state.from, state.to] = [state.to, state.from];
-        state.amount = currentQuote ? String(currentQuote.credit) : state.amount;
-        state.side = "debit";
         state.target = "";
         break;
       }
