@@ -6,13 +6,15 @@ A experiência integra o modelo inspirado na referência visual da Lina à apres
 
 | Cap. | Seção | Direção de Cena 3D & GLSL | Interação da Lina, Globo e Controles |
 | ---: | --- | --- | --- |
-| **01** | **Mundo** (`#top`) | Campo estelar em 3 planos de profundidade, halo volumétrico diagonal em GLSL, Terra alinhada geograficamente ao Atlântico/Américas com relevo continental esmeralda, anéis orbitais e medalhões metálicos (`R$`, `$`, `€`). | Lina acena na chegada (`wave_hello` → `walk_float`), acompanha o ponteiro com cabeça/tronco e responde ao parallax espacial. |
+| **01** | **Mundo** (`#top`) | Fundo da cena durante o carregamento. O primeiro quadro texturizado revela a Terra centrada no Atlântico, com anéis orbitais e medalhões metálicos (`R$`, `$`, `€`). | Em telas largas, Lina acena na chegada (`wave_hello` → `walk_float`) e acompanha o ponteiro com cabeça e tronco. |
 | **02** | **Brasil** (`#historia`) | Aproximação sobre o corredor Atlântico (**São Paulo → Nova York, Lisboa, Londres**) com arcos geodésicos tubulares e pulsos luminosos viajantes. | Lina aponta (`point_focus`) para a rede. Passar o mouse sobre os hubs no globo (ou usar os botões acessíveis por toque/teclado) destaca o anel alvo, acelera os pulsos e exibe card contextual educativo. |
 | **03** | **Transparência** (`#transparencia`) | Globo desloca-se para foco secundário à esquerda; no centro-direita erguem-se 4 pedestais translúcidos em escada luminosa representando **01 Aporte em BRL → 02 Cotação + Spread → 03 IOF + Tarifas → 04 Valor Alocado**. | Lina assume postura pedagógica (`explain_open_hands`). Focar, tocar ou passar o mouse sobre qualquer card de etapa ilumina o pedestal 3D correspondente em tempo real. |
-| **04** | **Lina** (`#lina`) | *Dolly-in* para plano médio-próximo com iluminação de recorte quente/ciano e aura suave sob a personagem; globo recua ao fundo. | Lina acena (`wave_hello`) em destaque, exibindo óculos redondos laranja, olhos em camadas com *catchlights*, rabo de cavalo em curva *S* e bolsa com três peças coloridas. A Lina reage ao ponteiro e abre, por clique, toque ou teclado, um convite para o chat da conta demo. |
+| **04** | **Lina** (`#lina`) | O globo recua. Lina ocupa uma área própria ao lado do texto em telas largas e entre o título e a descrição em telas estreitas. | Lina acena (`wave_hello`) e abre, por clique, toque ou teclado, um convite para o chat da conta demo. |
 | **05** | **Convite** (`#final`) | Abertura épica de horizonte com a Terra iluminada sob a chamada principal e CTA central. | Lina comemora (`celebrate`) e, ao acionar qualquer CTA de entrada na conta demo, executa `Exit` sincronizado com a transição. |
 
 A arquitetura mantém **Three.js (MIT) + esbuild** com um diretor cinematográfico próprio baseado em interpolação amortecida (`smoothstep` + `damp`), entregando reversão contínua em qualquer direção do scroll sem introduzir dependências com licenças proprietárias restritivas (respeitando o item 13 do Edital nº 01/2026) e sem reescrever o painel para outro framework.
+
+Os links entre capítulos orientam o percurso da rota cambial ao convite final. A ilustração estática do globo aparece quando a cena fica indisponível ou quando o navegador pede movimento reduzido. Em telas estreitas, a Lina entra em cena no capítulo dedicado a ela e no convite final.
 
 ---
 
@@ -54,7 +56,7 @@ npm run build:lina
 
 | Variante GLB (Draco nível 6) | Triângulos | Tamanho de arquivo | Uso |
 | --- | ---: | ---: | --- |
-| `dist/assets/lina.glb` | 28.106 | 445,3 KiB | Landing em desktop e tablet |
+| `dist/assets/lina.glb` | 28.106 | 445,1 KiB | Landing em desktop e tablet |
 | `dist/assets/lina-mobile.glb` | 15.692 | 394,4 KiB | Landing móvel, companheira do painel e modal de voz |
 
 Os morphs faciais permanecem nas duas variantes. A versão móvel simplifica as outras malhas e reduz o custo de renderização. O decodificador Draco provém do pacote `three` sob [licença Apache 2.0](../../dist/assets/draco/LICENSE). A base cartográfica terrestre deriva de [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) (domínio público).

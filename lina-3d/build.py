@@ -1384,10 +1384,10 @@ POSES = {
         "Forearm.L": (-24, -8, 12),
         "Arm.R": (-12, 8, -8),
         "Forearm.R": (-22, 8, -12),
-        "Leg.L": (-14, -5, 0),
-        "Shin.L": (24, 0, 0),
-        "Leg.R": (8, 5, 0),
-        "Shin.R": (16, 0, 0),
+        "Leg.L": (-3, 0, 0),
+        "Shin.L": (5, 0, 0),
+        "Leg.R": (-3, 0, 0),
+        "Shin.R": (5, 0, 0),
     },
     # Lift the forearm and keep the palm facing the viewer throughout the wave.
     "Wave": {
@@ -1452,10 +1452,10 @@ POSES = {
         "Forearm.L": (-16, -12, -26),
         "Arm.R": (-18, 82, 38),
         "Forearm.R": (-16, 12, 26),
-        "Leg.L": (-12, -5, 0),
-        "Shin.L": (22, 0, 0),
-        "Leg.R": (8, 5, 0),
-        "Shin.R": (18, 0, 0),
+        "Leg.L": (-2, 0, 0),
+        "Shin.L": (4, 0, 0),
+        "Leg.R": (-2, 0, 0),
+        "Shin.R": (4, 0, 0),
     },
     "Exit": {
         **WAVE_ARM,
@@ -1537,9 +1537,9 @@ for clip_name, gesture in POSES.items():
                 elif clip_name == "Exit":
                     z_off = -0.18 * (u ** 2)
                 elif clip_name == "Float":
-                    z_off = 0.056 * s1
+                    z_off = 0.015 * (1.0 - c1)
                 elif clip_name == "Celebrate":
-                    z_off = 0.064 * abs(s1)
+                    z_off = -0.005 * (1.0 - c1)
                 else:
                     z_off = 0.004 * (1.0 - math.cos(2.0 * u * math.tau))
                 pb.location = (0.0, z_off, 0.0)
@@ -1586,9 +1586,10 @@ for clip_name, gesture in POSES.items():
             elif pb.name.startswith("Lid."):
                 lid = IDLE_BLINKS.get(frame, 0.01) if clip_name == "Idle" else 0.01
                 pb.scale = (lid, lid, lid)
-            elif clip_name == "Float" and pb.name.startswith(("Leg.", "Shin.")):
-                stride = s1 if pb.name.endswith(".L") else -s1
-                rx = -18.0 * stride if pb.name.startswith("Leg.") else 10.0 + 14.0 * max(0.0, stride)
+            elif clip_name in ("Float", "Celebrate") and pb.name.startswith(("Leg.", "Shin.")):
+                # Flex both knees together to keep the feet aligned.
+                flex = 0.5 * (1.0 - c1)
+                rx += (-1.5 if pb.name.startswith("Leg.") else 3.0) * flex
             elif pb.name.startswith("Eye."):
                 gx = 0.009 * s1
                 gz = 0.0

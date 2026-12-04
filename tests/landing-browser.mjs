@@ -36,6 +36,18 @@ async function assertNoOverflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Horizontal overflow');
 }
 
+async function assertLinaHasRoom(section) {
+  const overlaps = await section.evaluate(el => {
+    const slot = el.querySelector('[data-lina-slot]').getBoundingClientRect();
+    return [...el.querySelectorAll('h2, .lina-details, .final-action')].some(node => {
+      const box = node.getBoundingClientRect();
+      return slot.left < box.right && slot.right > box.left &&
+        slot.top < box.bottom && slot.bottom > box.top;
+    });
+  });
+  assert.equal(overlaps, false, 'Lina overlaps chapter text or controls');
+}
+
 async function assertOpeningLayout(page) {
   const opening = page.locator('.opening-bottom');
   await opening.evaluate(el => el.scrollIntoView({block:'end', behavior:'instant'}));
@@ -142,11 +154,28 @@ try {
         failures.push(`${name}: ${message.text()}`);
       }
     });
-    await page.goto(base);
+    if (name === 'desktop') {
+      const textureRequested = Promise.withResolvers();
+      const releaseTexture = Promise.withResolvers();
+      await page.route('**/earth-damlu.webp', async route => {
+        textureRequested.resolve();
+        await releaseTexture.promise;
+        await route.continue();
+      });
+      try {
+        await page.goto(base);
+        await textureRequested.promise;
+        assert.equal(await page.locator('.cinematic-fallback').isVisible(), false);
+        assert.equal(await page.locator('.cinematic-canvas canvas').isVisible(), false);
+      } finally {
+        releaseTexture.resolve();
+      }
+    } else await page.goto(base);
     await assertNoOverflow(page);
     const heading=page.getByRole('heading',{level:1});
     assert.equal((await heading.getAttribute('aria-label')),'Seu dinheiro sem fronteiras.');
     await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
+    assert.equal(await page.locator('.cinematic-fallback').isVisible(), false);
     const sceneReady = await page.evaluate(() => Math.round(performance.now()));
     await page.locator('.cinematic-stage[data-lina3d="ready"]').waitFor({timeout:20000});
     const ready = await page.evaluate(() => Math.round(performance.now()));
@@ -161,6 +190,7 @@ try {
       await page.waitForTimeout(index === 0 ? 500 : 200);
       if(index===3) assert.equal(await page.locator('.cinematic-stage').getAttribute('data-lina-gesture'),'greeting');
       if(index===4) assert.equal(await page.locator('.cinematic-stage').getAttribute('data-lina-gesture'),'celebrating');
+      if (index >= 3) await assertLinaHasRoom(page.locator('.cinematic-chapter').nth(index));
       if (index === 1) {
         const point = page.getByRole('button', {name: 'Lisboa'});
         if (name === 'mobile') await point.tap();
