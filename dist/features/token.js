@@ -1,5 +1,6 @@
 import { evmAddress, verifyShares } from '../sepolia-client.js';
 import { projectTokenEvents, describeTokenEvents, narrateTokenEvent, tokenEventNeedsVerification } from "../prototype.js";
+import { pixRedemptionUnlockAt } from "../pix-journey.js";
 
 const exampleAddress = "0x000000000000000000000000000000000000d005";
 
@@ -12,7 +13,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
 
   const stages = [
     ["Emissão", "Issuance", "O contrato cria cotas após a confirmação da operação.", "The contract creates shares after operation confirmation."],
-    ["Custódia", "Custody", "O endereço da carteira mantém o saldo consultado na rede.", "The wallet address holds the balance shown on-chain."],
+    ["Custódia", "Custody", "O saldo em custódia mostra quantas cotas você possui. Regras da operação podem limitar quando você pode vender ou resgatar.", "The custody balance shows how many shares you hold. The operation’s rules may limit when you can sell or redeem them."],
     ["Transferência", "Transfer", "As cotas saem de uma carteira e entram em outra. As duas carteiras precisam estar aprovadas.", "Shares leave one wallet and enter another. Both wallets must be approved."],
     ["Bloqueio", "Block", "Uma operação rejeitada não muda o saldo. Uma carteira sem aprovação não pode transferir cotas.", "A rejected operation leaves the balance unchanged. An unapproved wallet cannot transfer shares."],
     ["Resgate", "Redemption", "As cotas resgatadas saem do saldo e são queimadas.", "Redeemed shares leave the balance and are burned."]
@@ -184,6 +185,53 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   const awaiting = ["pending", "processing", "review", "open"];
   const shareMovements = portfolio => portfolio.movements.filter(move => shareKinds.includes(move.kind));
 
+  function renderCustody({ positions, lots, prefs }) {
+    const locale = app.lang === "en" ? "en-US" : "pt-BR";
+    const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
+    const units = value => prefs.private ? "••••" : number.format(value);
+    const confirmed = positions.reduce((sum, position) => sum + position.quantity, 0);
+    const available = positions.reduce((sum, position) => sum + (position.availableQuantity ?? position.quantity), 0);
+    const now = Date.now();
+    let locked = 0;
+    let nextUnlock = Infinity;
+    for (const lot of lots) {
+      const unlock = pixRedemptionUnlockAt(lot.at);
+      if (lot.shares > 0 && unlock > now) {
+        locked += lot.shares;
+        nextUnlock = Math.min(nextUnlock, unlock);
+      }
+    }
+    const date = Number.isFinite(nextUnlock) && !prefs.private
+      ? new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(nextUnlock) : "";
+    return `<section class="surface invest-stack protection-section" aria-labelledby="share-custody-title">
+      <h2 id="share-custody-title">${T("Em custódia", "In custody")}</h2>
+      <dl class="share-custody-facts">
+        <div><dt>${T("Cotas confirmadas", "Confirmed shares")}</dt><dd>${units(confirmed)}</dd></div>
+        <div><dt>${T("Disponíveis no mercado", "Available on the market")}</dt><dd>${units(available)}</dd></div>
+        <div><dt>${T("Em carência para resgate", "In redemption lockup")}</dt><dd>${units(locked)}</dd></div>
+      </dl>
+      ${date ? `<p class="muted">${T("A primeira carência do Pix termina em", "The first Pix lockup ends on")} <time datetime="${new Date(nextUnlock).toISOString()}">${date}</time>.</p>` : ""}
+      ${positions.length ? `<details class="share-guide">
+        <summary>${T("Ver posições por ativo", "View holdings by asset")}</summary>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
+        <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${esc(fmtMoney(position.quantity * position.price, position.currency))}</td></tr>`).join("")}</tbody></table></div>
+        ${confirmed > available ? `<p class="muted">${T("Cotas emitidas pelo Pix seguem o fluxo de resgate do Pix.", "Shares issued through Pix follow the Pix redemption flow.")}</p>` : ""}
+      </details>` : `<p>${T("As cotas adquiridas aparecem aqui após a confirmação.", "Purchased shares appear here after confirmation.")}</p>
+        <a class="btn outline" href="#assets" data-page="assets">${T("Explorar ativos", "Explore assets")}</a>`}
+    </section>`;
+  }
+
+  function renderCycleGuide() {
+    return `<details class="surface protection-section share-guide" id="share-cycle-guide">
+      <summary>${T("Entenda o ciclo da cota", "Understand the share lifecycle")}</summary>
+      <div class="share-stages" role="group" aria-label="${T("Ciclo da cota", "Share lifecycle")}">
+        ${stages.map(([pt, en], index) => `<button type="button" class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>`).join("")}
+      </div>
+      <p class="callout" aria-live="polite">${T(...stages[stage].slice(2))}</p>
+      <button type="button" class="btn outline" data-action="token-use-example">${T("Preencher a carteira de exemplo", "Fill in the example wallet")}</button>
+    </details>`;
+  }
+
   function renderAccountTimeline(activity, pending, rejected, privateMode) {
     const locale = app.lang === "en" ? "en-US" : "pt-BR";
     const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -200,10 +248,6 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     return `<section class="surface invest-stack protection-section" aria-labelledby="share-history-title">
       <h2 id="share-history-title">${T("Linha do tempo das suas cotas", "Your share timeline")}</h2>
-      <div class="share-stages" role="group" aria-label="${T("Ciclo da cota", "Share lifecycle")}">
-        ${stages.map(([pt, en], index) => `<button type="button" class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>`).join("")}
-      </div>
-      <p class="callout" aria-live="polite">${T(...stages[stage].slice(2))}</p>
       ${records.length ? `<ol class="timeline share-timeline" role="list">${records.map(record => {
         const settled = record.status === "settled";
         const rejected = record.status === "rejected";
@@ -218,6 +262,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
             <small><time datetime="${esc(record.at)}">${esc(Number.isNaN(date.getTime()) ? T("Data indisponível", "Date unavailable") : dateTime.format(date))}</time>
             ${!privateMode && record.quantity ? ` · ${quantityFormat.format(record.quantity)} ${record.quantity === 1 ? T("cota", "share") : T("cotas", "shares")}` : ""}</small></summary>
           <p>${explanation}</p>
+          ${record.assetName ? `<p>${T("Ativo", "Asset")} · ${esc(record.assetName)}</p>` : ""}
           ${!settled && !privateMode && record.amount > 0 ? `<p>${T("Valor da ordem", "Order amount")} · ${esc(fmtMoney(record.amount, record.currency))}</p>` : ""}
           ${settled ? `<button type="button" class="btn outline" data-action="token-account-receipt" data-receipt="${esc(record.id)}">${T("Ver comprovante técnico", "View technical receipt")}</button>` : ""}
         </details></li>`;
@@ -233,22 +278,15 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     if (!investor) return renderExamples();
     const portfolio = investor.get();
     const privateMode = portfolio.prefs.private;
-    const positions = portfolio.positions;
     const activity = shareMovements(portfolio);
     const selected = activity.find(move => move.id === receiptId);
-    const amount = (value, currency) => esc(fmtMoney(value, currency));
-    const units = value => privateMode ? "••••" : esc(new Intl.NumberFormat(app.lang === "en" ? "en-US" : "pt-BR").format(value));
     const shareOrders = portfolio.orders.filter(order => shareOrderKinds.includes(order.kind));
     const pending = shareOrders.filter(order => awaiting.includes(order.status));
     const rejected = shareOrders.filter(order => order.status === "rejected");
-    const lockedPositions = positions.filter(position => position.quantity > (position.availableQuantity ?? position.quantity));
     return `${heading(T("CARTEIRA", "WALLET"), T("Minhas posições e custódia", "My holdings and custody"), T("Veja as cotas confirmadas, o que aguarda liquidação e os comprovantes da conta simulada.", "Review confirmed shares, activity awaiting settlement, and receipts from your simulated account."), "bracos-cruzados")}
+      ${renderCustody(portfolio)}
       ${renderAccountTimeline(activity, pending, rejected, privateMode)}
-      <section class="surface"><h2>${T("Posições confirmadas", "Confirmed holdings")}</h2>
-      ${positions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
-      <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${amount(position.quantity * position.price, position.currency)}</td></tr>`).join("")}</tbody></table></div>` :
-        `<p>${T("As cotas adquiridas aparecem aqui após a confirmação.", "Purchased shares appear here after confirmation.")}</p><a class="btn outline" href="#assets" data-page="assets">${T("Explorar ativos", "Explore assets")}</a>`}
-      ${lockedPositions.length ? `<p class="tiny">${T("Cotas emitidas pelo Pix seguem as regras de carência e resgate do fluxo de emissão.", "Shares issued through Pix follow the issuance flow’s lockup and redemption rules.")}</p>` : ""}</section>
+      ${renderCycleGuide()}
       ${renderVerifier()}
       <dialog class="bridge-dialog" id="token-account-evidence" aria-labelledby="token-account-evidence-title">
         <h2 id="token-account-evidence-title">${T("Comprovante técnico", "Technical receipt")}</h2>

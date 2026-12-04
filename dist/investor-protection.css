@@ -71,6 +71,40 @@
   white-space: pre-wrap;
 }
 
+.share-custody-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.share-custody-facts > div {
+  padding: 0.75rem;
+  background: #f2f7f3;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.share-custody-facts dt {
+  color: var(--mid);
+  font-size: 0.875rem;
+}
+
+.share-custody-facts dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 750;
+}
+
+.share-guide > summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.share-guide > :not(summary) {
+  margin-block-start: 0.75rem;
+}
+
 .share-stages {
   display: flex;
   flex-wrap: wrap;

@@ -6,9 +6,14 @@ export function pixTimer(elapsedMs) {
   return { text: minutes + ':' + remainder, tone: met ? 'green' : elapsedMs <= 90_000 ? 'yellow' : 'red', met };
 }
 
+const day = 86_400_000;
+
+export function pixRedemptionUnlockAt(confirmedAt) {
+  return Date.parse(confirmedAt) + 30 * day;
+}
+
 export function pixRedemptionDays(confirmedAt, now = Date.now()) {
-  const day = 86_400_000;
-  return Math.max(0, Math.ceil((Date.parse(confirmedAt) + 30 * day - now) / day));
+  return Math.max(0, Math.ceil((pixRedemptionUnlockAt(confirmedAt) - now) / day));
 }
 
 export function pixIssuancePayload({ id, walletId, shares, amountCents, kind }) {

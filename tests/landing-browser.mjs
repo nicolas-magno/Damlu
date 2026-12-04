@@ -171,8 +171,13 @@ try {
       await page.screenshot({path: `${out}/painel-cotas.png`});
 
       const timeline = page.getByRole('region', {name: 'Linha do tempo das suas cotas'});
+      const custody = page.getByRole('region', {name: 'Em custódia'});
+      const guide = page.locator('#share-cycle-guide');
+      assert.equal(await timeline.getByRole('button', {name: 'Custódia', exact: true}).count(), 0);
+      assert.equal(await guide.getAttribute('open'), null);
+      await guide.locator('summary').click();
       for (const stage of ['Emissão', 'Custódia', 'Transferência', 'Bloqueio', 'Resgate']) {
-        const step = timeline.getByRole('button', {name: stage, exact: true});
+        const step = guide.getByRole('button', {name: stage, exact: true});
         await step.click();
         assert.equal(await step.getAttribute('aria-pressed'), 'true');
       }
@@ -197,6 +202,9 @@ try {
       await page.getByRole('button', {name: 'Simular pagamento'}).click();
       await page.getByRole('button', {name: /Confirmar Pix/}).click();
       await page.getByRole('button', {name: /Ir à carteira/}).click();
+      assert.deepEqual(await custody.locator('.share-custody-facts dd').allTextContents(), [String(order.shares), '0', String(order.shares)]);
+      await custody.getByText('A primeira carência do Pix termina em', {exact: false}).waitFor();
+      assert.equal(await timeline.locator('details').count(), 1);
       const issued = timeline.locator('details').filter({hasText: /Emissão de cotas via Pix.*Confirmado/s});
       await issued.locator('summary').click();
       await issued.getByText(/passaram a compor sua posição/).waitFor();
