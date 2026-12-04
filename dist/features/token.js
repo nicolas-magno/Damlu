@@ -11,7 +11,8 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   const stages = [
     ["Emissão", "Issuance", "O contrato cria cotas após a confirmação da operação.", "The contract creates shares after operation confirmation."],
     ["Custódia", "Custody", "O endereço da carteira mantém o saldo consultado na rede.", "The wallet address holds the balance shown on-chain."],
-    ["Transferência ou bloqueio", "Transfer or block", "Só carteiras aprovadas podem transferir. Uma operação rejeitada não muda o saldo.", "Only approved wallets can transfer. A rejected operation leaves the balance unchanged."],
+    ["Transferência", "Transfer", "As cotas saem de uma carteira e entram em outra. As duas carteiras precisam estar aprovadas.", "Shares leave one wallet and enter another. Both wallets must be approved."],
+    ["Bloqueio", "Block", "Uma operação rejeitada não muda o saldo. Uma carteira sem aprovação não pode transferir cotas.", "A rejected operation leaves the balance unchanged. An unapproved wallet cannot transfer shares."],
     ["Resgate", "Redemption", "As cotas resgatadas saem do saldo e são queimadas.", "Redeemed shares leave the balance and are burned."]
   ];
   let stage = 0;
@@ -24,9 +25,7 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
       issue: T("Emissão", "Issuance"), transfer: T("Transferência", "Transfer"), redeem: T("Resgate", "Redemption"),
       blocked: T("Carteira bloqueada", "Wallet blocked"), approved: T("Carteira aprovada", "Wallet approved")
     };
-    return `<section class="surface invest-stack"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
-      <ol class="button-row">${stages.map(([pt, en], index) => `<li><button class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>${index < stages.length - 1 ? ' <span aria-hidden="true">→</span>' : ""}</li>`).join("")}</ol>
-      <p aria-live="polite">${T(...stages[stage].slice(2))}</p>
+    return `<section class="surface invest-stack protection-section"><h2>${T("Verifique sua cota", "Verify your share")}</h2>
       <form id="token-sepolia-lookup" class="invest-stack">
         <label class="field" for="token-sepolia-address"><span>${T("Endereço da carteira em Sepolia", "Sepolia wallet address")}</span>
           <input id="token-sepolia-address" name="wallet" value="${esc(address)}" placeholder="0x…" maxlength="42" autocomplete="off" spellcheck="false" required></label>
@@ -38,10 +37,27 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
         <div><dt>${T("Soma dos eventos", "Event sum")}</dt><dd>${esc(lookup.data.indexedBalance)}</dd></div>
         <div><dt>${T("Reconciliação", "Reconciliation")} · ${T("bloco", "block")} ${lookup.data.block}</dt>
           <dd>${lookup.data.matches ? T("Saldos conferem", "Balances match") : T("Divergência encontrada", "Discrepancy found")}</dd></div>
-        </dl><ul class="line-list">${lookup.data.events.map(event => `<li><span>${descriptions[event.type]} · ${T("bloco", "block")} ${event.block}${event.amount !== "0" ? " · " + esc(event.amount) : ""}</span>
-        ${event.explorerUrl ? `<a href="${esc(event.explorerUrl)}" target="_blank" rel="noopener noreferrer">Etherscan ↗</a>` : ""}</li>`).join("")}</ul>
+        </dl>${lookup.data.events.length ? `<h3>${T("Linha do tempo em Sepolia", "Sepolia timeline")}</h3><ol class="timeline share-timeline" role="list">
+        ${lookup.data.events.map(event => `<li data-key="${esc(event.txHash)}:${event.logIndex}"><details>
+          <summary><strong>${descriptions[event.type]}</strong><small>${T("Bloco", "Block")} ${event.block}${event.amount !== "0" ? " · " + esc(event.amount) + " " + T("cotas", "shares") : ""}</small></summary>
+          <p>${chainExplanation(event)}</p>
+          ${event.explorerUrl ? `<a href="${esc(event.explorerUrl)}" target="_blank" rel="noopener noreferrer">${T("Ver transação no Etherscan", "View transaction on Etherscan")} ↗</a>` : ""}
+        </details></li>`).join("")}</ol>` : ""}
         ${lookup.data.events.length ? "" : `<p>${T("Nenhum evento para este endereço.", "No events for this address.")}</p>`}` : ""}
     </section>`;
+  }
+
+  function chainExplanation(event) {
+    const explanations = {
+      issue: T("O contrato emitiu cotas para esta carteira.", "The contract issued shares to this wallet."),
+      transfer: T("O contrato registrou a transferência entre os endereços abaixo.", "The contract recorded a transfer between the addresses below."),
+      redeem: T("O contrato retirou do saldo as cotas resgatadas.", "The contract deducted the redeemed shares from the balance."),
+      blocked: T("A aprovação desta carteira foi revogada. Esse registro não altera o saldo.", "This wallet’s approval was revoked. This record leaves the balance unchanged."),
+      approved: T("O contrato registrou a aprovação desta carteira para operar.", "The contract recorded this wallet’s approval to transact.")
+    };
+    return explanations[event.type] + (event.type === "transfer" ? `<br>
+      ${T("Origem", "From")} <code>${esc(event.from)}</code><br>
+      ${T("Destino", "To")} <code>${esc(event.to)}</code>` : "");
   }
 
   async function onSubmit(event) {
@@ -120,7 +136,51 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
   }
 
   let receiptId = "";
-  const shareMovements = portfolio => portfolio.movements.filter(move => ["buy", "sell", "issuance", "redemption"].includes(move.kind));
+  const shareKinds = ["issuance", "buy", "sell", "redemption"];
+  const shareOrderKinds = [...shareKinds, "market"];
+  const awaiting = ["pending", "processing", "review", "open"];
+  const shareMovements = portfolio => portfolio.movements.filter(move => shareKinds.includes(move.kind));
+
+  function renderAccountTimeline(activity, pending, rejected, privateMode) {
+    const locale = app.lang === "en" ? "en-US" : "pt-BR";
+    const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+    const quantityFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 });
+    const explanations = {
+      issuance: T("As cotas foram emitidas e passaram a compor sua posição na conta simulada.", "The shares were issued and added to your holdings in the simulated account."),
+      buy: T("As cotas da compra entraram na sua posição e ficaram sob custódia na conta simulada.", "The purchased shares were added to your holdings in the simulated account."),
+      sell: T("As cotas vendidas saíram da sua posição na conta simulada.", "The sold shares were removed from your holdings in the simulated account."),
+      redemption: T("As cotas resgatadas saíram da sua posição na conta simulada.", "The redeemed shares were removed from your holdings in the simulated account.")
+    };
+    const records = [
+      ...activity.map(move => ({ ...move, status: "settled" })),
+      ...pending, ...rejected
+    ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return `<section class="surface invest-stack protection-section" aria-labelledby="share-history-title">
+      <h2 id="share-history-title">${T("Linha do tempo das suas cotas", "Your share timeline")}</h2>
+      <div class="share-stages" role="group" aria-label="${T("Ciclo da cota", "Share lifecycle")}">
+        ${stages.map(([pt, en], index) => `<button type="button" class="btn outline" data-action="token-stage" data-stage="${index}" aria-pressed="${index === stage}">${T(pt, en)}</button>`).join("")}
+      </div>
+      <p class="callout" aria-live="polite">${T(...stages[stage].slice(2))}</p>
+      ${records.length ? `<ol class="timeline share-timeline" role="list">${records.map(record => {
+        const settled = record.status === "settled";
+        const rejected = record.status === "rejected";
+        const label = app.lang === "en" ? record.labelEn ?? record.label : record.label;
+        const status = settled ? T("Confirmado", "Confirmed") : rejected ? T("Recusado", "Rejected") : T("Em andamento", "In progress");
+        const explanation = settled ? explanations[record.kind] : rejected
+          ? T("A operação foi recusada e nenhuma cota foi movimentada.", "The operation was rejected and no shares were moved.")
+          : T("A operação ainda está em andamento. Ela só alterará o saldo de cotas após a confirmação.", "The operation is still in progress. Your share balance only changes after confirmation.");
+        const date = new Date(record.at);
+        return `<li data-key="share-history:${esc(record.id)}"><details>
+          <summary><strong>${esc(label)}</strong><span class="pill${settled ? "" : " orange"}">${status}</span>
+            <small><time datetime="${esc(record.at)}">${esc(Number.isNaN(date.getTime()) ? T("Data indisponível", "Date unavailable") : dateTime.format(date))}</time>
+            ${!privateMode && record.quantity ? ` · ${quantityFormat.format(record.quantity)} ${record.quantity === 1 ? T("cota", "share") : T("cotas", "shares")}` : ""}</small></summary>
+          <p>${explanation}</p>
+          ${!settled && !privateMode && record.amount > 0 ? `<p>${T("Valor da ordem", "Order amount")} · ${esc(fmtMoney(record.amount, record.currency))}</p>` : ""}
+          ${settled ? `<button type="button" class="btn outline" data-action="token-account-receipt" data-receipt="${esc(record.id)}">${T("Ver comprovante técnico", "View technical receipt")}</button>` : ""}
+        </details></li>`;
+      }).join("")}</ol>` : `<p>${T("As movimentações da sua conta simulada aparecem aqui quando você emite, compra, vende ou resgata cotas.", "Activity from your simulated account appears here when you issue, buy, sell, or redeem shares.")}</p>`}
+    </section>`;
+  }
 
   function renderSandbox() {
     return `<details class="surface protection-section" ${state.selectedId ? "open" : ""}><summary>${T("Explorar registros fictícios de custódia", "Explore fictional custody records")}</summary>${renderExamples()}</details>`;
@@ -135,22 +195,18 @@ export function createTokenPage({ app, $, T, image, heading, esc, shell, investo
     const selected = activity.find(move => move.id === receiptId);
     const amount = (value, currency) => esc(fmtMoney(value, currency));
     const units = value => privateMode ? "••••" : esc(new Intl.NumberFormat(app.lang === "en" ? "en-US" : "pt-BR").format(value));
-    const pending = portfolio.orders.filter(order => ["issuance", "buy", "sell", "redemption", "market"].includes(order.kind) && ["pending", "processing", "review", "open"].includes(order.status));
+    const shareOrders = portfolio.orders.filter(order => shareOrderKinds.includes(order.kind));
+    const pending = shareOrders.filter(order => awaiting.includes(order.status));
+    const rejected = shareOrders.filter(order => order.status === "rejected");
     const lockedPositions = positions.filter(position => position.quantity > (position.availableQuantity ?? position.quantity));
     return `${heading(T("CARTEIRA", "WALLET"), T("Minhas posições e custódia", "My holdings and custody"), T("Veja as cotas confirmadas, o que aguarda liquidação e os comprovantes da conta simulada.", "Review confirmed shares, activity awaiting settlement, and receipts from your simulated account."), "bracos-cruzados")}
-      ${renderVerifier()}
+      ${renderAccountTimeline(activity, pending, rejected, privateMode)}
       <section class="surface"><h2>${T("Posições confirmadas", "Confirmed holdings")}</h2>
       ${positions.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">${T("Ativo", "Asset")}</th><th scope="col">${T("Cotas confirmadas", "Confirmed shares")}</th><th scope="col">${T("Disponíveis no mercado", "Available on the market")}</th><th scope="col">${T("Valor da posição", "Holding value")}</th></tr></thead>
       <tbody>${positions.map(position => `<tr><th scope="row">${esc(position.name)}</th><td>${units(position.quantity)}</td><td>${units(position.availableQuantity ?? position.quantity)}</td><td>${amount(position.quantity * position.price, position.currency)}</td></tr>`).join("")}</tbody></table></div>` :
         `<p>${T("As cotas adquiridas aparecem aqui após a confirmação.", "Purchased shares appear here after confirmation.")}</p><a class="btn outline" href="#assets" data-page="assets">${T("Explorar ativos", "Explore assets")}</a>`}
       ${lockedPositions.length ? `<p class="tiny">${T("Cotas emitidas pelo Pix seguem as regras de carência e resgate do fluxo de emissão.", "Shares issued through Pix follow the issuance flow’s lockup and redemption rules.")}</p>` : ""}</section>
-      <div class="grid two protection-section">
-        <section class="surface"><h2>${T("Em liquidação", "Awaiting settlement")}</h2>${pending.length ? `<ul class="line-list">${pending.map(order => `<li><span>${esc(app.lang === "en" ? order.labelEn ?? order.label : order.label)}</span><b>${amount(order.amount, order.currency)}</b></li>`).join("")}</ul>` : `<p>${T("Nenhuma movimentação de cotas pendente.", "No pending share activity.")}</p>`}</section>
-        <section class="surface"><h2>${T("Comprovantes", "Receipts")}</h2>
-        <p>${T("O registro local comprova a movimentação nesta conta simulada.", "The local record confirms movement in this simulated account.")}</p>
-        ${activity.length ? `<ul class="line-list">${activity.map(move => `<li><span><strong>${esc(app.lang === "en" ? move.labelEn ?? move.label : move.label)}</strong><br><time datetime="${esc(move.at)}">${esc(new Date(move.at).toLocaleString(app.lang === "en" ? "en-US" : "pt-BR"))}</time></span><button class="btn outline" data-action="token-account-receipt" data-receipt="${esc(move.id)}">${T("Ver comprovante técnico", "View technical receipt")}</button></li>`).join("")}</ul>` : `<p>${T("Nenhum comprovante disponível.", "No receipts available.")}</p>`}
-        </section>
-      </div>
+      ${renderVerifier()}
       <dialog class="bridge-dialog" id="token-account-evidence" aria-labelledby="token-account-evidence-title">
         <h2 id="token-account-evidence-title">${T("Comprovante técnico", "Technical receipt")}</h2>
         <p>${T("Registro da conta simulada neste dispositivo.", "Record from the simulated account on this device.")}</p>

@@ -169,6 +169,30 @@ try {
       await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({path: `${out}/painel-cotas.png`});
+
+      const timeline = page.getByRole('region', {name: 'Linha do tempo das suas cotas'});
+      for (const stage of ['Emissão', 'Custódia', 'Transferência', 'Bloqueio', 'Resgate']) {
+        const step = timeline.getByRole('button', {name: stage, exact: true});
+        await step.click();
+        assert.equal(await step.getAttribute('aria-pressed'), 'true');
+      }
+
+      await page.goto(`${base}#pix`);
+      const charge = page.waitForResponse(response => response.url() === new URL('/api/orders', base).href &&
+        response.request().method() === 'POST' && response.ok());
+      await page.getByRole('button', {name: 'Gerar Pix de demonstração'}).click();
+      const {order} = await (await charge).json();
+      await page.getByRole('button', {name: 'Simular pagamento'}).click();
+      await page.getByRole('button', {name: /Confirmar Pix/}).click();
+      await page.getByRole('button', {name: /Ir à carteira/}).click();
+      const issued = timeline.locator('details').filter({hasText: /Emissão de cotas via Pix.*Confirmado/s});
+      await issued.locator('summary').click();
+      await issued.getByText(/passaram a compor sua posição/).waitFor();
+      await issued.getByRole('button', {name: 'Ver comprovante técnico'}).click();
+      const receipt = page.getByRole('dialog', {name: 'Comprovante técnico'});
+      assert.equal(JSON.parse(await receipt.locator('pre').textContent()).orderId, order.id);
+      await receipt.getByRole('button', {name: 'Fechar'}).click();
+      console.log('D05: linha do tempo da própria conta com explicação e comprovante na Carteira.');
     }
     await context.close();
   }
