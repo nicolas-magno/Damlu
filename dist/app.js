@@ -95,11 +95,11 @@ export function startInvestorApp(profile) {
 
   const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget, linaFeedback,
     linaHelp: topic => renderLinaHelp(topic, { T, esc, image }) };
-  const education = createEducationPage(context);
+  const education = createEducationPage({ ...context, learningAccount: profile.walletId, learningStorage: window.localStorage });
   const statement = createStatementPage(context);
   const market = createMarketPage(context);
   const screens = {
-    home: createHomePage({ ...context, pages: pages.filter(page => page[0] !== "sandbox"), navName, latestStatement: statement.latestStatement, completedLessons: education.completedLessons }),
+    home: createHomePage({ ...context, pages: pages.filter(page => page[0] !== "sandbox"), navName, latestStatement: statement.latestStatement, learningProgress: education.learningProgress }),
     education, statement, market,
     advisor: createAdvisorPage(context),
     simulation: createSimulationPage(context),
@@ -317,6 +317,10 @@ export function startInvestorApp(profile) {
     paintedLanguage = state.lang;
     if (moved || localeChanged) document.documentElement.lang = locale();
     paintChrome(model);
+    const chrome = $(".app-shell");
+    chrome.toggleAttribute("data-learning-focus", Boolean(screen.focusActive?.()));
+    chrome.toggleAttribute("data-learning-compact", route.page === "education");
+    chrome.toggleAttribute("data-learning-session", Boolean(screen.inLearningSession?.()));
     if (model.storageFailed && !flash.includes(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."))) {
       toast(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."));
     }

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
-import { checkInvestorJourney } from './investor-browser.mjs';
+import { checkInvestorJourney, finishPlacement } from './investor-browser.mjs';
 
 const port = Number(process.env.LANDING_TEST_PORT || 4179);
 const server = process.env.LANDING_URL ? null : spawn(process.execPath, ['server/server.mjs'], {
@@ -333,14 +333,14 @@ try {
       assert.equal(await page.getByRole('button', {name:'Buscar', exact:true}).count(), 0);
       const investorNav = page.getByRole('navigation', {name:'Navegação principal'});
       await investorNav.getByRole('button', {name:'Aprender'}).press('Enter');
+      await page.getByRole('heading', {name:'Escolha sua trilha'}).waitFor();
+      await page.getByRole('button', {name:/^Adulto/}).press('Enter');
+      await finishPlacement(page, 'adult');
       await page.getByRole('heading', {name:'Trilha da Lina'}).waitFor();
-      await page.getByRole('button', {name:'Perfil de investidor', pressed:false}).press('Enter');
-      for (const name of ['loss', 'horizon', 'goal']) {
-        await page.locator(`input[name="investor-profile-${name}"]`).first().check();
-      }
-      await page.getByRole('button', {name:'Iniciar lição'}).press('Enter');
-      await assertFocus(page.getByRole('heading', {name:'Onde está o risco?'}));
+      await page.locator('[data-lesson="cota"]').press('Enter');
+      await assertFocus(page.getByRole('heading', {name:'O que é uma cota?'}));
       assert.equal(await page.getByRole('dialog', {name:'Converse com a Lina'}).count(), 0);
+      await page.getByRole('button', {name:'Trilha', exact:true}).press('Enter');
       await investorNav.getByRole('button', {name:'Planejar e proteger'}).press('Enter');
       const vault = page.getByRole('region', {name:'Cofre de documentos fictícios'});
       await vault.getByText('Nenhum documento adicionado.').waitFor();

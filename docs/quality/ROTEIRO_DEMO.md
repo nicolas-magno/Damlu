@@ -5,7 +5,7 @@ Abra a landing e use um e-mail fictício como `banca-demo@example.test`. No pain
 | Janela | Ação | Resultado | Evidência |
 |---|---|---|---|
 | 0:00–0:12 | Ative **Explorar a conta global** e entre com o e-mail fictício. | Portfólio aberto com saldo inicial de exemplo. | Título “Meu portfólio” e saldo, com indicação de simulação. |
-| 0:12–0:25 · D01 | Em **Aprender → Trilha da Lina**, responda à primeira lição sobre cotas. | A explicação aparece após registrar o diagnóstico. | “Resposta inicial registrada” e pergunta da lição. |
+| 0:12–0:25 · D01 | Em **Aprender**, abra uma conta demo que já fez o teste de nível, inicie uma lição e pergunte à Lina sobre a questão atual. | A Lina dá uma dica contextual para a etapa. | Mapa por seção e unidade e a aba **Meu progresso**. |
 | 0:25–0:38 · D02 | Em **Investir → Simulador de cotas**, informe R$ 10.200. | O simulador calcula o valor em dólares e as cotas. | Recibo com cotação, custos, valor líquido e quantidade. |
 | 0:38–0:50 · D03 | Em **Extrato e impostos**, selecione o exemplo de Ana. | O extrato separa as parcelas que compõem o saldo mensal. | Saldo inicial, efeito do ativo, câmbio e linhas de origem. |
 | 0:50–1:08 · D04 | Em **Planejar e proteger → Cadastro**, preencha com o exemplo, confira o comprovante e os termos e envie. | Cadastro aguarda a revisão simulada. | “Enviado para revisão simulada” e botão de edição. |

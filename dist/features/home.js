@@ -23,7 +23,7 @@ function lineShape(points, thickness = 0.7) {
   return `polygon(${[...top, ...bottom].join(",")})`;
 }
 
-export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, completedLessons, esc, shell }) {
+export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, learningProgress, esc, shell }) {
   let range = "6M";
   const locale = () => app.lang === "en" ? "en-US" : "pt-BR";
   const convert = (value, from, to) => investor.convertValue(value, from, to);
@@ -128,6 +128,7 @@ export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, comple
       ["assets", "↗", T("Investir", "Invest"), "buy"],
       ["assets", "↑", T("Resgatar", "Redeem"), "sell"]
     ];
+    const learning = learningProgress?.();
     return `<div class="portfolio-view" id="investor-home">
       <header class="portfolio-title"><h1 tabindex="-1">${T("Meu portfólio", "My portfolio")}</h1><p>${T("Saldos, investimentos e movimentações em um só lugar.", "Balances, investments and activity in one place.")}</p></header>
       <section class="portfolio-verdict" aria-labelledby="portfolio-total-title">
@@ -151,7 +152,7 @@ export function createHomePage({ T, fmtMoney, image, app, nfmt, investor, comple
         <section class="surface portfolio-surface"><div class="portfolio-card-title"><h2>${T("Ordens em curso", "Open orders")}</h2><button type="button" class="portfolio-link" data-page="statement">${T("Ver extrato", "View statement")}</button></div>
         ${pending.length ? `<ul class="portfolio-orders">${pending.map(order => `<li><div><b>${esc(T(order.label, order.labelEn || order.label) || T("Ordem", "Order"))}</b><small>${statusLabel(order.status)}</small></div><strong>${fmtMoney(convert(order.amount, order.currency, currency), currency)}</strong></li>`).join("")}</ul>` : `<p class="portfolio-empty">${T("Nenhuma ordem aguardando liquidação.", "No orders are awaiting settlement.")}</p>`}</section>
       </div>
-      <aside class="portfolio-lina"><img src="${image("rosto")}" alt=""><div><h2>${T("Lina, sua copiloto", "Lina, your copilot")}</h2><p>${insight}</p></div><button type="button" class="btn outline" data-page="education">${T("Aprender com a Lina", "Learn with Lina")}${completedLessons ? ` <span>${completedLessons()}/5</span>` : ""}</button></aside>
+      <aside class="portfolio-lina"><img src="${image("rosto")}" alt=""><div><h2>${T("Lina, sua copiloto", "Lina, your copilot")}</h2><p>${insight}</p></div><button type="button" class="btn outline" data-page="education">${T("Aprender com a Lina", "Learn with Lina")}${learning ? ` <span>${learning.completed}/${learning.total}</span>` : ""}</button></aside>
     </div>`;
   }
 

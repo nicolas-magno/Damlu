@@ -10,7 +10,7 @@ Protótipo educacional de uma jornada de investimento internacional para o Hackl
 | --- | --- |
 | Jornada do investidor | Cadastro, depósito Pix simulado, câmbio BRL/USD/EUR, catálogo de ativos, portfólio e extrato. |
 | Cotas e mercado | Eventos de emissão, transferência e resgate; regras de elegibilidade e mercado secundário; integração opcional com Sepolia. |
-| Lina | Chat por texto com contexto recente; respostas via Groq quando configurado e fallback local; voz opcional via Vapi; trilha educativa. |
+| Lina | Chat com contexto recente, fallback local e voz opcional via Vapi. Em Aprender, a Lina acompanha duas trilhas com seções, unidades, XP, exercícios por conceito e revisão. |
 | Planejamento | Cofre de documentos com OCR simulado, revisão cadastral humana, beneficiários, guardiões e parecer sucessório por jurisdição. |
 | Confiança | Registro assinado de demonstração, prévia de permissões, documentos versionados e observabilidade do assistente. |
 
@@ -75,6 +75,12 @@ A [documentação](docs/README.md) reúne os guias por assunto. `dist/` contém 
 ## Arquitetura e limites
 
 O servidor Node serve a interface e implementa as operações locais. A Lina usa `/api/chat`: com chave Groq, o servidor envia o histórico recente e o mapa público da aplicação ao modelo; sem chave ou em caso de falha, responde com conteúdo local. O serviço Python em loopback (`8174`) atende consultas estruturadas; Julia (`8175`) fornece cenários quantitativos opcionais. As rotas da demonstração têm controles HTTP e o assistente não autoriza operações financeiras.
+
+Em **Aprender**, escolha **Adulto** ou **Adolescente**. Na primeira entrada de cada trilha, cinco perguntas definem o nível inicial. O mapa abre na unidade atual e destaca a próxima etapa. Durante os exercícios, a confirmação e o feedback aparecem no rodapé, com um atalho para pedir dicas à Lina. Ao concluir uma unidade, você libera uma história com três decisões.
+
+Depois da primeira lição, a trilha oferece revisão com cartões ou perguntas de múltipla escolha. Os intervalos mudam conforme suas respostas. A primeira revisão concluída do dia rende 8 XP, conta para a sequência e para a missão de revisar em três dias diferentes na semana. **Meu progresso** mostra a missão, a próxima etapa e os pontos para reforçar. Em **Ver detalhes**, ficam os resultados por lição e os acertos após pelo menos sete dias. Após erros em dias diferentes, a Lina explica o ponto de forma mais simples e oferece outro exemplo.
+
+O **Modo foco** recolhe os menus da Damlu por 5 ou 10 minutos. No **Caderno**, guarde suas anotações e as dicas da Lina pelo chat no canto da tela. O nivelamento, o progresso e o caderno de cada trilha ficam no navegador por conta demo. A experiência funciona em português e inglês.
 
 A integração Sepolia depende de RPC, contratos e carteiras de teste configurados pelo operador. O fluxo local continua disponível sem ela. Os modelos de sucessão, KYC, compliance e segurança são **simulações**; inventário, tributos, elegibilidade, custódia e verificação de identidade reais exigem processos e profissionais próprios. Veja [limites jurídicos](docs/guides/LIMITES_JURIDICOS_SUCESSAO.md) e [cobertura](docs/quality/COBERTURA.md).
 
