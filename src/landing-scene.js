@@ -308,11 +308,11 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
   const hemiLight = new THREE.HemisphereLight(0xdff5f0, 0x0b2a34, 1.45);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xffe5c4, 3.1);
-  keyLight.position.set(-4.2, 5.6, 7.2);
+  const keyLight = new THREE.DirectionalLight(0xffe5c4, 2.1);
+  keyLight.position.set(-4.2, 2.8, 7.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0x52dce6, 2.15);
+  const rimLight = new THREE.DirectionalLight(0x52dce6, 1.15);
   rimLight.position.set(5.4, 2.2, -4.5);
   scene.add(rimLight);
 
@@ -835,8 +835,8 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     });
 
     // Dynamic Key Light Response
-    keyLight.intensity = sampleTrack('light', progress) * mix(0.45, 1, entrance);
-    keyLight.position.set(-4.2 + pointerX * 2.8, 5.6 - pointerY * 1.8, 7.2);
+    keyLight.intensity = sampleTrack('light', progress) * mix(0.30, 0.65, entrance);
+    keyLight.position.set(-4.2 + pointerX * 1.4, 2.8 - pointerY * 0.55, 7.2);
 
     // Lina Choreography across all 5 Chapters
     const chapter = Math.round(progress);
@@ -871,7 +871,7 @@ export function mountLandingScene(host, { onPoint = () => {}, onHoverPoint = () 
     linaScreenCenter.project(camera);
     linaScreenSize = samplePose('size');
     linaAuraMat.uniforms.uOpacity.value = 0.26 + 0.22 * Math.max(0, 1 - Math.abs(progress - 3));
-    const rimIntensity = linaInteraction ? 2.75 : 1.7;
+    const rimIntensity = linaInteraction ? 1.55 : 1.05;
     rimLight.intensity = reduced ? rimIntensity : THREE.MathUtils.damp(rimLight.intensity, rimIntensity, 7, dt);
     const focusX = activeHub >= 0 && chapter === 1 ? -0.36 : 0;
     lina.update(dt, pointerX + focusX, pointerY);

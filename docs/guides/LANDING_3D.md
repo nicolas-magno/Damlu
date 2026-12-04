@@ -54,8 +54,8 @@ npm run build:lina
 
 | Variante GLB (Draco nível 6) | Triângulos | Tamanho de arquivo | Uso |
 | --- | ---: | ---: | --- |
-| `dist/assets/lina.glb` | 28.106 | 433,1 KiB | Landing em desktop e tablet |
-| `dist/assets/lina-mobile.glb` | 15.692 | 382,4 KiB | Landing móvel, companheira do painel e modal de voz |
+| `dist/assets/lina.glb` | 28.106 | 445,3 KiB | Landing em desktop e tablet |
+| `dist/assets/lina-mobile.glb` | 15.692 | 394,4 KiB | Landing móvel, companheira do painel e modal de voz |
 
 Os morphs faciais permanecem nas duas variantes. A versão móvel simplifica as outras malhas e reduz o custo de renderização. O decodificador Draco provém do pacote `three` sob [licença Apache 2.0](../../dist/assets/draco/LICENSE). A base cartográfica terrestre deriva de [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_land.geojson) (domínio público).
 
