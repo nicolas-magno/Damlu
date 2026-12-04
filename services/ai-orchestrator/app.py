@@ -14,13 +14,14 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from langsmith import tracing_context
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from policy import answer, tokens
-from observability import AssistantLimiter, AssistantTelemetry, audit_record, client_key
+from observability import AssistantBodyLimit, AssistantLimiter, AssistantTelemetry, audit_record, client_key, request_id, trusted_gateway
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -42,13 +43,30 @@ class Turn(Strict):
     asOf: date = Field(default_factory=date.today)
     concept: Literal["cota","token","wallet","record","risk"] = "cota"
     audience: Literal["adult","teen","parent"] = "adult"
-    exercise: bool = False
-    observations: list[bool] = Field(default_factory=list, max_length=20)
+    exercise: bool = Field(False, strict=True)
+    observations: list[StrictBool] = Field(default_factory=list, max_length=20)
     profile: Literal["ana","bruno","clara"] | None = None
     period: str | None = Field(None, pattern=r"^20\d\d-(0[1-9]|1[0-2])$")
     preview: Preview | None = None
     kycChecklist: KycChecklist | None = None
-    requestReview: bool = False
+    requestReview: bool = Field(False, strict=True)
+
+    @field_validator("question")
+    @classmethod
+    def question_has_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Pergunta vazia")
+        return value
+
+    @field_validator("asOf", mode="before")
+    @classmethod
+    def calendar_date(cls, value):
+        if isinstance(value, str):
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() == value:
+                return parsed
+        raise ValueError("Data inválida")
+
 
 class State(TypedDict, total=False):
     turn: Turn
@@ -426,6 +444,12 @@ class ReviewStore:
 
 
 app = FastAPI()
+app.add_middleware(AssistantBodyLimit)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_response(request: Request, exc: RequestValidationError):
+    return JSONResponse({"status": "invalid_input"}, 422)
 graph = build()
 pending = {}
 review_store = ReviewStore()
@@ -436,25 +460,36 @@ telemetry = AssistantTelemetry()
 async def cap_assistant_requests(request: Request, call_next):
     if request.method != "POST" or request.url.path != "/v1/assistant/turn":
         return await call_next(request)
+    started = time.monotonic()
+    correlation = request_id(request)
     identity = client_key(request)
-    request.state.assistant_client = identity
-    retry = limiter.retry_after(identity)
-    if retry:
-        telemetry.add(audit_record({}, 429, identity))
-        return JSONResponse({"detail": "Aguarde antes de tentar novamente."}, 429, {"Retry-After": str(retry)})
-    response = await call_next(request)
-    if response.status_code != 200:
-        telemetry.add(audit_record({}, response.status_code, identity))
+    request.state.proxy_authenticated = trusted_gateway(request)
+    request.state.audit_result = {}
+    try:
+        if os.getenv("DAMLU_ASSISTANT_PROXY_KEY") and not request.state.proxy_authenticated:
+            response = JSONResponse({"status": "invalid_input"}, 403)
+        else:
+            retry = limiter.retry_after(identity)
+            if retry:
+                response = JSONResponse({"status": "rate_limited"}, 429, {"Retry-After": str(retry)})
+            else:
+                response = await call_next(request)
+    except Exception:
+        response = JSONResponse({"status": "unavailable"}, 500)
+    response.headers["X-Request-Id"] = correlation
+    elapsed = round((time.monotonic()-started)*1000)
+    telemetry.add(audit_record(request.state.audit_result,response.status_code,identity,elapsed,correlation))
     return response
 
 
 @app.post("/v1/assistant/turn")
 async def turn(t: Turn, request: Request):
     started = time.monotonic()
-    owner_id = derive_actor_context(request.headers.get("x-damlu-identity", ""))["actor"]
+    actor = request.headers.get("x-damlu-identity", "") if request.state.proxy_authenticated else ""
+    owner_id = derive_actor_context(actor)["actor"]
     with tracing_context(enabled=False):
         result = await execute_turn(t, started, owner_id=owner_id)
-    telemetry.add(audit_record(result, 200, request.state.assistant_client, round((time.monotonic()-started)*1000)))
+    request.state.audit_result = result
     return result
 
 
@@ -513,9 +548,9 @@ class ReviewDecisionInput(Strict):
     reason: str | None = Field(default=None, max_length=300)
 
 
-def _require_review_token(authorization: str):
+def _require_review_token(request: Request, authorization: str):
     token = os.getenv("DAMLU_REVIEW_TOKEN")
-    if not token or not secrets.compare_digest(authorization.encode(), ("Bearer "+token).encode()):
+    if not trusted_gateway(request) or not token or not secrets.compare_digest(authorization.encode(), ("Bearer "+token).encode()):
         raise HTTPException(403)
 
 
@@ -536,8 +571,8 @@ async def _resume_graph_for_case(key: str, screen: str, decision_label: str):
 
 
 @app.post("/internal/review/{key}")
-async def resume(key: str, decision: Decision, authorization: str = Header("")):
-    _require_review_token(authorization)
+async def resume(key: str, decision: Decision, request: Request, authorization: str = Header("")):
+    _require_review_token(request, authorization)
     actor_ctx = {"actor": "internal-reviewer", "role": "compliance", "review_domains": {"onboarding", "succession", "compliance"}}
     saved = review_store.decide(
         key,
@@ -551,11 +586,12 @@ async def resume(key: str, decision: Decision, authorization: str = Header("")):
 
 @app.get("/v1/reviews")
 async def list_reviews(
+    request: Request,
     domain: Literal["onboarding", "succession", "compliance"] | None = None,
     authorization: str = Header(""),
     x_damlu_identity: str = Header(""),
 ):
-    _require_review_token(authorization)
+    _require_review_token(request, authorization)
     actor_ctx = derive_actor_context(x_damlu_identity)
     return {"reviews": review_store.list_for_actor(actor_ctx, domain=domain)}
 
@@ -563,10 +599,11 @@ async def list_reviews(
 @app.get("/v1/reviews/{key}")
 async def get_review(
     key: str,
+    request: Request,
     authorization: str = Header(""),
     x_damlu_identity: str = Header(""),
 ):
-    _require_review_token(authorization)
+    _require_review_token(request, authorization)
     actor_ctx = derive_actor_context(x_damlu_identity)
     record = review_store.get(key)
     if not record:
@@ -588,10 +625,11 @@ async def get_review(
 async def decide_review(
     key: str,
     body: ReviewDecisionInput,
+    request: Request,
     authorization: str = Header(""),
     x_damlu_identity: str = Header(""),
 ):
-    _require_review_token(authorization)
+    _require_review_token(request, authorization)
     actor_ctx = derive_actor_context(x_damlu_identity)
     saved = review_store.decide(
         key,

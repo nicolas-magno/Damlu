@@ -149,8 +149,8 @@ export function localService(path, input) {
     return Object.keys(input).sort().join(' ') === keys.split(' ').sort().join(' ') ? calculate(input) : null;
   }
   const { question, screen, locale = 'pt' } = input;
-  if (typeof question !== 'string' || !question.trim() || question.length > 500 ||
-      typeof screen !== 'string' || screen.length > 40 || !['pt', 'en'].includes(locale)) return null;
+  if (typeof question !== 'string' || !question.trim() || [...question].length > 500 ||
+      typeof screen !== 'string' || [...screen].length > 40 || !['pt', 'en'].includes(locale)) return null;
   const routingWords = /\b(?:carencia|regulamento|regulation|tributacao|imposto|resgatar|resgate)\b/i;
   if (screen === 'compliance' || !input.exercise && ['education','home'].includes(screen) &&
       routingWords.test(question.normalize('NFKD').replace(/\p{Diacritic}/gu, ''))) {

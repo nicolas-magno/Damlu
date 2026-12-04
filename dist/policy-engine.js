@@ -109,7 +109,7 @@ function checklistResult(checklist, locale, find, add) {
 }
 
 export function answerDocumentPolicy({question,locale='pt',asOf,kycChecklist}, clauses) {
-  if (typeof question !== 'string' || !question.trim() || question.length > 500 || !['pt','en'].includes(locale)) return null;
+  if (typeof question !== 'string' || !question.trim() || [...question].length > 500 || !['pt','en'].includes(locale)) return null;
   if (kycChecklist !== undefined && (!kycChecklist || Object.keys(kycChecklist).length !== KYC_ITEMS.length ||
     !KYC_ITEMS.every(item=>typeof kycChecklist[item.key] === 'boolean'))) return null;
   const date = referenceDate(question,asOf);

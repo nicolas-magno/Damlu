@@ -1,4 +1,5 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
+import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
 import { buildLinaAppPrompt, GROQ_MODEL, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
@@ -8,9 +9,13 @@ export function resolveGroqApiKey(processEnv = {}, fileEnv = {}) {
 }
 
 export function validateChatInput(input) {
-  if (!input || typeof input !== 'object' || typeof input.question !== 'string' || !input.question.trim() || input.question.length > 500) {
-    throw Object.assign(new Error('Pergunta inválida.'), { status: 400 });
-  }
+  if (!object(input) || typeof input.question !== 'string' || !input.question.trim() || input.question.length > 500)
+    throw httpError(400,'Pergunta inválida.');
+  if (input.screen !== undefined && (typeof input.screen !== 'string' || input.screen.length > 40) ||
+      input.locale !== undefined && !['pt','en'].includes(input.locale) ||
+      input.history !== undefined && (!Array.isArray(input.history) || input.history.length > 8 ||
+        input.history.some(row=>!object(row) || !['user','assistant'].includes(row.role) ||
+          typeof row.content !== 'string' || row.content.length > 500))) throw httpError(422,'Histórico de consulta inválido.');
   const screen = typeof input.screen === 'string' ? input.screen.slice(0, 40) : 'home';
   const locale = input.locale === 'en' ? 'en' : 'pt';
   const history = Array.isArray(input.history) ? input.history.slice(-8).filter(item =>
@@ -21,8 +26,12 @@ export function validateChatInput(input) {
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
-  if (turn.screen === 'compliance' || isPolicyQuestion(turn.question)) {
-    const policy = localComplianceTurn({...turn, asOf:input.asOf});
+  const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);
+  const followup = /^(?:e (?:se|isso)|por qu[eê]|como assim|explique melhor|why|how so|what about|continue)\b/i.test(turn.question);
+  if (turn.screen === 'compliance' || isPolicyQuestion(turn.question) || followup && prior && isPolicyQuestion(prior.content)) {
+    const policyTurn={screen:turn.screen,question:turn.question,locale:turn.locale,...(input.asOf===undefined ? {} : {asOf:input.asOf})};
+    checkAssistantTurn(policyTurn);
+    const policy = localComplianceTurn(policyTurn);
     return {reply:[...policy.claims, policy.abstention].filter(Boolean).join(' '), source:'local', policy};
   }
 

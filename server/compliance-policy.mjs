@@ -15,6 +15,6 @@ export function loadPolicyCorpus(documents = POLICY_CORPUS.documents, fetchDocum
 
 const approvedClauses = loadPolicyCorpus();
 export function localComplianceTurn(input) {
-  const result = answerDocumentPolicy(input,approvedClauses);
+  const result = answerDocumentPolicy({...input,kycChecklist:input.kycChecklist ?? undefined},approvedClauses);
   return result && {...result,mode:'local'};
 }

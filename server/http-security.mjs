@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 
 export class SlidingWindowCounter {
@@ -63,28 +63,46 @@ export function sqlSignal(raw) {
 export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => {}, apiLimit = 90, windowMs = 60_000 } = {}) {
   if (!Number.isSafeInteger(apiLimit) || apiLimit < 1 || !Number.isSafeInteger(windowMs) || windowMs < 1000)
     throw new Error('Limite HTTP inválido.');
+  if (trustedProxy && !isIP(trustedProxy)) throw new Error('DAMLU_TRUSTED_PROXY_IP deve ser um endereço IP.');
   const counters = new SlidingWindowCounter({ now, windowMs });
+  const misses = new Map();
+  const signalRow = (category,result,httpStatus)=>({event:'http_security',id:randomUUID(),
+    requestId:result.requestId,at:now(),client:result.client,scope:result.scope,category,httpStatus});
   const scans = new SlidingWindowCounter({ now });
-  function inspect(req, url) {
+  function inspect(req, url, requestId=randomUUID()) {
     const ip = clientAddress(req, trustedProxy);
     const tag = clientTag(ip);
     const path = url.pathname;
     const scope = path === '/api/health' ? 'health' : path.startsWith('/api/auth/') ? 'auth' :
       path === '/api/chat' || path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
+    const verify = req.method === 'POST' && ['/api/auth/verify','/api/auth/incident-operator'].includes(path)
+      || req.method === 'GET' && path === '/api/incidents' && Boolean(req.headers.authorization);
+    const result = {client:tag,ip,scope,requestId,verify,method:req.method,missKey:clientTag(path),retryAfter:0};
     const signal = sqlSignal(path + url.search);
     const scan = scans.sample(ip, { limit: 15, count: false });
     const quota = counters.sample(ip + ':' + scope, { limit: { health: 120, auth: 10, assistant: 24, api: apiLimit, static: 240 }[scope] });
     if (signal || !quota.allowed || !scan.allowed && scope !== 'health') {
-      const category = signal ? 'sql_pattern' : !scan.allowed && scope !== 'health' ? 'scan' : scope === 'auth' ? 'brute_force' : 'rate_limit';
+      const category = signal ? 'sql_pattern' : !scan.allowed && scope !== 'health' ? 'scan' : 'rate_limit';
       const retryAfter = signal ? 60 : category === 'scan' ? scan.retryAfter : quota.retryAfter;
-      emit({ event: 'http_security', category, client: tag, scope, httpStatus: 429, at: now() });
-      return { client: tag, ip, retryAfter };
+      emit(signalRow(category,result,429));
+      result.retryAfter = retryAfter;
     }
-    return { client: tag, ip, scope, retryAfter: 0 };
+    return result;
   }
   function record(result, status) {
+    if (result.verify && [400,401,403,422].includes(status)) {
+      emit(signalRow('brute_force',{...result,scope:'auth.verify'},status));
+    }
     if (status !== 404 || result.scope === 'health') return;
-    scans.sample(result.ip, { limit: 15 });
+    const at = now();
+    const recent = misses.get(result.client) ?? new Map();
+    for (const [key,when] of recent) if (at-when>=60_000) recent.delete(key);
+    misses.delete(result.client);
+    misses.set(result.client,recent);
+    if (misses.size>4096) misses.delete(misses.keys().next().value);
+    if (recent.has(result.missKey) || recent.size>=30) return;
+    recent.set(result.missKey,at);
+    scans.sample(result.ip,{limit:15});
   }
   return { inspect, record };
 }

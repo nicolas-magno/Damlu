@@ -47,9 +47,21 @@ try {
   await review.getByText('0 protocolos disponíveis.').waitFor();
 
   const question = page.getByLabel('Pergunta sobre regras');
+  const date = page.getByLabel('Data de referência (opcional)');
+  const answer = page.locator('#policy-answer');
+  await date.fill('2026-06-30');
+  await question.fill('Quando posso solicitar resgate?');
+  await question.press('Enter');
+  await answer.getByText(/60 dias corridos/).first().waitFor();
+  await answer.getByRole('link',{name:/v1.*§7\.2/}).click();
+  assert.match(await page.locator('#policy-clause').innerText(),/60 dias/);
+  await date.fill('2026-07-01');
+  await question.press('Enter');
+  await answer.getByText(/30 dias corridos/).first().waitFor();
+  await date.fill('');
+
   await question.fill('Quando posso solicitar resgate? Quanto vou pagar de imposto de renda?');
   await question.press('Enter');
-  const answer = page.locator('#policy-answer');
   await answer.getByText('Resposta parcial').waitFor();
   await answer.getByText(/30 dias corridos/).first().waitFor();
   await answer.getByText(/Falta uma regra sobre imposto de renda/).waitFor();
@@ -119,6 +131,15 @@ try {
   await detail.getByText('A base não define como declarar imposto de renda.').waitFor();
   assert.match(await detail.innerText(),new RegExp(id));
 
+  await question.fill('Qual a idade mínima para investir?');
+  await question.press('Enter');
+  await answer.getByText('Sem evidência',{exact:true}).waitFor();
+  await answer.getByRole('button',{name:'Encaminhar à análise humana'}).click();
+  await answer.getByText('Acompanhar protocolo').waitFor();
+  const secondId = (await page.locator('#policy-protocol').innerText()).match(/[a-f0-9-]{36}/)?.[0];
+  assert(secondId && secondId !== id);
+  const tracked = await page.request.get(base+'api/reviews/'+secondId,{headers});
+  assert.equal((await tracked.json()).review.status,'PENDING_REVIEW');
   await page.route('**/v1/assistant/turn',route=>route.abort());
   await question.fill('Qual é a taxa de matrícula escolar?');
   await question.press('Enter');
@@ -136,7 +157,7 @@ try {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
   }
   assert.deepEqual(errors,[]);
-  console.log('D07 navegador · 390px · teclado, leitura da cláusula, falha de gravação, perda da resposta, novo envio, decisão, recarga, reinício, isolamento, rede e HTTP 429');
+  console.log('D07 navegador · 390px · 2/2 encaminhamentos · vigência, teclado, leitura da cláusula, falha de gravação, perda da resposta, novo envio, decisão, recarga, reinício, isolamento, rede e HTTP 429');
 } finally {
   await browser?.close();
   for (const server of servers) if (server.exitCode === null && server.signalCode === null) server.kill();

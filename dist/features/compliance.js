@@ -139,7 +139,8 @@ export function createCompliancePage({app,$,T,heading,esc,shell}) {
   function render() {
     return heading('',T('Documentos e ajuda','Documents and help'),T('Consulte as regras fictícias da Damlu, confira a cláusula e envie pendências para análise.',
       'Check the fictional Damlu rules, read the clause, and send open questions for review.'),'alerta')
-      + renderQuestion() + reviews.render() + renderFaq() + renderLibrary() + renderChecklist();
+      + renderQuestion() + reviews.render() + renderFaq() + renderLibrary() + renderChecklist()
+      + `<p class="policy-operator-link"><a href="#incidentes">${phrases('Área de incidentes do operador','Operator incident area')}</a></p>`;
   }
 
   function openDocument(id,item='') {

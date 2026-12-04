@@ -1,6 +1,7 @@
 import { translate as t } from "./language.js";
 import { createLandingPage } from "./features/landing.js";
 import { createLoginPage } from "./features/login.js";
+import { incidentsPage } from "./features/incidents.js";
 
 const root = document.getElementById("app");
 const landing = createLandingPage(() => {
@@ -22,7 +23,7 @@ async function route() {
   disposeLanding = () => {};
   const hash = location.hash;
   const page = hash.slice(1);
-  const publicPage = page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
+  const publicPage = page === "incidentes" ? incidentsPage : page === "login" ? login : (!page || page === "historia" || page === "experiencia") ? landing : null;
   if (publicPage) {
     if (panelLoaded) return location.reload();
     const savedDestination = sessionStorage.getItem("damlu-login-destination");
@@ -36,7 +37,7 @@ async function route() {
     root.className = "public-site";
     root.innerHTML = publicPage.render();
     const cleanup = publicPage.bind(root);
-    if (publicPage === landing && typeof cleanup === 'function') disposeLanding = cleanup;
+    if (typeof cleanup === 'function') disposeLanding = cleanup;
     if (page === "historia" || page === "experiencia") document.getElementById("historia").scrollIntoView();
     else window.scrollTo(0, 0);
     return;
