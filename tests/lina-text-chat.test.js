@@ -4,6 +4,9 @@ import { linaAreaForQuestion, linaTourLocale, localLinaAnswer, resolveLinaReply 
 import { createEducationPage } from '../dist/features/education.js';
 import { answerLinaChat, resolveDeepSeekApiKey } from '../server/lina-chat.mjs';
 
+const shareQuestion = 'oque é cotas?';
+const profitQuestion = 'E se eu tiver 2 de 100, isso quer dizer que ganhei 2% de lucro?';
+
 test('offline text chat answers different topics and varies consecutive replies', () => {
   const questions = ['O que é uma cota?', 'Como funciona a carteira?', 'E a insolvência da emissora?', 'O que é Sepolia?', 'Como funciona a sucessão?'];
   const answers = questions.map(question => localLinaAnswer(question, 'home', 'pt'));
@@ -44,6 +47,22 @@ test('informal share definitions work locally and do not turn personal balances 
   assert.equal(linaTourLocale('Me explica cotas na Damlu'), null);
   assert.equal(linaAreaForQuestion('Explique cotas'), undefined);
   assert.equal(linaAreaForQuestion('Abrir cotas')?.[0], 'token');
+});
+
+test('a share example answers the follow-up about profit and preserves consultations in Documents and help', async () => {
+  const definition = await answerLinaChat({ screen: 'home', question: shareQuestion });
+  const history = [{ role: 'user', content: shareQuestion }, { role: 'assistant', content: definition.reply },
+    { role: 'user', content: profitQuestion }];
+  const turn = { screen: 'home', question: profitQuestion, history };
+  const answer = await answerLinaChat(turn);
+  assert.equal(answer.source, 'local');
+  assert.equal(answer.policy, undefined);
+  assert.match(answer.reply, /^Não\..*2% de participação.*10%/);
+  assert.equal(answer.reply, localLinaAnswer(profitQuestion, 'home', 'pt', history));
+  assert.ok((await answerLinaChat({ ...turn, history: [] })).policy);
+  assert.ok((await answerLinaChat({ ...turn, screen: 'compliance' })).policy);
+  assert.match((await answerLinaChat({ screen: 'home', question:
+    'Se eu tiver 3 cotas de 200, isso significa que ganhei 2% de lucro?' })).reply, /1,5% de participação/);
 });
 
 test('server chat uses DeepSeek Pro with recent history and falls back when unavailable', async () => {
@@ -142,7 +161,7 @@ test('a failed backend request releases the chat for the next message', async ()
   const savedWindow = globalThis.window;
   const savedFetch = globalThis.fetch;
   let calls = 0;
-  const input = { value: 'Primeira pergunta', focus() {} };
+  const input = { value: shareQuestion, focus() {} };
   globalThis.document = { addEventListener() {} };
   globalThis.window = { __lina: null };
   globalThis.fetch = async () => { calls++; throw new Error('offline'); };
@@ -152,11 +171,13 @@ test('a failed backend request releases the chat for the next message', async ()
       toast() {}, shell() {}, paintWidget() {} });
     await page.onClick({ dataset: { action: 'send-chat' } });
     await new Promise(resolve => setTimeout(resolve, 0));
-    input.value = 'Segunda pergunta';
+    input.value = profitQuestion;
     await page.onClick({ dataset: { action: 'send-chat' } });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(calls, 2);
-    assert.doesNotMatch(page.renderWidget(null, 'Portfólio'), /chat-loading/);
+    const widget = page.renderWidget(null, 'Portfólio');
+    assert.doesNotMatch(widget, /chat-loading|A consulta às fontes está indisponível/);
+    assert.match(widget, /2% de participação/);
   } finally {
     globalThis.document = savedDocument;
     globalThis.window = savedWindow;

@@ -125,6 +125,21 @@ export function linaShareDefinition(question, locale) {
   return asksDefinition ? shareDefinition[locale === 'en' ? 'en' : 'pt'] : null;
 }
 
+export function linaShareProfitExample(question, history = []) {
+  const query = normalizeQuestion(question).trim();
+  const example = query.match(/^(?:e\s+)?se eu (?:tiver|possuir) (\d{1,6})(?: (cotas?))? (?:de|entre) (?:um fundo com )?(\d{1,6})(?: (cotas?))?,?\s+(.+)$/);
+  if (!example) return null;
+  const [, owned, ownedUnit, total, totalUnit, conclusion] = example;
+  if (!/^(?:isso )?(?:quer dizer|significa) que (?:eu )?(?:ganhei|ganho|lucrei|vou ganhar|vou lucrar) \d+(?:[.,]\d+)?\s*% (?:de )?(?:lucro|retorno|rendimento)[.!?]*$/.test(conclusion)) return null;
+
+  const previous = history.findLast(message => message.role === 'user' && normalizeQuestion(message.content).trim() !== query);
+  const discussesShares = ownedUnit || totalUnit || /\bcotas?\b/.test(normalizeQuestion(previous?.content ?? ''));
+  if (!discussesShares || Number(total) === 0 || Number(owned) > Number(total)) return null;
+
+  const percentage = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumSignificantDigits: 4 }).format(owned / total);
+  return `Não. Nesse exemplo, ${owned} de ${total} cotas representam ${percentage} de participação no fundo. O ganho ou a perda depende de quanto cada cota vale em relação ao que você pagou. Se uma cota comprada por R$ 10 passar a valer R$ 11, ela valorizou 10%, antes de custos e impostos.`;
+}
+
 const tourPatternPT = /\b(?:panorama|visao geral|tour|guia|roteiro|me explique|me explica|explique|explicar|apresente|mostrar|mostre|como (?:funciona|usar)|conhecer|tudo sobre)\b.*\b(?:damlu|aplicacao|aplicativo|app|plataforma|sistema|painel|tudo)\b|\blina[, ]+me explique tudo\b/;
 const tourPatternEN = /\b(?:overview|walk me through|walkthrough|show me around|tour|explain|tell me|introduce|how (?:does|to use)|everything about)\b.*\b(?:damlu|app|application|platform|panel|everything)\b|\btell me everything\b/;
 
@@ -296,6 +311,8 @@ function baseLocalLinaAnswer(question, page, lang) {
 }
 
 export function localLinaAnswer(question, page, lang, history = []) {
+  const shareExample = page === 'compliance' ? null : linaShareProfitExample(question, history);
+  if (shareExample) return shareExample;
   const query = normalizeQuestion(question).trim();
   const previousUser = [...history].reverse().find(message => message.role === 'user' && normalizeQuestion(message.content).trim() !== query);
   const followUp = /^(?:e isso|e se|por que|como assim|explique melhor|me conte mais|and what|why|how so|tell me more|what about)(?:\b|\?)/.test(query);
