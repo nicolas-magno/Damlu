@@ -18,6 +18,57 @@ export async function quantRequest(name, payload) {
   return result;
 }
 
+export function explainScenario(name, result, en = false) {
+  const text = (pt, english) => en ? english : pt;
+  const number = (value, digits = 2) => Number.isFinite(value)
+    ? new Intl.NumberFormat(en ? 'en-US' : 'pt-BR', { maximumFractionDigits: digits }).format(value) : '—';
+  if (name === 'portfolio-optimize') {
+    if (!Number.isFinite(result.usdWeight) || !Number.isFinite(result.cvar95)) throw Error('Invalid risk result');
+    return {
+      metrics: [
+        [text('Parcela em USD no exemplo calculado', 'USD share in the calculated example'), number(result.usdWeight * 100, 1) + '%'],
+        [text('Perda média nos 5% piores cenários (CVaR 95%)', 'Average loss in the worst 5% of scenarios (95% CVaR)'),
+          new Intl.NumberFormat(en ? 'en-US' : 'pt-BR', { style: 'currency', currency: 'BRL' }).format(result.cvar95)]
+      ],
+      explanation: text('O modelo compara combinações de BRL e USD e mostra a que teve a menor perda média nos piores cenários simulados, para o exemplo fixo de R$ 10.200.',
+        'The model compares BRL and USD combinations and shows the one with the lowest average loss in the worst simulated scenarios, for the fixed BRL 10,200 example.'),
+      limit: text('Esse resultado não é uma indicação de quanto converter e não altera sua conta ou cotação.',
+        'This result does not indicate how much to exchange and does not change your account or quote.')
+    };
+  }
+  if (name === 'regime-hurst') {
+    const first = result.windows?.[0], last = result.windows?.at(-1);
+    if (!first || !last) throw Error('Invalid series result');
+    const regimes = en ? { persistent: 'Persistent', reverting: 'Mean-reverting', neutral: 'Neutral', indeterminate: 'Indeterminate' }
+      : { persistent: 'Persistente', reverting: 'Reversão à média', neutral: 'Neutro', indeterminate: 'Indeterminado' };
+    if (!regimes[last.regime]) throw Error('Invalid series classification');
+    return {
+      metrics: [
+        [text('Padrão do último trecho simulado', 'Pattern in the last simulated window'), regimes[last.regime]],
+        [text('Índice de Hurst · primeiro → último trecho', 'Hurst index · first → last window'), number(first.hurstExponent, 4) + ' → ' + number(last.hurstExponent, 4)]
+      ],
+      explanation: text('O índice resume o padrão estatístico da série fictícia: acima de 0,5 indica persistência; abaixo de 0,5, reversão à média. Valores próximos de 0,5 não mostram um padrão forte.',
+        'The index summarises the fictional series: above 0.5 indicates persistence; below 0.5, mean reversion. Values near 0.5 do not show a strong pattern.'),
+      limit: text('A classificação descreve apenas o exemplo simulado. Ela não prevê a próxima cotação e não muda o câmbio do conversor.',
+        'The classification only describes the simulated example. It does not predict the next rate or change the converter rate.')
+    };
+  }
+  throw Error('Unsupported scenario explanation');
+}
+
+function renderExplanation(output, explanation) {
+  const list = document.createElement('dl');
+  for (const [label, value] of explanation.metrics) {
+    const item = document.createElement('div');
+    const term = document.createElement('dt'), detail = document.createElement('dd');
+    term.textContent = label; detail.textContent = value;
+    item.append(term, detail); list.append(item);
+  }
+  const description = document.createElement('p'), limit = document.createElement('p');
+  description.textContent = explanation.explanation; limit.textContent = explanation.limit;
+  limit.className = 'muted'; output.replaceChildren(list, description, limit);
+}
+
 // Only requests a calculation when the reader opens the scenario.
 if (globalThis.customElements) customElements.define('damlu-scenario', class extends HTMLElement {
   connectedCallback() {
@@ -29,6 +80,9 @@ if (globalThis.customElements) customElements.define('damlu-scenario', class ext
       const data = this.dataset;
       const en = document.documentElement.lang.startsWith('en');
       button.disabled = true;
+      output.hidden = false;
+      output.setAttribute('aria-busy', 'true');
+      output.textContent = en ? 'Calculating the fictional example…' : 'Calculando o exemplo fictício…';
       try {
         let summary, result;
         if (name === 'portfolio-optimize') {
@@ -54,10 +108,11 @@ if (globalThis.customElements) customElements.define('damlu-scenario', class ext
             return `${cell.spreadBps}/${cell.earlyExitBps} bps · ${(100*cell.mintPausedRisk).toFixed(1)}% · ${escape}`;
           }).join(' | ');
         }
-        output.textContent = summary + ' · ' + result.sourceId;
+        if (data.presentation === 'explained') renderExplanation(output, explainScenario(name, result, en));
+        else output.textContent = summary + ' · ' + result.sourceId;
       } catch {
-        output.textContent = en ? 'Quantitative service unavailable.' : 'Serviço quantitativo indisponível.';
-      } finally { button.disabled = false; }
+        output.textContent = en ? 'The example could not be calculated. Try again.' : 'Não foi possível calcular o exemplo. Tente novamente.';
+      } finally { button.disabled = false; output.setAttribute('aria-busy', 'false'); }
     };
   }
 });
