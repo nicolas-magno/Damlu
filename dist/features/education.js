@@ -136,12 +136,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }, 8000);
   }
 
-  const voice = createLinaVoice({ T, onUpdate: paintWidget, onTranscript(message) {
-    if (app.page === "education") addLearningMessages(message);
-    else state.chatHistory = [...state.chatHistory, message].slice(-40);
-    paintWidget();
-    scrollChat();
-  } });
+  const voice = createLinaVoice({ T, onUpdate: paintWidget });
 
   function startVoice() {
     const visibleText = app.page === "education" ? learningPageContext() : visiblePageContext();
@@ -166,11 +161,6 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     log.scrollTop = Math.max(0, Math.min(bottom, questionTop));
   }
   let chatReplyTimer = null;
-
-  function addLearningMessages(...messages) {
-    const key = learningHistoryKey();
-    state.learningHistory[key] = [...state.learningHistory[key], ...messages].slice(-40);
-  }
 
   function replyForLearning(text, lang) {
     const say = (pt, en) => lang === "en" ? en : pt;
@@ -239,6 +229,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
 
   function learningPageContext(lang = app.lang) {
     let text = learningContextLabel();
+    const progress = learningProgress();
+    if (progress) text += lang === "en" ? `\nCompleted lessons: ${progress.completed} of ${progress.total}.`
+      : `\nVocê concluiu ${progress.completed} de ${progress.total} lições.`;
     if (state.lessonOpen) {
       const lesson = selectedLesson();
       const { phase, index } = currentStep(trail.lesson(lesson.id));
@@ -276,6 +269,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     };
     const lang = selectedLocale || linaTourLocale(text)
       || (/\b(how|what|why|please|explain|thanks)\b/i.test(text) ? "en" : app.lang);
+    const noteConcept = inLearning ? (state.lessonOpen ? selectedLesson().id : linaDefinition(text, lang)?.concept) : undefined;
     const previousHistory = (inLearning ? state.learningHistory[key] : state.chatHistory).slice(-7);
     append({ role: "user", content: text });
     // Only an explicit learning-help control opens the local activity explanation.
@@ -312,7 +306,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }
     append({ role: "assistant", content: turn.reply, lang, policy: turn.policy,
       tour, page: selectedArea?.[0] || linaNavigationAnswer(text, lang)?.page || linaDefinition(text, lang)?.page,
-      tip: inLearning ? linaDefinition(text, lang)?.concept : undefined });
+      tip: noteConcept });
     if (state.widgetOpen) chatReplyTimer = setTimeout(() => { clearChatReply(); paintWidget(); },
       Math.min(2600, 1050 + turn.reply.length * 10));
     redraw(); scrollChat(true);
