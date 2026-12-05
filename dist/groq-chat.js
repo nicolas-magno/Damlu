@@ -170,6 +170,9 @@ export function linaAreaForQuestion(question) {
 
 function describeScreenData(screen, data, en) {
   if (!data || typeof data !== 'object') return '';
+  if (screen === 'advisor' && typeof data.clients === 'string' && data.clients) {
+    return `Authorized clients: ${String(data.clients).slice(0, 120)}. Role: ${String(data.role ?? '')}. Period: ${String(data.period ?? '')}. Portfolio BRL: ${Number(data.portfolioBRL) || 0}. Volume BRL: ${Number(data.volumeBRL) || 0}. Never describe clients outside this scope.`;
+  }
   if (screen === 'token' && Number.isSafeInteger(data.events)) {
     return (en ? 'The user is viewing the share timeline. Events loaded: ' : 'O usuário está vendo a linha do tempo de cotas. Eventos carregados: ') + data.events + '.';
   }
@@ -182,7 +185,7 @@ function describeScreenData(screen, data, en) {
   if (screen === 'statement' && /^20\d{2}-\d{2}$/.test(data.period ?? '')) {
     const amounts = ['closing', 'performance', 'fees', 'deposits', 'redemptions', 'withholdingBRL']
       .filter(key => Number.isFinite(data[key])).map(key => `${key}=${data[key]}`).join(', ');
-    return `Fictional statement: ${String(data.profile).slice(0, 60)}, ${data.period}, ${data.currency}. ${amounts}. Tax year: ${data.taxYear}. Withholding is in BRL.`;
+    return `Fictional statement: ${String(data.profile).slice(0, 60)}, ${data.period}, ${data.currency}. ${amounts}. Tax year: ${data.taxYear}. Withholding is in BRL. Source records visible for this month: ${String(data.sourceRecords ?? '').slice(0, 120)}. Cite the source record identifiers for numerical answers and abstain when the requested period or value is unavailable.`;
   }
   if (screen === 'market') {
     const last = data.lastOperation?.[en ? 'en' : 'pt'];

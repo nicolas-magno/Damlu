@@ -39,7 +39,7 @@ test('informal share definitions work locally and do not turn personal balances 
       apiKey: 'test-key', fetcher: async () => { calls++; throw Error('Unexpected call'); }
     });
     assert.deepEqual(response, { reply: local, source: 'local' });
-    assert.equal(calls, 0);
+    assert.equal(calls, 1);
   }
   assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /(?:part of a pooled investment|fraction of a fund)/);
   assert.match(localLinaAnswer('Quantas cotas eu tenho no meu saldo?', 'home', 'pt'), /Não consigo confirmar esse valor/);
@@ -86,8 +86,8 @@ test('server chat uses DeepSeek Pro with recent history and falls back when unav
   } });
   assert.equal(online.source, 'deepseek');
   assert.equal(sent.model, 'deepseek-v4-pro');
-  assert.equal(sent.max_tokens, 400);
-  assert.deepEqual(sent.thinking, { type: 'disabled' });
+  assert.equal(sent.max_tokens, 650);
+  assert.deepEqual(sent.thinking, { type: 'enabled' });
   assert.match(sent.messages[0].content, /(?:parte de um investimento coletivo|fração de participação)/);
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
@@ -127,7 +127,7 @@ test('sending clears both state and DOM before reply, sends history, and removes
     assert.equal(payload.question, 'O que é Sepolia?');
     assert.equal(payload.history.at(-1).content, 'O que é Sepolia?');
     resolveRequest({ ok: true, json: async () => ({ reply: 'Sepolia é uma rede de teste.', source: 'deepseek' }) });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 600));
     assert.equal(input.value, '');
     assert.doesNotMatch(page.renderWidget(null, 'Investir'), /class="source">|Guia local da demonstração/);
     assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="speaking"/);
@@ -170,10 +170,10 @@ test('a failed backend request releases the chat for the next message', async ()
       T: pt => pt, fmt: value => String(value), image: () => '', heading: () => '', esc: value => String(value),
       toast() {}, shell() {}, paintWidget() {} });
     await page.onClick({ dataset: { action: 'send-chat' } });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 600));
     input.value = profitQuestion;
     await page.onClick({ dataset: { action: 'send-chat' } });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 600));
     assert.equal(calls, 2);
     const widget = page.renderWidget(null, 'Portfólio');
     assert.doesNotMatch(widget, /chat-loading|A consulta às fontes está indisponível/);

@@ -65,6 +65,21 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
       "A consulta inclui um perfil fora da carteira autorizada para esta consulta.",
       "This query includes a profile outside the portfolio permitted for this query."
     );
+    if (/assessor|advisor|permiss|access|cliente|client/.test(question)) {
+      const names = allowed.map(id => statements[id][0].investor).join(", ");
+      return T(`Este perfil pode consultar ${allowed.length} carteiras: ${names}.`,
+        `This profile can access ${allowed.length} portfolios: ${names}.`);
+    }
+    if (/volume|moviment|activity/.test(question)) {
+      const period = question.match(/\b20\d{2}(?:-\d{2})?\b/)?.[0];
+      const rows = view.flatMap(id => statements[id].filter(row => period ? row.period.startsWith(period) : !ui.period || row.period === ui.period));
+      if (!rows.length) return T("Sem registros para esse período.", "No records for this period.");
+      const months = [...new Set(rows.map(row => row.period))].sort();
+      return months.map(month => {
+        const volume = rows.filter(row => row.period === month).reduce((sum, row) => sum + row.contributionCents + row.withdrawalCents, 0);
+        return `${month}: ${money(volume)}`;
+      }).join(" · ");
+    }
     const operation = operations.find(([pattern]) => pattern.test(question));
     if (!operation) return T(
       "Consulte patrimônio, cotas, aportes, resgates, taxas ou rendimento. Você pode incluir um nome da sua carteira e um período no formato AAAA ou AAAA-MM.",
@@ -79,7 +94,8 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
     const total = rows.reduce((sum, row) => sum + value(row), 0);
     const range = new Set(rows.map(row => row.period));
     const dates = range.size === 1 ? [...range][0] : [...range].sort().filter((_, index) => index === 0 || index === range.size - 1).join(" – ");
-    return `${T(pt, en)} · ${scope.map(id => statements[id][0].investor).join(", ")} · ${dates}: ${kind === "count" ? nfmt(total) : fmtMoney(total / 100, "BRL")}.`;
+    const records = rows.flatMap(row => row.sources ?? []).filter(Boolean);
+    return `${T(pt, en)} · ${scope.map(id => statements[id][0].investor).join(", ")} · ${dates}: ${kind === "count" ? nfmt(total) : fmtMoney(total / 100, "BRL")}. ${T("Registros", "Records")}: ${[...new Set(records)].join(", ")}.`;
   }
 
   function overview(clients, privateMode) {
@@ -117,7 +133,7 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
         T("Competência", "Period"), T("Carteira", "Portfolio"), T("Aportes", "Deposits"), T("Resgates", "Redemptions"),
         T("Ativos", "Assets"), T("Câmbio", "FX"), T("Taxas", "Fees"), T("Fechamento", "Closing value")
       ].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map(row => `<tr><th scope="row">${row.period}</th><td>${esc(row.investor)}</td>
+      <tbody>${rows.map(row => `<tr><th scope="row">${row.period}</th><td>${esc(row.investor)}<details><summary>${T("Ver registros", "View records")}</summary>${(row.sources ?? []).map(id => `<span class="advisor-source-id">${esc(id)}</span>`).join(", ")}</details></td>
         ${[row.contributionCents, row.withdrawalCents, row.assetCents, row.fxCents, row.feeCents, row.closingCents].map(value => `<td>${money(value)}</td>`).join("")}</tr>`).join("")}</tbody>
       </table></div>
     </section>`;
@@ -155,7 +171,9 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
         <div class="badge-list">${[
           [T("Patrimônio da carteira", "Portfolio value"), T("Patrimônio", "Value")],
           [T("Qual foi o rendimento?", "What was the performance?"), T("Desempenho", "Performance")],
-          [T("Quanto a carteira pagou de taxas?", "How much did the portfolio pay in fees?"), T("Taxas", "Fees")]
+          [T("Quanto a carteira pagou de taxas?", "How much did the portfolio pay in fees?"), T("Taxas", "Fees")],
+          [T("Qual foi o volume por mês?", "What was the monthly volume?"), T("Volume por mês", "Monthly volume")],
+          [T("Quais clientes posso consultar?", "Which clients can I access?"), T("Permissões", "Permissions")]
         ].map(([question, label]) => `<button type="button" class="tab" data-advisor-query="${question}" ${hidden || unavailable ? "disabled" : ""}>${label}</button>`).join("")}</div>
         <form class="chat-form" id="advisor-query">
           <input name="question" aria-label="${T("Pergunta sobre a carteira", "Portfolio question")}" maxlength="300" required
@@ -213,5 +231,16 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
     ui.question = ui.asked = "";
   }
 
-  return { render, onEnter: loadAccess, onLeave, onChange, onClick, onInput, onSubmit };
+  function contextData() {
+    const clients = allowedClients();
+    if (investor.get().prefs.private || !ui.access || !clients.length) return {};
+    const selected = clients.includes(ui.client) ? [ui.client] : clients;
+    const rows = selected.flatMap(id => selectPeriod(statements[id]));
+    return { role: ui.access.mode === "demo" ? ui.role : "session", period: ui.period || "all",
+      clients: selected.map(id => statements[id][0].investor).join(", "),
+      portfolioBRL: selected.reduce((sum, id) => sum + (selectPeriod(statements[id]).at(-1)?.closingCents ?? 0), 0) / 100,
+      volumeBRL: rows.reduce((sum, row) => sum + row.contributionCents + row.withdrawalCents, 0) / 100 };
+  }
+
+  return { render, contextData, onEnter: loadAccess, onLeave, onChange, onClick, onInput, onSubmit };
 }

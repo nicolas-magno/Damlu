@@ -14,6 +14,7 @@ export function validateChatInput(input) {
     throw httpError(400,'Pergunta inválida.');
   if (input.screen !== undefined && (typeof input.screen !== 'string' || input.screen.length > 40) ||
       input.locale !== undefined && !['pt','en'].includes(input.locale) ||
+      input.visibleText !== undefined && (typeof input.visibleText !== 'string' || input.visibleText.length > 1800) ||
       input.history !== undefined && (!Array.isArray(input.history) || input.history.length > 8 ||
         input.history.some(row=>!object(row) || !['user','assistant'].includes(row.role) ||
           typeof row.content !== 'string' || row.content.length > 500))) throw httpError(422,'Histórico de consulta inválido.');
@@ -22,14 +23,18 @@ export function validateChatInput(input) {
   const history = Array.isArray(input.history) ? input.history.slice(-8).filter(item =>
     item && ['user', 'assistant'].includes(item.role) && typeof item.content === 'string'
   ).map(item => ({ role: item.role, content: item.content.slice(0, 500) })) : [];
-  return { screen, locale, question: input.question.trim(), history };
+  const context = object(input.context) && input.context.screen === screen && object(input.context.data)
+    ? { screen, data: Object.fromEntries(Object.entries(input.context.data).filter(([key, value]) =>
+      /^[a-zA-Z][a-zA-Z0-9]{0,30}$/.test(key) && ['string','number','boolean'].includes(typeof value) && String(value).length <= 120).slice(0, 20)) }
+    : { screen, data: {} };
+  return { screen, locale, question: input.question.trim(), history, context,
+    visibleText: typeof input.visibleText === 'string' ? input.visibleText : '' };
 }
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
   const shareExample = turn.screen === 'compliance' ? null : linaShareProfitExample(turn.question, turn.history);
   if (shareExample) return { reply: shareExample, source: 'local' };
-  if (linaDefinition(turn.question, turn.locale) || linaNavigationAnswer(turn.question, turn.locale)) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);
   const followup = /^(?:e (?:se|isso)|por qu[eê]|como assim|explique melhor|why|how so|what about|continue)\b/i.test(turn.question);
   if (turn.screen === 'compliance' || isPolicyQuestion(turn.question) || followup && prior && isPolicyQuestion(prior.content)) {
@@ -39,18 +44,16 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
     return {reply:[...policy.claims, policy.abstention].filter(Boolean).join(' '), source:'local', policy};
   }
 
-  const definition = linaShareDefinition(turn.question, turn.locale);
-  if (definition) return { reply: definition, source: 'local' };
   if (!apiKey) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   try {
     const messages = [
-      { role: 'system', content: buildLinaAppPrompt(turn.locale, turn.screen, '', [], { screen: turn.screen, data: {} }) },
+      { role: 'system', content: buildLinaAppPrompt(turn.locale, turn.screen, turn.visibleText, [], turn.context) },
       ...turn.history.filter(item => item.content !== turn.question || item.role !== 'user'),
       { role: 'user', content: turn.question }
     ];
     const response = await fetcher('https://api.deepseek.com/chat/completions', {
       method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'deepseek-v4-pro', messages, max_tokens: 400, thinking: { type: 'disabled' } }),
+      body: JSON.stringify({ model: 'deepseek-v4-pro', messages, max_tokens: 650, thinking: { type: 'enabled' } }),
       redirect: 'error', signal: AbortSignal.timeout(9000)
     });
     if (!response.ok) throw Error('DeepSeek unavailable');
