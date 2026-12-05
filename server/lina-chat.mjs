@@ -1,7 +1,7 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
 import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
-import { buildLinaAppPrompt, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import { buildLinaAppPrompt, linaShareDefinition, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
 export function resolveDeepSeekApiKey(processEnv = {}, fileEnv = {}) {
   const configuredKey = fileEnv.DEEPSEEK_KEY || fileEnv.DEEPSEEK_API || '';
@@ -36,6 +36,8 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
     return {reply:[...policy.claims, policy.abstention].filter(Boolean).join(' '), source:'local', policy};
   }
 
+  const definition = linaShareDefinition(turn.question, turn.locale);
+  if (definition) return { reply: definition, source: 'local' };
   if (!apiKey) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   try {
     const messages = [

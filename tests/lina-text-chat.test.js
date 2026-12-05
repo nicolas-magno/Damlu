@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import { linaAreaForQuestion, linaTourLocale, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 import { createEducationPage } from '../dist/features/education.js';
 import { answerLinaChat, resolveDeepSeekApiKey } from '../server/lina-chat.mjs';
 
@@ -8,7 +8,7 @@ test('offline text chat answers different topics and varies consecutive replies'
   const questions = ['O que é uma cota?', 'Como funciona a carteira?', 'E a insolvência da emissora?', 'O que é Sepolia?', 'Como funciona a sucessão?'];
   const answers = questions.map(question => localLinaAnswer(question, 'home', 'pt'));
   assert.equal(new Set(answers).size, questions.length);
-  assert.match(answers[0], /participação/);
+  assert.match(answers[0], /parte de um investimento coletivo/);
   assert.match(answers[2], /insolvente/);
   const repeated = localLinaAnswer('O que é uma cota?', 'home', 'pt', [{ role: 'assistant', content: answers[0] }]);
   assert.notEqual(repeated, answers[0]);
@@ -24,6 +24,26 @@ test('unknown questions no longer fall into a fixed generic answer', () => {
   assert.match(first, /protocolo Zeta/);
   const previous = [{ role: 'assistant', content: 'Resposta genérica' }];
   assert.notEqual(resolveLinaReply('O que é Sepolia?', 'home', 'pt', previous, 'Resposta genérica'), 'Resposta genérica');
+});
+
+test('informal share definitions work locally and do not turn personal balances into definitions', async () => {
+  for (const question of ['oque é cotas?', 'O que são as cotas?', 'Me explica cotas na Damlu', 'Explique o que é uma cota.']) {
+    const local = localLinaAnswer(question, 'home', 'pt');
+    assert.match(local, /parte de um investimento coletivo/);
+    assert.match(local, /100 cotas/);
+    let calls = 0;
+    const response = await answerLinaChat({ screen: 'home', locale: 'pt', question }, {
+      apiKey: 'test-key', fetcher: async () => { calls++; throw Error('Unexpected call'); }
+    });
+    assert.deepEqual(response, { reply: local, source: 'local' });
+    assert.equal(calls, 0);
+  }
+  assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /part of a pooled investment/);
+  assert.match(localLinaAnswer('Quantas cotas eu tenho no meu saldo?', 'home', 'pt'), /Não consigo confirmar esse valor/);
+  assert.match(localLinaAnswer('Como uma cota se relaciona com um token digital?', 'home', 'pt'), /token digital pode representar/);
+  assert.equal(linaTourLocale('Me explica cotas na Damlu'), null);
+  assert.equal(linaAreaForQuestion('Explique cotas'), undefined);
+  assert.equal(linaAreaForQuestion('Abrir cotas')?.[0], 'token');
 });
 
 test('server chat uses DeepSeek Pro with recent history and falls back when unavailable', async () => {
@@ -49,6 +69,7 @@ test('server chat uses DeepSeek Pro with recent history and falls back when unav
   assert.equal(sent.model, 'deepseek-v4-pro');
   assert.equal(sent.max_tokens, 400);
   assert.deepEqual(sent.thinking, { type: 'disabled' });
+  assert.match(sent.messages[0].content, /parte de um investimento coletivo/);
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
   assert.equal(sent.messages.filter(message => message.content === input.question).length, 1);

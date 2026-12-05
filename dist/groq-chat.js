@@ -108,10 +108,28 @@ export const linaAreas = [
 
 const normalizeQuestion = value => String(value).normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
+const shareDefinition = {
+  pt: 'Uma cota é uma parte de um investimento coletivo. Por exemplo, se um fundo tem 100 cotas e você possui 2, você tem 2% das cotas. O valor pode subir ou cair, e os direitos de quem tem cotas dependem dos documentos do produto.',
+  en: 'A share is one part of a pooled investment. For example, if a fund has 100 shares and you hold 2, you own 2% of its shares. Their value can rise or fall, and the product documents set out your rights.'
+};
+
+const shareAndToken = {
+  pt: 'A cota é a parte do investimento. Quando uma cota é tokenizada, o token digital pode representar essa participação e ajudar a registrar eventos como uma transferência. Os documentos do produto definem os direitos de quem possui a cota.',
+  en: 'A share is a portion of the investment. When a share is tokenized, the digital token can represent that interest and help record events such as a transfer. The product documents set out the share holder’s rights.'
+};
+
+export function linaShareDefinition(question, locale) {
+  const query = normalizeQuestion(question).trim().replace(/[.!?]+$/, '');
+  const asksDefinition = /^(?:(?:(?:me\s+)?expli(?:ca|que)\s+)?o\s*que\s+(?:e|sao|significam?)|(?:me\s+)?expli(?:ca|que)|defina)\s+(?:(?:uma|as)\s+)?cotas?(?:\s+na\s+damlu)?$/.test(query)
+    || /^(?:what\s+(?:is|are)|(?:can\s+you\s+)?explain|define)\s+(?:(?:a|the)\s+)?shares?(?:\s+in\s+damlu)?$/.test(query);
+  return asksDefinition ? shareDefinition[locale === 'en' ? 'en' : 'pt'] : null;
+}
+
 const tourPatternPT = /\b(?:panorama|visao geral|tour|guia|roteiro|me explique|me explica|explique|explicar|apresente|mostrar|mostre|como (?:funciona|usar)|conhecer|tudo sobre)\b.*\b(?:damlu|aplicacao|aplicativo|app|plataforma|sistema|painel|tudo)\b|\blina[, ]+me explique tudo\b/;
 const tourPatternEN = /\b(?:overview|walk me through|walkthrough|show me around|tour|explain|tell me|introduce|how (?:does|to use)|everything about)\b.*\b(?:damlu|app|application|platform|panel|everything)\b|\btell me everything\b/;
 
 export function linaTourLocale(question) {
+  if (linaShareDefinition(question)) return null;
   const query = normalizeQuestion(question);
   if (tourPatternEN.test(query)) return 'en';
   if (tourPatternPT.test(query)) return 'pt';
@@ -125,6 +143,7 @@ function linaOverview(en) {
 }
 
 export function linaAreaForQuestion(question) {
+  if (linaShareDefinition(question)) return undefined;
   const query = normalizeQuestion(question).replace(/[.!?]+$/, '').trim();
   const name = query.replace(
     /^(?:quero entender|quero saber sobre|quero ver|me fale sobre|fale sobre|explique|abrir|ir para|tell me about|explain|what about|open|go to)\s+(?:(?:o|a|as|os|the)\s+)?/,
@@ -168,6 +187,9 @@ export function buildLinaAppPrompt(locale = 'pt', page = 'home', visibleText = '
   const visible = ['pix', 'onboarding', 'statement'].includes(page) ? '' : String(visibleText).slice(0, 4500);
   return [
     rules,
+    (en ? 'Use this definition for basic questions about shares, including informal wording or spelling: '
+      : 'Use esta definição em dúvidas básicas sobre cotas, inclusive quando a pergunta estiver escrita de forma informal: ') + shareDefinition[en ? 'en' : 'pt'],
+    shareAndToken[en ? 'en' : 'pt'],
     map,
     overview + linaOverview(en),
     (en ? 'Current screen: ' : 'Tela atual: ') + page,
@@ -203,6 +225,8 @@ function baseLocalLinaAnswer(question, page, lang) {
   const query = normalizeQuestion(question);
   const overviewLocale = linaTourLocale(question);
   if (overviewLocale) return linaOverview(overviewLocale === 'en');
+  const definition = linaShareDefinition(question, lang);
+  if (definition) return definition;
   const en = lang === 'en';
   const area = linaAreaForQuestion(question);
   if (area) return area[en ? 4 : 3];
@@ -222,7 +246,8 @@ function baseLocalLinaAnswer(question, page, lang) {
     [/insolvenc|falenc|quebra|bankrupt|insolven/, 'Se a emissora ficar insolvente, o tratamento da cota depende dos documentos da estrutura e do processo legal. O registro digital, sozinho, não garante recuperação do valor. Veja Documentos e ajuda e peça análise humana.', 'If the issuer becomes insolvent, what happens to a share depends on the structure documents and legal process. A digital record alone does not guarantee recovery. Check Documents and help and request human review.'],
     [/sepolia|testnet|rede de teste/, 'Sepolia é uma rede de testes Ethereum usada para demonstrar transações sem valor patrimonial real. Confira o identificador e a confirmação na tela de Cotas antes de interpretar um evento.', 'Sepolia is an Ethereum test network used to demonstrate transactions without real asset value. Check the identifier and confirmation in Shares before interpreting an event.'],
     [/60\s*(?:s|segund)|pix.*(?:tempo|prazo|expir)|(?:tempo|prazo|expir).*pix/, 'A cobrança Pix de demonstração tem uma janela visual de 60 segundos; a confirmação e o crédito são simulados. Consulte o estado da cobrança na tela Depósito Pix.', 'The demo Pix charge has a visible 60-second window; confirmation and credit are simulated. Check its status on the Pix deposit screen.'],
-    [/\b(?:cota|share|shares)\b/, 'Uma cota representa participação em uma estrutura, conforme seus documentos. Ela pode variar de valor e não garante lucro; em Minhas cotas você vê eventos e comprovantes fictícios.', 'A share represents participation in a structure under its documents. Its value can change and profit is not guaranteed; My shares shows fictional events and records.'],
+    [/^(?=.*\b(?:cotas?|shares?)\b)(?=.*\btokens?\b).*\b(?:relaciona|relacao|diferenca|mesma coisa|differ|related|difference|same thing)\b/, shareAndToken.pt, shareAndToken.en],
+    [/\b(?:cota|share|shares)\b/, shareDefinition.pt, shareDefinition.en],
     [/tokeniza|tokeniz|\btoken\b/, 'Tokenização representa um direito ou registro com um token digital. A rede registra eventos; os direitos e restrições continuam definidos pelos documentos da estrutura.', 'Tokenization represents a right or record with a digital token. The network records events; the structure documents still define rights and restrictions.'],
     [/carteira|wallet/, 'A carteira controla as chaves usadas para assinar ações. Ela não substitui a custódia, a elegibilidade nem os documentos do investimento. Confira permissões em Segurança antes de assinar.', 'A wallet controls the keys used to sign actions. It does not replace custody, eligibility or investment documents. Review permissions in Security before signing.'],
     [/registro|blockchain|on.?chain|transac/, 'O registro mostra eventos como emissão, transferência e resgate. Um evento confirmado prova o registro daquela ação, mas não comprova sozinho qualidade, preço ou direito legal da cota.', 'The record shows events such as issuance, transfer and redemption. A confirmed event proves that record, but does not by itself establish share quality, price or legal rights.'],
