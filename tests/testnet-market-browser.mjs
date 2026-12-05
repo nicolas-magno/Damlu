@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright-core';
+import ganache from 'ganache';
+import { BrowserProvider, ContractFactory, id } from 'ethers';
+
+const rpc=ganache.provider({chain:{chainId:11155111},logging:{quiet:true},wallet:{totalAccounts:4}});
+const provider=new BrowserProvider(rpc,undefined,{cacheTimeout:-1});
+const [owner,seller,buyer,blocked]=await Promise.all([0,1,2,3].map(i=>provider.getSigner(i)));
+const accounts=await Promise.all([owner,seller,buyer,blocked].map(s=>s.getAddress()));
+const artifact=JSON.parse(readFileSync(new URL('../artifacts/DamluMarket.json',import.meta.url)));
+const contract=await new ContractFactory(artifact.abi,artifact.bytecode,owner).deploy();
+await contract.waitForDeployment();
+const timestamp=(await provider.getBlock('latest')).timestamp;
+for(const wallet of accounts.slice(1,3)) await (await contract.setWallet(wallet,true,1,0,timestamp+86400,100000)).wait();
+for(const asset of [0,1]) await (await contract.attest(asset,100000,timestamp+86400,id('test-custody'))).wait();
+await (await contract.mint(1,accounts[1],60)).wait();
+await (await contract.mint(0,accounts[2],20000)).wait();
+await (await contract.connect(seller).openOffer(1,30,510,timestamp+3600)).wait();
+const port=Number(process.env.MARKET_TEST_PORT||4197),base=`http://127.0.0.1:${port}`;
+const server=spawn(process.execPath,['server/server.mjs'],{env:{...process.env,PORT:String(port),DAMLU_DATA_FILE:`/tmp/damlu-market-browser-${process.pid}.json`},stdio:'ignore'});
+let browser, selected=accounts[2], sends=0;
+try {
+ for(let i=0;i<40;i++){if(await fetch(base).then(r=>r.ok).catch(()=>false))break;await new Promise(r=>setTimeout(r,100));}
+ browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1360,height:1000}});
+ page.setDefaultTimeout(15000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.exposeFunction('marketRPC',async request=>{
+  if(['eth_requestAccounts','eth_accounts'].includes(request.method))return {result:[selected]};
+  try {
+   const result=await rpc.request(request);
+   if(request.method==='eth_sendTransaction'){sends++;setTimeout(()=>rpc.request({method:'evm_mine',params:[]}),250);}
+   return {result};
+  } catch(e){return {error:{message:e.message,code:e.code,data:e.data}};}
+ });
+ await page.addInitScript(address=>{
+  localStorage.setItem('damlu-market-testnet',JSON.stringify({chainId:11155111,address,deploymentBlock:0}));
+  const handlers={};window.ethereum={on:(name,fn)=>{handlers[name]=fn;},request:async request=>{
+   const r=await window.marketRPC(request);if(r.error)throw Object.assign(new Error(r.error.message),r.error);return r.result;
+  }};
+  window.changeTestAccount=()=>handlers.accountsChanged?.();
+ },await contract.getAddress());
+ await page.goto(base+'/testnet-market.html');
+ assert.equal(await page.locator('#admin-panel').isVisible(),false);
+ await page.locator('#connect').click();
+ await page.locator('#status').getByText(/Carteira conectada/).waitFor();
+ assert.equal(await page.locator('#admin-panel').isVisible(),false);
+ await page.getByRole('button',{name:'Escolher oferta'}).click();
+ await page.locator('#bid-price').fill('5,06');
+ await page.getByRole('button',{name:'Revisar proposta',exact:true}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ assert.match(await page.locator('#review-content').textContent(),/151,80.*1,51.*3,03.*147,26/s);
+ assert.equal(sends,0,'Review cannot send transactions');
+ await (await contract.setWallet(accounts[2],false,1,0,timestamp+86400,100000)).wait();
+ await page.locator('#review-confirm').click();
+ await page.locator('#review-status').getByText(/aprova/i).waitFor();
+ assert.equal(sends,0,'Revocation after review must block before requesting a transaction');
+ await page.locator('#review-back').click();
+ await (await contract.setWallet(accounts[2],true,1,0,timestamp+86400,100000)).wait();
+ await page.getByRole('button',{name:'Revisar proposta',exact:true}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ await page.locator('#review-confirm').click();
+ await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ assert.equal(await contract.nextBidId(),2n);
+ selected=accounts[1];await page.evaluate(()=>window.changeTestAccount());
+ assert.equal(await page.locator('#admin-panel').isVisible(),false);
+ await page.locator('#connect').click();await page.locator('#status').getByText(/Carteira conectada/).waitFor();
+ await page.getByRole('button',{name:'Revisar aceite e custos'}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ await page.locator('#review-confirm').click();await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ assert.equal(await contract.balanceOf(1,accounts[2]),30n);
+ assert.equal(await contract.balanceOf(0,accounts[1]),14726n);
+ await page.getByRole('button',{name:'Vender moedas',exact:true}).click();
+ await page.locator('#offer-amount').fill('5');await page.locator('#offer-ask').fill('5,10');
+ await page.getByRole('button',{name:'Revisar oferta',exact:true}).click();
+ await page.locator('#trade-review[open]').waitFor();assert.equal(sends,2);
+ await page.locator('#review-confirm').click();await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ assert.equal(await contract.reserved(1,accounts[1]),5n);
+ selected=accounts[2];await page.evaluate(()=>window.changeTestAccount());
+ await page.locator('#connect').click();await page.locator('#status').getByText(/Carteira conectada/).waitFor();
+ await page.getByRole('button',{name:'Comprar moedas',exact:true}).click();
+ await page.getByRole('button',{name:'Escolher oferta'}).click();
+ await page.getByRole('button',{name:'Revisar proposta',exact:true}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ await page.locator('#review-confirm').click();await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Retirar proposta',exact:true}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ await page.locator('#review-confirm').click();await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ assert.equal((await contract.bids(2)).withdrawn,true);
+ selected=accounts[1];await page.evaluate(()=>window.changeTestAccount());
+ await page.locator('#connect').click();await page.locator('#status').getByText(/Carteira conectada/).waitFor();
+ await page.getByRole('button',{name:'Cancelar e liberar saldo'}).click();
+ await page.locator('#trade-review[open]').waitFor();
+ await page.locator('#review-confirm').click();await page.locator('#status').getByText('Operação confirmada.',{exact:true}).waitFor();
+ assert.equal(await contract.reserved(1,accounts[1]),0n);
+ await page.getByRole('button',{name:'Transferir',exact:true}).click();
+ await page.locator('#transfer-to').fill(accounts[3]);await page.locator('#transfer-amount').fill('1');
+ await page.getByRole('button',{name:'Revisar transferência'}).click();
+ await page.locator('#status').getByText(/aprova/i).waitFor();
+ assert.equal(await page.locator('#trade-review').isVisible(),false);
+ assert.equal(sends,6,'Blocked transfer cannot request a transaction');
+ selected=accounts[0];await page.evaluate(()=>window.changeTestAccount());
+ await page.locator('#connect').click();await page.locator('#status').getByText(/Carteira conectada/).waitFor();
+ assert.equal(await page.locator('#admin-panel').isVisible(),true);
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.screenshot({path:'/tmp/damlu-market-mobile.png',fullPage:true});
+ await page.setViewportSize({width:1360,height:1000});
+ await page.screenshot({path:'/tmp/damlu-market-desktop.png',fullPage:true});
+ assert.deepEqual(errors,[]);
+ const noWallet=await browser.newPage({viewport:{width:390,height:844}});
+ await noWallet.goto(base+'/testnet-market.html');await noWallet.locator('#connect').click();
+ await noWallet.locator('#status').getByText(/MetaMask não encontrada/).waitFor();
+ console.log('Market: exact pricing, review before signing, offer/bid/settlement, blocked transfer, account isolation, roles, mobile and missing-wallet state passed.');
+} finally {await browser?.close();server.kill();await rpc.disconnect();}
