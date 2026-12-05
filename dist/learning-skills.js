@@ -3,6 +3,7 @@ import { lessonExercises } from "./learning-exercises.js";
 import { numericTopics } from "./learning-calculations.js";
 
 export function cleanPractice(raw, ids) {
+  // Preserve historical voice records when loading progress saved before that activity was removed.
   return (Array.isArray(raw) ? raw : []).filter(item => item && ids.includes(item.topic) &&
     typeof item.id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(item.id) &&
     typeof item.exercise === "string" && item.exercise.length <= 100 &&

@@ -1,15 +1,6 @@
 import { coachExercise, coachText } from "../learning-coach-content.js";
 import { numericTopics, learningCalculation } from "../learning-calculations.js";
 
-export function renderVoiceControls({ T, phase, ready, error, busy = false }) {
-  const active = ["connecting", "listening", "speaking"].includes(phase);
-  const status = { connecting: T("Conectando…", "Connecting…"), listening: T("Lina está ouvindo", "Lina is listening"),
-    speaking: T("Lina está falando", "Lina is speaking") }[phase];
-  return `<div class="button-row"><button class="btn outline" data-action="lab-voice" ${busy ? "disabled" : ""}>${active ? T("Encerrar chamada", "End call") : T("Conversar nesta missão", "Talk through this mission")}</button>
-    <button class="btn" data-action="lab-assess-voice" ${!ready || active ? "disabled" : ""}>${T("Receber feedback", "Get feedback")}</button></div>
-    <p role="status">${status ?? (ready ? T("Chamada concluída. Você pode pedir feedback sobre sua explicação.", "Call finished. You can request feedback on your explanation.") : "")}</p>${error}`;
-}
-
 function calculations(state, { T, esc, lang }) {
   const { values, topic, numericFeedback } = state;
   const money = (value, currency = "BRL") => new Intl.NumberFormat(lang === "en" ? "en-US" : "pt-BR", { style: "currency", currency }).format(value);
@@ -45,14 +36,14 @@ function explanation(state, { T, esc }) {
     <button class="btn outline" data-action="lab-next-explanation" ${state.loading ? "disabled" : ""}>${T("Outra situação", "Another situation")}</button></div>`;
 }
 
-export function renderLearningLab(state, { T, esc, lang, voice }) {
+export function renderLearningLab(state, { T, esc, lang }) {
   const topic = coachExercise(state.topic, state.variant);
   const modes = [...(numericTopics.includes(state.topic) ? [["numbers", T("Explorar e calcular", "Explore and calculate")]] : []),
-    ["explain", T("Explicar com minhas palavras", "Explain in my own words")], ["voice", T("Missão por voz", "Voice mission")]];
+    ["explain", T("Explicar com minhas palavras", "Explain in my own words")]];
   return `<div class="learn-lesson-screen learn-lab"><button class="learn-text-button" data-action="lab-close"><span aria-hidden="true">←</span> ${state.fromLesson ? T("Voltar à lição", "Back to lesson") : T("Voltar à trilha", "Back to path")}</button>
     <section class="surface trail-lesson"><h1 id="learning-lab-title" tabindex="-1">${T(...topic.title)}</h1>
       <div class="learn-lab-modes" role="group" aria-label="${T("Como praticar", "How to practice")}">${modes.map(([id, name]) => `<button class="tab" aria-pressed="${state.mode === id}" data-action="lab-mode" data-mode="${id}">${name}</button>`).join("")}</div>
-      ${state.mode === "numbers" ? calculations(state, { T, esc, lang }) : `<h2>${T(...topic.question)}</h2>${state.mode === "explain" ? explanation(state, { T, esc }) : `<p>${T("Explique sua decisão para a Lina. A conversa fica na chamada; só o retorno sobre as habilidades pode ser salvo.", "Explain your decision to Lina. The conversation stays in the call; only skill feedback can be saved.")}</p><div id="learning-mission-controls">${renderVoiceControls(voice)}</div>`}`}
+      ${state.mode === "numbers" ? calculations(state, { T, esc, lang }) : `<h2>${T(...topic.question)}</h2>${explanation(state, { T, esc })}`}
       ${state.loading ? `<p role="status">${T("Lina está avaliando seu raciocínio…", "Lina is assessing your reasoning…")}</p>` : ""}
       ${state.error ? `<p role="alert">${esc(state.error)}</p>` : ""}
       ${state.result ? `<section class="trail-feedback" role="status" tabindex="-1" id="learning-lab-feedback"><h2>${T("Seu raciocínio", "Your reasoning")}</h2><p>${esc(state.result.summary)}</p>

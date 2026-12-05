@@ -21,7 +21,7 @@ function trail() {
 const attempt = (overrides = {}) => ({ id: 'attempt-1', topic: 'cota', exercise: 'scenario-1', kind: 'explanation',
   criteria: [true, true, null], assisted: false, at: '2026-12-05T12:00:00Z', ...overrides });
 
-test('concept mastery needs independent evidence from different examples; voice never proves independence', () => {
+test('concept mastery needs independent evidence from different examples; legacy assisted records do not prove independence', () => {
   const value = trail();
   value.recordPractice(attempt());
   value.recordPractice(attempt({ id: 'attempt-2' }));

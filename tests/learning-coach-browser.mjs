@@ -21,14 +21,6 @@ try {
     const tab = await context.newPage(); tab.setDefaultTimeout(25000);
     tab.on('pageerror', error => { if (!/landing-scene\.js/.test(error.message)) errors.push(error.message); });
     await tab.route('**/landing-scene.js', route => route.abort());
-    await tab.route('**/vapi-sdk.js', route => route.fulfill({ contentType: 'text/javascript', body: `
-      export default class FakeVapi {
-        constructor(){this.handlers={};window.missionTestClient=this;}
-        on(type,fn){this.handlers[type]=fn;}
-        async start(_id,options){window.missionTestOptions=options;queueMicrotask(()=>this.handlers['call-start']());return {id:'test'};}
-        stop(){this.handlers['call-end']?.();}
-        emit(type,data){this.handlers[type]?.(data);}
-      }` }));
     await tab.route('**/api/learning/assess', route => {
       assessmentInputs.push(route.request().postDataJSON());
       if (failAssessment) { failAssessment = false; return route.fulfill({ status: 503, json: { message: 'A avaliação está indisponível. Tente novamente.' } }); }
@@ -73,25 +65,14 @@ try {
   await button('Avaliar minha explicação').click(); await page.locator('#learning-lab-feedback').waitFor();
   assert.equal(assessmentInputs.at(-1).variant, 1);
   await button('Outra situação').click();
-  await button('Missão por voz').click();
-  const textBefore = await page.locator('#chat-history').textContent();
-  await button('Conversar nesta missão').click();
-  await page.locator('#learning-mission-controls').getByText('Lina está ouvindo', { exact: true }).waitFor();
-  await page.evaluate(() => {
-    window.missionTestClient.emit('message', { type: 'transcript', role: 'assistant', transcriptType: 'final', transcript: 'Assistant response should never be graded as user evidence.' });
-    window.missionTestClient.emit('message', { type: 'transcript', role: 'user', transcriptType: 'final', transcript: 'Minha participação é de dois por cento, e ainda posso perder dinheiro.' });
-  });
-  await button('Encerrar chamada').click(); await button('Receber feedback').click(); await page.locator('#learning-lab-feedback').waitFor();
-  assert.equal(await page.locator('#chat-history').textContent(), textBefore);
-  assert.match(assessmentInputs.at(-1).answer, /participação/);
-  assert.doesNotMatch(assessmentInputs.at(-1).answer, /Assistant response/);
+  assert.deepEqual(await page.locator('.learn-lab-modes button').allTextContents(), ['Explorar e calcular', 'Explicar com minhas palavras']);
+  assert.equal(await page.locator('[data-mode="voice"], [data-action="lab-voice"]').count(), 0);
   await button('Voltar à trilha').click(); await button('Meu progresso').click();
   await page.locator('.learn-skill-progress').getByText('Demonstrada sem ajuda', { exact: true }).first().waitFor();
   await saved(page);
   const after = await snapshot(page);
-  assert.deepEqual(after.courses.adult.lessons, before.courses.adult.lessons, 'Practice and voice do not alter the lesson or award lesson XP');
-  assert.ok(practice(after).some(item => item.kind === 'voice' && item.assisted));
-  assert.doesNotMatch(JSON.stringify(after), /Minha participação é de dois por cento/, 'Voice transcripts are not persisted');
+  assert.deepEqual(after.courses.adult.lessons, before.courses.adult.lessons, 'Practice does not alter the lesson or award lesson XP');
+  assert.equal(practice(after).some(item => item.kind === 'voice'), false);
   await button('Anotações salvas').click(); await page.getByLabel('Conceito', { exact: true }).selectOption('cota');
   await page.getByLabel('Minha anotação', { exact: true }).fill('Aprendi a separar participação de lucro.');
   await button('Salvar anotação').click(); await saved(page);
@@ -136,6 +117,7 @@ try {
   await page.locator('.investor-locale [data-lang="en"]').click();
   await page.getByRole('button', { name: 'Practice this skill', exact: true }).click();
   await page.getByRole('button', { name: 'Explain in my own words', exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.learn-lab-modes button').allTextContents(), ['Explore and calculate', 'Explain in my own words']);
   await page.getByRole('button', { name: 'Back to path', exact: true }).click();
   await page.locator('[data-lesson="cota"]').click();
   await page.getByText('Apply this lesson', { exact: true }).click();
@@ -143,7 +125,7 @@ try {
   await page.getByRole('button', { name: 'Back to lesson', exact: true }).click();
   await page.getByRole('heading', { name: 'Mini lesson', exact: true }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('Adaptive learning browser: arithmetic, explanation/retry/appeal, voice privacy, skill evidence, cross-device identity, conflict resolution, account isolation and mobile/English passed.');
+  console.log('Adaptive learning browser: arithmetic, explanation/retry/appeal, text-only learning modes, skill evidence, cross-device identity, conflict resolution, account isolation and mobile/English passed.');
 } catch (error) {
   if (page) { console.error(page.url(), await page.locator('body').innerText()); await page.screenshot({ path: '/tmp/damlu-adaptive-failure.png', fullPage: true }); }
   throw error;

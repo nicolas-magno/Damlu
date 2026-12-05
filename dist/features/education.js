@@ -141,16 +141,14 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }, 8000);
   }
 
-  const voice = createLinaVoice({ T, onUpdate() { paintWidget(); lab.paintVoice(); }, onMissionEnd: text => lab.receiveVoice(text) });
-  const lab = createLearningLab({ app, trail, $, T, esc, shell, voice: {
-    start: mission => startVoice(mission), stop: () => voice.stop(), phase: voice.phase, error: voice.error
-  } });
+  const voice = createLinaVoice({ T, onUpdate: paintWidget });
+  const lab = createLearningLab({ app, trail, $, T, esc, shell, stopVoice: () => voice.stop() });
 
-  function startVoice(mission = null) {
+  function startVoice() {
     markLearningAssistance();
     const visibleText = app.page === "education" ? learningPageContext() : visiblePageContext();
     return voice.start({ locale: app.lang, profile: effectiveProfile(), concept: state.lessonOpen ? selectedLesson().id : "cota",
-      context: { page: app.page, visibleText, structured: window.__linaContext, ...(mission ? { mission } : {}) } });
+      context: { page: app.page, visibleText, structured: window.__linaContext } });
   }
 
   function visiblePageContext() {
@@ -620,7 +618,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
           <progress class="trail-progress" max="6" value="${milestone}" aria-label="${T("Progresso da lição", "Lesson progress")}"></progress></div></header>
         <h1 id="education-lesson-title" class="learn-session-topic" tabindex="-1">${data.title}</h1>
         <div class="trail-step" data-key="${lesson.id}:${step.phase}:${step.index ?? ""}">${renderStep(lesson, data, record, step)}</div>
-        <details class="learn-lesson-practice"><summary>${T("Aplicar esta lição", "Apply this lesson")}</summary><p>${T("Treine com outro cenário, explique seu raciocínio ou converse por voz.", "Practice another scenario, explain your reasoning or talk it through by voice.")}</p><button class="btn outline" data-action="open-learning-lab" data-topic="${lesson.id}">${T("Abrir prática da lição", "Open lesson practice")}</button></details>
+        <details class="learn-lesson-practice"><summary>${T("Aplicar esta lição", "Apply this lesson")}</summary><p>${T("Treine com outro cenário ou explique seu raciocínio.", "Practice another scenario or explain your reasoning.")}</p><button class="btn outline" data-action="open-learning-lab" data-topic="${lesson.id}">${T("Abrir prática da lição", "Open lesson practice")}</button></details>
         ${study.lessonNotebook(lesson.id)}
         ${trail.storageUnavailable() ? `<p class="trail-note" role="status">${T("O progresso ficará disponível enquanto esta página estiver aberta.", "Your progress is available while this page stays open.")}</p>` : ""}
       </section>
