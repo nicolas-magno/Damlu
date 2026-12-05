@@ -19,8 +19,15 @@ const operations = [
 export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor }) {
   const statements = makeStatements();
   const people = Object.keys(statements);
-  const ui = { role: "advisor-a", question: "", asked: "", access: null };
+  const ui = { role: "advisor-a", question: "", asked: "", access: null, period: "", client: "" };
   let accessRequest;
+  const periods = [...new Set(Object.values(statements).flatMap(rows => rows.map(row => row.period)))].sort().reverse();
+  const pct = value => new Intl.NumberFormat(T("pt-BR", "en-US"), { style: "percent", maximumFractionDigits: 1 }).format(value);
+  const net = row => row.assetCents + row.fxCents - row.feeCents;
+  const money = cents => fmtMoney(cents / 100, "BRL");
+  const allowedClients = () => ui.access?.mode === "demo" ? permissions[ui.role] : ui.access?.allowed ?? [];
+  const selectPeriod = rows => rows.filter(row => !ui.period || row.period === ui.period);
+
 
   async function loadAccess() {
     accessRequest?.abort();
@@ -50,7 +57,7 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
     if (app.page === "advisor") shell();
   }
 
-  function answer(allowed) {
+  function answer(allowed, view) {
     const question = ui.asked.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
     const words = question.match(/[a-z]+/g) ?? [];
     const named = people.filter(id => words.includes(id));
@@ -64,9 +71,9 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
       "Ask about portfolio value, shares, deposits, withdrawals, fees or performance. You can include a name in your portfolio and a period as YYYY or YYYY-MM."
     );
     const [, pt, en, value, kind] = operation;
-    const scope = named.length ? named : allowed;
+    const scope = named.length ? named : view;
     const period = question.match(/\b20\d{2}(?:-\d{2})?\b/)?.[0];
-    const byPerson = scope.map(id => statements[id].filter(row => !period || row.period.startsWith(period)));
+    const byPerson = scope.map(id => period ? statements[id].filter(row => row.period.startsWith(period)) : selectPeriod(statements[id]));
     if (byPerson.some(rows => !rows.length)) return T("Sem registros para esse período.", "No records for this period.");
     const rows = kind ? byPerson.map(items => items.at(-1)) : byPerson.flat();
     const total = rows.reduce((sum, row) => sum + value(row), 0);
@@ -75,13 +82,53 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
     return `${T(pt, en)} · ${scope.map(id => statements[id][0].investor).join(", ")} · ${dates}: ${kind === "count" ? nfmt(total) : fmtMoney(total / 100, "BRL")}.`;
   }
 
+  function overview(clients, privateMode) {
+    const series = clients.map(id => selectPeriod(statements[id]));
+    const closing = series.map(rows => rows.at(-1));
+    const activity = series.flat();
+    const sum = (rows, value) => rows.reduce((total, row) => total + value(row), 0);
+    const total = sum(closing, row => row.closingCents);
+    const periodNet = sum(activity, net);
+    const opening = sum(series, rows => rows[0].openingCents);
+    return `<section class="surface portfolio-surface advisor-overview">
+      <h2>${T("Visão consolidada", "Consolidated overview")}</h2>
+      <dl class="advisor-metrics">
+        <div><dt>${T("Patrimônio no fechamento", "Closing portfolio value")}</dt><dd>${money(total)}</dd></div>
+        <div><dt>${T("Variação líquida de mercado", "Net market change")}</dt><dd>${money(periodNet)}${privateMode || !opening ? "" : ` <small>${pct(periodNet / opening)}</small>`}</dd></div>
+        <div><dt>${T("Aportes líquidos", "Net contributions")}</dt><dd>${money(sum(activity, row => row.contributionCents - row.withdrawalCents))}</dd></div>
+        <div><dt>${T("Taxas do período", "Period fees")}</dt><dd>${money(sum(activity, row => row.feeCents))}</dd></div>
+      </dl>
+      <p class="muted">${T("Percentual da variação líquida sobre o patrimônio de abertura do período.", "Net change percentage uses opening portfolio value.")}</p>
+      <h3>${T("Participação por carteira", "Portfolio share by client")}</h3>
+      <ul class="advisor-comparison">${closing.sort((a, b) => b.closingCents - a.closingCents).map(row => {
+        const share = total > 0 ? row.closingCents / total : 0;
+        return `<li><button type="button" class="tab" data-advisor-client="${row.investorId}">${esc(row.investor)}</button>
+          <b>${money(row.closingCents)}${privateMode ? "" : ` · ${pct(share)}`}</b>
+          ${privateMode ? "" : `<progress aria-label="${esc(row.investor)} · ${pct(share)}" max="1" value="${share}"></progress>`}</li>`;
+      }).join("")}</ul>
+    </section>`;
+  }
+
+  function activityTable(clients) {
+    const rows = clients.flatMap(id => selectPeriod(statements[id])).sort((a,b) => b.period.localeCompare(a.period));
+    return `<section class="surface portfolio-surface">
+      <h2>${T("Movimentações e desempenho", "Activity and performance")}</h2>
+      <div class="table-wrap"><table class="data-table"><thead><tr>${[
+        T("Competência", "Period"), T("Carteira", "Portfolio"), T("Aportes", "Deposits"), T("Resgates", "Redemptions"),
+        T("Ativos", "Assets"), T("Câmbio", "FX"), T("Taxas", "Fees"), T("Fechamento", "Closing value")
+      ].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(row => `<tr><th scope="row">${row.period}</th><td>${esc(row.investor)}</td>
+        ${[row.contributionCents, row.withdrawalCents, row.assetCents, row.fxCents, row.feeCents, row.closingCents].map(value => `<td>${money(value)}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table></div>
+    </section>`;
+  }
+
   function render() {
     const demo = ui.access?.mode === "demo";
-    const allowed = demo ? permissions[ui.role] : ui.access?.allowed ?? [];
+    const allowed = allowedClients();
+    const clients = allowed.includes(ui.client) ? [ui.client] : allowed;
     const unavailable = !ui.access || !allowed.length;
     const hidden = investor.get().prefs.private;
-    const latest = allowed.map(id => statements[id].at(-1));
-    const total = currency => fmtMoney(latest.reduce((sum, row) => sum + row[`closing${currency === "USD" ? "USD" : ""}Cents`], 0) / 100, currency);
     const roles = [
       ["advisor-a", T("Assessor A", "Advisor A")],
       ["advisor-b", T("Assessor B", "Advisor B")],
@@ -95,28 +142,56 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
       <section class="surface portfolio-surface">
         ${demo ? `<label class="field" for="advisor-role"><span>${T("Trocar papel na demonstração", "Switch demo role")}</span>
           <select id="advisor-role">${roles.map(([id, label]) => `<option value="${id}" ${ui.role === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
-        <h2>${T("Carteira autorizada", "Permitted portfolio")}</h2>
-        ${allowed.length ? `<p>${demo && ui.role === "manager" ? T("Patrimônio consolidado", "Consolidated portfolio value") : T("Patrimônio da carteira", "Portfolio value")} · <strong>${total("BRL")} / ${total("USD")}</strong></p>
-        <ul class="line-list">${latest.map(row => `<li><span>${row.investor}</span><b>${fmtMoney(row.closingCents / 100, "BRL")}</b></li>`).join("")}</ul>` : ui.access ? `<p>${T("Nenhuma carteira autorizada para esta sessão.", "No portfolio is authorized for this session.")}</p>` : ""}
+        ${allowed.length ? `<div class="advisor-filters">
+          <label class="field">${T("Carteira", "Portfolio")}<select id="advisor-client"><option value="">${T("Todas as carteiras autorizadas", "All permitted portfolios")}</option>
+            ${allowed.map(id => `<option value="${id}" ${id === ui.client ? "selected" : ""}>${esc(statements[id][0].investor)}</option>`).join("")}</select></label>
+          <label class="field">${T("Período", "Period")}<select id="advisor-period"><option value="">${T("Todo o histórico", "All periods")}</option>
+            ${periods.map(period => `<option ${period === ui.period ? "selected" : ""}>${period}</option>`).join("")}</select></label>
+        </div>` : ui.access ? `<p>${T("Nenhuma carteira autorizada para esta sessão.", "No portfolio is authorized for this session.")}</p>` : ""}
       </section>
+      ${clients.length ? overview(clients, hidden) : ""}
       <section class="surface portfolio-surface">
         <h2>${T("Consultar a carteira", "Query the portfolio")}</h2>
+        <div class="badge-list">${[
+          [T("Patrimônio da carteira", "Portfolio value"), T("Patrimônio", "Value")],
+          [T("Qual foi o rendimento?", "What was the performance?"), T("Desempenho", "Performance")],
+          [T("Quanto a carteira pagou de taxas?", "How much did the portfolio pay in fees?"), T("Taxas", "Fees")]
+        ].map(([question, label]) => `<button type="button" class="tab" data-advisor-query="${question}" ${hidden || unavailable ? "disabled" : ""}>${label}</button>`).join("")}</div>
         <form class="chat-form" id="advisor-query">
           <input name="question" aria-label="${T("Pergunta sobre a carteira", "Portfolio question")}" maxlength="300" required
             placeholder="${T("Ex.: Quanto a carteira pagou de taxas em 2026?", "E.g. How much did this portfolio pay in fees in 2026?")}" value="${hidden ? "" : esc(ui.question)}" ${hidden || unavailable ? "disabled" : ""}>
           <button class="btn" type="submit" ${hidden || unavailable ? "disabled" : ""}>${T("Consultar", "Ask")}</button>
         </form>
         <p role="status">${hidden ? T("Mostre os valores no cabeçalho para consultar a carteira.", "Show amounts in the header to query the portfolio.") :
-          !unavailable && ui.asked ? esc(answer(allowed)) : ""}</p>
+          !unavailable && ui.asked ? esc(answer(allowed, clients)) : ""}</p>
       </section>
+      ${clients.length ? activityTable(clients) : ""}
     </div>`;
   }
 
   function onChange({ target }) {
-    if (ui.access?.mode !== "demo" || target.id !== "advisor-role" || !Object.hasOwn(permissions, target.value)) return;
-    ui.role = target.value;
+    if (target.id === "advisor-role" && ui.access?.mode === "demo" && Object.hasOwn(permissions, target.value)) {
+      ui.role = target.value;
+      ui.client = "";
+    } else if (target.id === "advisor-client" && (!target.value || allowedClients().includes(target.value))) {
+      ui.client = target.value;
+    } else if (target.id === "advisor-period" && (!target.value || periods.includes(target.value))) {
+      ui.period = target.value;
+    } else return;
     ui.question = ui.asked = "";
     shell();
+  }
+
+  function onClick(control) {
+    const { advisorClient, advisorQuery } = control.dataset;
+    if (advisorClient && allowedClients().includes(advisorClient)) {
+      ui.client = advisorClient;
+      ui.question = ui.asked = "";
+    } else if (advisorQuery && allowedClients().length && !investor.get().prefs.private) {
+      ui.question = ui.asked = advisorQuery;
+    } else return;
+    shell();
+    if (advisorClient) document.getElementById("advisor-client")?.focus();
   }
 
   function onInput({ target }) {
@@ -134,8 +209,9 @@ export function createAdvisorPage({ app, T, fmtMoney, nfmt, esc, shell, investor
   function onLeave() {
     accessRequest?.abort();
     ui.access = null;
+    ui.client = ui.period = "";
     ui.question = ui.asked = "";
   }
 
-  return { render, onEnter: loadAccess, onLeave, onChange, onInput, onSubmit };
+  return { render, onEnter: loadAccess, onLeave, onChange, onClick, onInput, onSubmit };
 }

@@ -1,3 +1,4 @@
+import { assertLandingInteractions } from "./landing-interactions.mjs";
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, copyFile } from 'node:fs/promises';
@@ -30,7 +31,7 @@ if (server) {
 }
 const browser=await chromium.launch({executablePath:process.env.CHROME_BIN || undefined,headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const failures=[];
-const ctaName = /Explorar a conta global/i;
+const ctaName = /Acessar conta/i;
 
 async function assertNoOverflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Horizontal overflow');
@@ -49,17 +50,14 @@ async function assertLinaHasRoom(section) {
 }
 
 async function assertOpeningLayout(page) {
-  const opening = page.locator('.opening-bottom');
-  await opening.evaluate(el => el.scrollIntoView({block:'end', behavior:'instant'}));
-  await opening.evaluate(el => {
-    const copy = el.querySelector('.opening-lead').getBoundingClientRect();
-    const cta = el.querySelector('.chapter-cta').getBoundingClientRect();
-    const nav = document.querySelector('.cinematic-nav').getBoundingClientRect();
-    if ([copy, cta].some(box => box.left < 0 || box.right > innerWidth + 1 ||
-      box.top < nav.bottom || box.bottom > innerHeight + 1) || copy.bottom >= cta.top) {
-      throw Error('Opening text or CTA is clipped or obstructed');
-    }
-  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const opening = page.locator('.chapter-opening');
+  assert.deepEqual(await opening.locator('h1, p, a').evaluateAll(nodes => nodes.map(node => node.tagName)), ['H1', 'A']);
+  const arrow = opening.getByRole('link', { name: /Explore a próxima seção|Explore the next section/ });
+  assert.equal(await arrow.getAttribute('href'), '#historia');
+  const position = await arrow.boundingBox();
+  assert.ok(Math.abs(position.x + position.width / 2 - page.viewportSize().width / 2) < 2);
+  assert.equal(await page.getByRole('progressbar', {name:'Progressão na página'}).getAttribute('value'), '0');
   await page.getByRole('link', {name: ctaName}).click({trial:true});
 }
 
@@ -76,18 +74,8 @@ async function assertFocus(locator) {
   assert.equal(focusError, '');
 }
 
-async function openLinaOptions(page) {
-  const menu = page.locator('[aria-controls="lina-companion-options"]');
-  if (await menu.getAttribute('aria-expanded') !== 'true') {
-    await page.getByRole('button', { name: 'Mostrar opções da Lina' }).press('Enter');
-    await assertFocus(menu);
-  }
-  assert.equal(await menu.getAttribute('aria-expanded'), 'true');
-}
-
 async function openChat(page) {
-  await openLinaOptions(page);
-  await page.getByRole('button', {name: 'Abrir chat'}).press('Enter');
+  await page.getByRole('button', {name: 'Conversar com a Lina', exact: true}).press('Enter');
   await assertFocus(page.getByRole('textbox', {name: 'Mensagem para Lina'}));
 }
 
@@ -123,6 +111,7 @@ async function frameRate(page, duration = 1500) {
   }), duration);
 }
 try {
+  await assertLandingInteractions(browser, base);
   const layouts = [['desktop', {width:1440,height:900}], ['tablet', {width:768,height:1024}], ['mobile', {width:390,height:844}]];
   for (const [name, viewport] of layouts) {
     if (process.env.LANDING_VIEWPORT && process.env.LANDING_VIEWPORT !== name) continue;
@@ -192,11 +181,12 @@ try {
       if(index===4) assert.equal(await page.locator('.cinematic-stage').getAttribute('data-lina-gesture'),'celebrating');
       if (index >= 3) await assertLinaHasRoom(page.locator('.cinematic-chapter').nth(index));
       if (index === 1) {
-        const point = page.getByRole('button', {name: 'Lisboa'});
-        if (name === 'mobile') await point.tap();
-        else await point.press('Enter');
-        assert.equal(await point.getAttribute('aria-pressed'), 'true');
-        assert.match(await page.locator('.globe-connections [role="status"]').textContent(), /euros/);
+        assert.equal(await page.locator('.globe-hover-card').isVisible(), false);
+        if (name === 'desktop') {
+          await page.getByRole('button', {name: 'Lisboa'}).press('Enter');
+          await page.locator('.globe-hover-card').getByText('Lisboa', {exact: true}).waitFor();
+          await page.keyboard.press('Escape');
+        }
       }
       await page.screenshot({path:`${out}/${name}-${Math.round(index*25)}.png`,animations:'disabled'});
       if (index === 3) {
@@ -229,7 +219,7 @@ try {
     const fps = await frameRate(page);
     assert.equal(await page.getByRole('button', {name: 'Efeitos 3D'}).count(), 0);
     assert.equal(await page.locator('.cinematic-canvas canvas').count(), 1);
-    await page.getByRole('link',{name:/Explorar a conta global/i}).click();
+    await page.getByRole('link',{name:/Acessar conta/i}).click();
     await page.getByRole('heading',{name:/login/i}).waitFor();
     if(name==='desktop') await page.screenshot({path:`${out}/login.png`});
     const timing=await page.evaluate(()=>({fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime,dom:performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd}));
@@ -237,16 +227,12 @@ try {
     if(name==='desktop') {
       const routePage=await context.newPage();
       await routePage.goto(base);
-      await routePage.locator('#transparencia').evaluate(section=>section.scrollIntoView());
-      await routePage.getByRole('link',{name:/Abrir simulador/i}).click();
+      await routePage.locator('#final').getByRole('link',{name:'Explorar',exact:true}).click();
       await routePage.getByRole('heading',{name:/login/i}).waitFor();
       await routePage.getByLabel('E-mail').fill('landing-gate@example.test');
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
-      await routePage.waitForURL('**/#simulation');
-      await routePage.goto(base);
-      await routePage.locator('#historia').evaluate(section => section.scrollIntoView());
-      await routePage.getByRole('link', {name:/Entenda o câmbio/i}).click();
-      await routePage.getByRole('heading', {name:/login/i}).waitFor();
+      await routePage.waitForURL('**/#home');
+      await routePage.getByRole('button', {name:'Buscar funcionalidades'}).waitFor();
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
@@ -258,17 +244,6 @@ try {
       await routePage.locator('#chat-input').waitFor();
       await context.clearCookies();
       await routePage.close();
-      await page.route('**/vapi-sdk.js', route => route.fulfill({
-        contentType: 'text/javascript',
-        body: `export default class TestVoice {
-          events = new Map();
-          constructor() { window.testVoice = this; }
-          on(name, fn) { this.events.set(name, fn); }
-          emit(name, data) { this.events.get(name)?.(data); }
-          async start() { this.emit('call-start'); return {assistant: {voice: {voiceId: 'Clara'}}}; }
-          stop() { this.emit('call-end'); }
-        }`
-      }));
       let assistantRequests = 0;
       const chatResponse = Promise.withResolvers();
       await page.route('**/api/chat', async route => {
@@ -285,43 +260,26 @@ try {
       const chat = page.locator('#chat-input');
       await chat.fill('Lina, me explique tudo sobre a aplicação');
       await chat.press('Enter');
-      await page.getByText(/demonstração educativa com valores/).waitFor();
+      await page.locator('#chat-history :visible').getByText(/demonstração educativa com valores/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Câmbio', exact: true}).click();
-      await page.getByRole('link', {name: 'Abrir tela · Câmbio'}).press('Enter');
+      await page.getByRole('link', {name: 'Abrir · Câmbio'}).press('Enter');
       await page.waitForURL('**/#simulation/cambio');
       await page.getByRole('button', {name: 'Fechar conversa'}).press('Enter');
-      await assertFocus(page.getByRole('button', {name: 'Abrir chat'}));
+      await assertFocus(page.getByRole('button', {name: 'Conversar com a Lina', exact: true}));
       assert.equal(await page.locator('.lina-portrait canvas').getAttribute('data-qa'), 'persistent');
       await page.screenshot({path: `${out}/painel-cambio.png`});
       await openChat(page);
       await chat.fill('Lina, tell me everything about the app');
       await chat.press('Enter');
-      await page.getByText(/educational demo with fictional amounts/).waitFor();
+      await page.locator('#chat-history :visible').getByText(/educational demo with fictional amounts/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Assets', exact: true}).click();
-      await page.getByRole('link', {name: 'Open screen · Assets'}).press('Enter');
+      await page.getByRole('link', {name: 'Open · Assets'}).press('Enter');
       await page.waitForURL('**/#assets');
       await chat.press('Escape');
-      await assertFocus(page.getByRole('button', {name: 'Abrir chat'}));
-      await page.keyboard.press('Escape');
-      await assertFocus(page.getByRole('button', {name: 'Mostrar opções da Lina'}));
+      await assertFocus(page.getByRole('button', {name: 'Conversar com a Lina', exact: true}));
       await page.screenshot({path: `${out}/painel-ativos.png`});
-      await openLinaOptions(page);
-      await page.getByRole('button', {name: 'Pausar animação'}).click();
-      assert.equal(await page.locator('.lina-portrait').getAttribute('data-paused'), 'true');
-      await page.getByRole('button', {name: 'Pausar animação'}).click();
-      assert.equal(await page.locator('.lina-portrait').getAttribute('data-paused'), 'false');
-      await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
-      await page.getByRole('button', {name: 'Ocultar Lina'}).click();
-      assert.equal(await page.locator('.lina-portrait').isVisible(), false);
-      assert.equal(await page.locator('.lina-portrait canvas').count(), 0);
-      await page.getByRole('button', {name: 'Ocultar Lina'}).click();
-      await page.locator('.lina-portrait[data-lina3d="ready"]').waitFor({timeout:20000});
-      await page.evaluate(() => { window.DAMLU_VAPI = null; });
-      await page.getByRole('button', {name: 'Iniciar voz'}).click();
-      await page.locator('.lina-companion[data-animation="unavailable"]').waitFor();
-      await assertFocus(chat);
-      assert.match(await chat.evaluate(el => el.getAttribute('aria-describedby')), /lina-voice-error/);
-      await page.getByRole('alert').filter({hasText: 'O chat continua disponível'}).waitFor();
+      await openChat(page);
+      assert.equal(await page.getByRole('button', {name: /Ditar mensagem|Iniciar voz|Pausar animação|Ocultar Lina/}).count(), 0);
       await chat.fill('Qual é o saldo exato?');
       await chat.press('Enter');
       const history = page.getByRole('log', {name:'Histórico da conversa'});
@@ -330,39 +288,31 @@ try {
       assert.equal(await chat.inputValue(), '');
       const draft = 'Onde confiro as taxas?';
       await chat.fill(draft);
-      await chat.press('Tab');
-      const dictate = page.getByRole('button', {name: 'Ditar mensagem'});
-      await assertFocus(dictate);
+      await assertFocus(chat);
       chatResponse.resolve();
       await history.getByText(/Não consigo confirmar esse valor/).waitFor();
       assert.equal(await history.getAttribute('aria-busy'), 'false');
       assert.equal(await chat.inputValue(), draft, 'A late response must preserve the next draft');
-      await assertFocus(dictate);
-      await page.getByText('Guia local da demonstração').waitFor();
+      await assertFocus(chat);
+      assert.equal(await page.getByText('Guia local da demonstração').count(), 0);
       assert.equal(assistantRequests, 1, 'The two guided tours and their follow-ups stay local');
 
-      // Inject SDK events locally so this check requires neither credentials nor microphone access.
-      await page.evaluate(() => { window.DAMLU_VAPI = {publicKey: 'test', assistantId: 'test'}; });
-      await page.getByRole('button', {name: 'Iniciar voz'}).click();
-      const voice = page.getByRole('dialog', {name: 'Conversa com a Lina'});
-      await assertFocus(voice.getByRole('button', {name: 'Encerrar chamada'}));
-      await voice.locator('.lina-portrait[data-lina3d="ready"]').waitFor();
-      await voice.getByText('Lina está ouvindo').waitFor();
-      await page.evaluate(() => window.testVoice.emit('message', {
-        type: 'transcript', transcriptType: 'final', role: 'user', transcript: 'Como funciona o app?'
-      }));
-      await voice.getByText('Lina está pensando').waitFor();
-      await page.evaluate(() => window.testVoice.emit('speech-start'));
-      await voice.getByText('Lina está falando').waitFor();
-      await page.keyboard.press('Escape');
-      await voice.waitFor({state: 'detached'});
-      await assertFocus(page.getByRole('button', {name: 'Iniciar voz'}));
-      await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
+      await chat.fill('O que é cotas?');
+      await chat.press('Enter');
+      await history.getByText(/Uma cota representa uma fração de participação/).waitFor();
+      await history.getByRole('link', {name:'Abrir · Minhas cotas'}).waitFor();
       await page.getByRole('button', {name: 'Fechar conversa'}).click();
       assert.equal(await page.locator('#jury-route, #investor-search').count(), 0);
       assert.equal(await page.getByRole('button', {name:'Buscar', exact:true}).count(), 0);
       const investorNav = page.getByRole('navigation', {name:'Navegação principal'});
+      const investingMenu = investorNav.getByRole('button', {name:'Investir', exact:true});
+      if (await investingMenu.getAttribute('aria-expanded') !== 'true') await investingMenu.press('Enter');
+      const investing = investorNav.locator('#investor-nav-pix').getByRole('link');
+      assert.deepEqual((await investing.allTextContents()).map(label => label.trim()),
+        ['Depositar com Pix', 'Simulador de cotas', 'Explorar ativos']);
+      assert.equal(await page.locator('#investor-tabs').count(), 0);
       await investorNav.getByRole('button', {name:'Aprender'}).press('Enter');
+      await investorNav.getByRole('link', {name:'Trilha da Lina',exact:true}).press('Enter');
       await page.getByRole('heading', {name:'Escolha sua trilha'}).waitFor();
       await page.getByRole('button', {name:/^Adulto/}).press('Enter');
       await finishPlacement(page, 'adult');
@@ -372,6 +322,8 @@ try {
       assert.equal(await page.getByRole('dialog', {name:'Converse com a Lina'}).count(), 0);
       await page.getByRole('button', {name:'Trilha', exact:true}).press('Enter');
       await investorNav.getByRole('button', {name:'Planejar e proteger'}).press('Enter');
+      await investorNav.getByRole('link', {name:'Cadastro',exact:true}).press('Enter');
+      await page.getByText('Ferramentas de verificação', {exact:true}).click();
       const vault = page.getByRole('region', {name:'Cofre de documentos fictícios'});
       await vault.getByText('Nenhum documento adicionado.').waitFor();
       await vault.getByRole('button', {name:'Adicionar comprovante fictício'}).click();
@@ -382,6 +334,7 @@ try {
       await vault.getByRole('button', {name:'Consultar documentos'}).click();
       await vault.getByText(/CEP 01001-000/).waitFor();
       await investorNav.getByRole('button', {name:'Carteira'}).press('Enter');
+      await investorNav.getByRole('link', {name:'Minhas cotas',exact:true}).press('Enter');
       await page.locator('.lina-companion .lina-portrait[data-lina3d="ready"]').waitFor();
       await page.waitForTimeout(300);
       await page.screenshot({path: `${out}/painel-cotas.png`});
@@ -455,10 +408,12 @@ try {
   }
   const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
   await page.goto(base);
-  await page.locator('.cinematic-fallback').waitFor();
+  await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
   await page.getByRole('button', { name: 'Abrir menu' }).click();
+  const canvasBeforeLanguage = await page.locator('.cinematic-canvas canvas').elementHandle();
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await page.getByRole('heading', { name: 'Your money without borders.' }).waitFor();
+  assert.equal(await page.locator('.cinematic-canvas canvas').evaluate((canvas, original) => canvas === original, canvasBeforeLanguage), true);
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   await page.reload();
   await page.getByRole('link', { name: 'Sign in' }).click();
@@ -474,11 +429,9 @@ try {
   await page.getByRole('button', { name: 'PT', exact: true }).click();
   await page.getByRole('button', { name: 'Abrir menu' }).click();
   await page.getByRole('heading', { name: 'Seu dinheiro sem fronteiras.' }).waitFor();
-  assert.equal(await page.locator('.cinematic-canvas canvas').count(),0);
-  await page.emulateMedia({reducedMotion: 'no-preference'});
   await page.locator('.cinematic-stage.scene-ready').waitFor({timeout:15000});
-  await page.emulateMedia({reducedMotion: 'reduce'});
-  await page.locator('.cinematic-canvas canvas').waitFor({state:'detached'});
+  assert.equal(await page.locator('.cinematic-canvas canvas').count(), 1);
+  assert.equal(await page.locator('.cinematic-fallback, .lina-illustration').count(), 0);
   await openLoginByKeyboard(page);
   await page.close();
 
@@ -486,7 +439,7 @@ try {
   await noWebGL.addInitScript(disableWebGL);
   await noWebGL.goto(base);
   await noWebGL.locator('.cinematic-stage.scene-unavailable').waitFor();
-  assert(await noWebGL.locator('.cinematic-fallback').isVisible());
+  assert.equal(await noWebGL.locator('.cinematic-fallback').count(), 0);
   await assertOpeningLayout(noWebGL);
   await noWebGL.screenshot({path:`${out}/fallback.png`, animations:'disabled'});
   await assertNoOverflow(noWebGL);
@@ -494,7 +447,7 @@ try {
   await noWebGL.getByRole('link', {name: 'Lina', exact: true}).press('Enter');
   await noWebGL.locator('#lina h2').waitFor();
   assert.equal(await noWebGL.evaluate(() => document.activeElement.id), 'lina-title');
-  assert(await noWebGL.locator('#lina .lina-illustration').isVisible());
+  assert.equal(await noWebGL.locator('#lina .lina-illustration').count(), 0);
   await noWebGL.goto(base);
   await openLoginByKeyboard(noWebGL);
   await noWebGL.close();

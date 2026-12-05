@@ -1,3 +1,4 @@
+import { quotePurchaseFunding } from "../currency.js";
 import { readMarketReserve } from "../sepolia-client.js";
 import { createMarketTransferForm } from "./market-transfer.js";
 import { ASSETS } from "./assets.js";
@@ -142,12 +143,15 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     const price = buying ? position.price : Number((position.price * 0.98).toFixed(2));
     review = { id: globalThis.crypto.randomUUID(), side: buying ? "buy" : "list", assetId: position.id, name: position.name,
       price, currency: position.currency, quantity, fee: fee(price, quantity) };
+    if (buying) review.funding = quotePurchaseFunding(review.price * review.quantity + review.fee,
+      review.currency, investor.get().balances);
     refreshReview();
   }
 
   function marketOrder(order, status) {
     const amount = Number((order.price * order.quantity + (order.side === "buy" ? order.fee : -order.fee)).toFixed(2));
-    return { ...order, kind: "market", status, amount, at: new Date().toISOString(), label: order.name };
+    const { funding, ...details } = order;
+    return { ...details, kind: "market", status, amount, at: new Date().toISOString(), label: order.name };
   }
 
   function reviewBlock(order) {
@@ -157,7 +161,12 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
       if (!book().some(item => item.id === order.assetId && item.available >= order.quantity)) {
         return T("A oferta não cobre a quantidade pedida. Reveja a quantidade.", "The listing does not cover the requested amount. Adjust the amount.");
       }
-      if (portfolio.balances[order.currency] < order.quantity * order.price + order.fee) {
+      const total = Math.round((order.quantity * order.price + order.fee) * 100) / 100;
+      const funding = quotePurchaseFunding(total, order.currency, portfolio.balances);
+      if (order.funding && (funding?.debit !== order.funding.debit || funding?.credit !== order.funding.credit)) {
+        return T("O saldo mudou. Volte e revise a nova cotação.", "The balance changed. Go back and review the new quote.");
+      }
+      if (portfolio.balances[order.currency] < total && (!order.funding || order.funding.debit > portfolio.balances.BRL)) {
         return T("Saldo insuficiente para o preço mais a taxa. Adicione saldo ou reduza a quantidade.", "The balance does not cover the price plus the fee. Add funds or reduce the amount.");
       }
       return "";
@@ -244,7 +253,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
     return heading(T("CARTEIRA", "WALLET"), T("Mercado", "Market"), T("Compre e venda posições da conta simulada.", "Buy and sell positions from your simulated account."), "comparando") +
       renderInvestorMarket({ T, esc, fmtMoney, positions: portfolio.positions, orders: orders(),
         book: book().filter(item => item.available > 0),
-        review, blocked: reviewBlock(review), offer: openListing(), notice: investorNotice, pro: portfolio.prefs.mode === "pro", privacy: portfolio.prefs.private }) + renderP2P() +
+        review, blocked: reviewBlock(review), offer: openListing(), notice: investorNotice, privacy: portfolio.prefs.private }) + renderP2P() +
       (linaHelp?.({ id: "market", question: T("O que impede a operação?", "What can block a trade?"),
         answer: reviewBlock(review) || T("Confira preço e taxa na revisão. Em Sepolia, a carência, as aprovações, a jurisdição e os limites da carteira podem impedir a transferência.",
           "Check the price and fee in the review. On Sepolia, lockup, wallet approval, jurisdiction and limits can block a transfer."),

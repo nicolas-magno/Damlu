@@ -1,21 +1,31 @@
-const rates = Object.freeze({ BRL: 1, USD: 5, EUR: 5.1 });
+import { isCurrency, emptyBalances, currencies, convertValue, quoteConversion } from "./currency.js";
+
 const monetary = value => Math.round(value * 100) / 100;
 const nonnegative = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const positive = value => nonnegative(value) && value > 0;
-const isCurrency = currency => Object.hasOwn(rates, currency);
 const preferenceOptions = {
-  currency: Object.keys(rates), private: [false, true], mode: ["simple", "pro"], sandbox: [false, true]
+  currency: currencies, private: [false, true], sandbox: [false, true]
 };
 const fail = reason => ({ ok: false, reason });
 const initial = () => ({
-  version: 1, prefs: { currency: "BRL", private: false, mode: "simple", sandbox: false },
-  balances: { BRL: 0, USD: 0, EUR: 0 }, positions: [], orders: [], movements: [],
+  version: 1, prefs: { currency: "BRL", private: false, sandbox: false },
+  balances: emptyBalances(), positions: [], orders: [], movements: [],
   snapshots: [], kyc: { status: "pending" }, succession: {}, notices: [], lots: [],
   completedPix: [], completedRedemptions: []
 });
 
+function validSuccessionReceipt(receipt) {
+  if (!receipt?.id || typeof receipt.id !== "string" || !isCurrency(receipt.currency) ||
+      !Number.isFinite(Date.parse(receipt.postedAt ?? receipt.at)) ||
+      ![receipt.grossCents, receipt.cents, receipt.penaltyCents].every(value => Number.isSafeInteger(value) && value >= 0) ||
+      receipt.cents !== receipt.grossCents - receipt.penaltyCents) return false;
+  return receipt.choice === "port"
+    ? receipt.penaltyCents === 0 && Number.isSafeInteger(receipt.units) && receipt.units > 0
+    : receipt.choice === "redeem";
+}
+
 function rebuildSnapshots(movements) {
-  const balances = { BRL: 0, USD: 0, EUR: 0 };
+  const balances = emptyBalances();
   const positions = new Map();
   const snapshots = [];
   const chronological = [...movements].reverse().sort((a,b) => Date.parse(a.at) - Date.parse(b.at));
@@ -28,6 +38,8 @@ function rebuildSnapshots(movements) {
       if (item.residual) credit(item.residualCurrency, item.residual);
     } else if (["deposit","redemption","buy","sell"].includes(item.kind)) {
       credit(item.currency, item.amount);
+    } else if (item.kind === "succession-redemption") {
+      credit(item.currency, item.amount - item.fee);
     }
     if (item.assetId && item.quantity) {
       const previous = positions.get(item.assetId);
@@ -51,7 +63,13 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
   function load() {
     try {
       const saved = JSON.parse(storage?.getItem(key) ?? "null");
-      if (saved?.version === 1) return { ...initial(), ...saved };
+      if (saved?.version === 1) {
+        const defaults = initial();
+        const prefs = Object.fromEntries(Object.entries(preferenceOptions).map(([name, options]) =>
+          [name, options.includes(saved.prefs?.[name]) ? saved.prefs[name] : defaults.prefs[name]]));
+        return { ...defaults, ...saved, prefs, balances: { ...defaults.balances, ...saved.balances },
+          snapshots: saved.snapshots?.map(snapshot => ({ ...snapshot, balances: { ...defaults.balances, ...snapshot.balances } })) ?? [] };
+      }
     } catch {}
     return null;
   }
@@ -79,10 +97,6 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
 
   function refresh() {
     if (!storageFailed) state = load() ?? state;
-  }
-
-  function convertValue(amount, from, to) {
-    return isCurrency(from) && isCurrency(to) && Number.isFinite(amount) ? amount * rates[from] / rates[to] : NaN;
   }
 
   function updateOrder(order) {
@@ -169,6 +183,39 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
     publish();
   }
 
+  function syncSuccession(receipts) {
+    refresh();
+    const recorded = new Set(state.movements.filter(move => move.kind.startsWith("succession-")).map(move => move.orderId));
+    let imported = false;
+    for (const receipt of receipts) {
+      if (!validSuccessionReceipt(receipt) || recorded.has(receipt.id)) continue;
+      recorded.add(receipt.id);
+      recordSuccessionReceipt(receipt);
+      imported = true;
+    }
+    if (imported) publish();
+  }
+
+  function recordSuccessionReceipt({ id, choice, at: scenarioDate, postedAt, currency, units, grossCents, cents, penaltyCents }) {
+    const at = postedAt ?? scenarioDate;
+    const portable = choice === "port";
+    const kind = portable ? "succession-portability" : "succession-redemption";
+    const labels = portable ? { label: "Portabilidade por sucessão", labelEn: "Succession transfer" }
+      : { label: "Resgate por sucessão", labelEn: "Succession redemption" };
+    const amount = grossCents / 100;
+    const details = {};
+    if (portable) {
+      const quantity = units / 100;
+      const asset = { id: "succession-" + id, name: "Damlu · " + currency, currency, price: amount / quantity };
+      addPosition(asset, quantity);
+      Object.assign(details, { assetId: asset.id, assetName: asset.name, price: asset.price, quantity });
+    } else {
+      state.balances[currency] = monetary(state.balances[currency] + cents / 100);
+    }
+    updateOrder({ id, kind, status: "settled", amount: cents / 100, currency, at, ...labels });
+    movement({ kind, amount, fee: penaltyCents / 100, currency, at, orderId: id, ...labels, ...details });
+  }
+
   function exchange({ from, to, debit, credit, label = "Conversão de moeda" }) {
     if (!isCurrency(from) || !isCurrency(to) || from === to || !positive(debit) || !positive(credit)) return fail("invalid");
     refresh();
@@ -183,7 +230,19 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
     return { ok: true };
   }
 
-  function trade({ side, id: assetId, name, currency, quantity, price, fee = 0, label, marketOrder }) {
+  function fundPurchase(currency, missing, funding) {
+    const quote = quoteConversion({ from: "BRL", to: currency, amount: missing,
+      rate: convertValue(1, "BRL", currency), side: "credit" });
+    if (!quote || quote.debit !== funding.debit || quote.credit !== funding.credit ||
+        quote.debit > state.balances.BRL) return false;
+    state.balances.BRL = monetary(state.balances.BRL - quote.debit);
+    state.balances[currency] = monetary(state.balances[currency] + quote.credit);
+    movement({ kind: "conversion", amount: 0, currency: "BRL", label: "Câmbio para compra", labelEn: "Exchange for purchase",
+      from: "BRL", to: currency, debit: quote.debit, credit: quote.credit });
+    return true;
+  }
+
+  function trade({ side, id: assetId, name, currency, quantity, price, fee = 0, label, marketOrder, funding }) {
     if (!["buy", "sell"].includes(side) || !assetId || !isCurrency(currency) ||
         !positive(quantity) || !positive(price) || !nonnegative(fee) || quantity < 0.0001) return fail("invalid");
     refresh();
@@ -198,7 +257,11 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
     const charge = monetary(fee);
     const amount = side === "buy" ? -monetary(cost + charge) : monetary(cost - charge);
     if (!cost || side === "sell" && amount <= 0) return fail("invalid");
-    if (side === "buy" && -amount > state.balances[currency]) return fail("insufficient_balance");
+    if (side === "buy") {
+      const missing = monetary(-amount - state.balances[currency]);
+      if (funding && !fundPurchase(currency, missing, funding)) return fail("funding_changed");
+      if (!funding && missing > 0) return fail("insufficient_balance");
+    }
     if (side === "sell" && (!position || units > position.availableQuantity)) return fail("insufficient_position");
     state.balances[currency] = monetary(state.balances[currency] + amount);
     if (side === "buy") addPosition({ id: assetId, name: name ?? assetId, currency, price }, units);
@@ -248,7 +311,7 @@ export function createInvestorStore(profile, { storage, now = () => new Date(), 
   if (typeof window !== "undefined" && storage) window.addEventListener("storage", handleStorage);
 
   return {
-    get, convertValue, syncPix, syncRedemption, exchange, trade, scheduleConversion, recordMarket, setPreference,
+    get, convertValue, syncPix, syncRedemption, syncSuccession, exchange, trade, scheduleConversion, recordMarket, setPreference,
     setKyc: patch => patchSection("kyc", patch),
     setSuccession: patch => patchSection("succession", patch),
     subscribe(listener) {

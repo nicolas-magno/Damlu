@@ -88,8 +88,6 @@ export function renderLearningMap({ T, image, courseState, lessonRecord, lessonT
     ${unitMarkup(current, true, true)}
     <div class="learn-map-actions">
       ${plan.queue.length ? `<button type="button" class="learn-text-button learn-review-link" data-action="open-learning-review"><span aria-hidden="true">↻</span> ${reviewLabel}</button>` : ""}
-      <button type="button" class="learn-text-button" data-action="open-learning-focus">${T("Modo foco", "Focus mode")}</button>
-      <button type="button" class="learn-text-button" data-action="change-learning-audience">${T("Trocar trilha", "Change path")}</button>
     </div>
     ${previous.length ? `<details class="learn-previous" id="learn-previous"><summary>${T("Unidades anteriores", "Previous units")}</summary>
       ${previous.map(entry => unitMarkup(entry, false, entry.unitIndex === 0 && entry.sectionIndex !== current.sectionIndex)).join("")}</details>` : ""}

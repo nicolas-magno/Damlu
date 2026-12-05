@@ -93,10 +93,10 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
         <text x="${x + 15}" y="167" text-anchor="middle">${index + 1}</text></g>`;
     }).join("");
     return `<section class="surface share-flow"><h2>${T("Do real à cota, etapa por etapa", "From reais to shares, step by step")}</h2>
-      <p class="muted">${T("As barras usam valores equivalentes em USD à cotação comercial. Selecione uma etapa para conferir a conta.", "Bars use USD equivalents at the commercial rate. Select a step to review the calculation.")}</p>
+      <p class="muted">${T("Valores em USD e percentuais sobre o aporte à cotação comercial.", "USD amounts and percentages of the deposit at the commercial rate.")}</p>
       <svg viewBox="0 0 320 176" aria-hidden="true">${bars}</svg>
-      <div class="share-steps" role="group" aria-label="${T("Etapas do gráfico", "Chart steps")}">${lines.map(([label], index) =>
-        `<button type="button" class="tab ${index === ui.step ? "active" : ""}" aria-controls="share-step-value" aria-pressed="${index === ui.step}" data-share-step="${index}">${index + 1}. ${label}</button>`).join("")}</div>
+      <div class="share-steps" role="group" aria-label="${T("Etapas do gráfico", "Chart steps")}">${lines.map(([label, , , , after], index) =>
+        `<button type="button" class="tab ${index === ui.step ? "active" : ""}" aria-controls="share-step-value" aria-pressed="${index === ui.step}" data-share-step="${index}">${index + 1}. ${label}<br><small>${usd(after)} · ${percent(after / (q.inputBRL / q.quoteBRL) * 100)}</small></button>`).join("")}</div>
       <p id="share-step-value" role="status"><b>${lines[ui.step][0]}</b> · ${lines[ui.step][1]} → ${lines[ui.step][2]}</p></section>`;
   }
 

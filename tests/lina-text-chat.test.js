@@ -11,7 +11,7 @@ test('offline text chat answers different topics and varies consecutive replies'
   const questions = ['O que é uma cota?', 'Como funciona a carteira?', 'E a insolvência da emissora?', 'O que é Sepolia?', 'Como funciona a sucessão?'];
   const answers = questions.map(question => localLinaAnswer(question, 'home', 'pt'));
   assert.equal(new Set(answers).size, questions.length);
-  assert.match(answers[0], /parte de um investimento coletivo/);
+  assert.match(answers[0], /(?:parte de um investimento coletivo|fração de participação)/);
   assert.match(answers[2], /insolvente/);
   const repeated = localLinaAnswer('O que é uma cota?', 'home', 'pt', [{ role: 'assistant', content: answers[0] }]);
   assert.notEqual(repeated, answers[0]);
@@ -32,7 +32,7 @@ test('unknown questions no longer fall into a fixed generic answer', () => {
 test('informal share definitions work locally and do not turn personal balances into definitions', async () => {
   for (const question of ['oque é cotas?', 'O que são as cotas?', 'Me explica cotas na Damlu', 'Explique o que é uma cota.']) {
     const local = localLinaAnswer(question, 'home', 'pt');
-    assert.match(local, /parte de um investimento coletivo/);
+    assert.match(local, /(?:parte de um investimento coletivo|fração de participação)/);
     assert.match(local, /100 cotas/);
     let calls = 0;
     const response = await answerLinaChat({ screen: 'home', locale: 'pt', question }, {
@@ -41,7 +41,7 @@ test('informal share definitions work locally and do not turn personal balances 
     assert.deepEqual(response, { reply: local, source: 'local' });
     assert.equal(calls, 0);
   }
-  assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /part of a pooled investment/);
+  assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /(?:part of a pooled investment|fraction of a fund)/);
   assert.match(localLinaAnswer('Quantas cotas eu tenho no meu saldo?', 'home', 'pt'), /Não consigo confirmar esse valor/);
   assert.match(localLinaAnswer('Como uma cota se relaciona com um token digital?', 'home', 'pt'), /token digital pode representar/);
   assert.equal(linaTourLocale('Me explica cotas na Damlu'), null);
@@ -88,7 +88,7 @@ test('server chat uses DeepSeek Pro with recent history and falls back when unav
   assert.equal(sent.model, 'deepseek-v4-pro');
   assert.equal(sent.max_tokens, 400);
   assert.deepEqual(sent.thinking, { type: 'disabled' });
-  assert.match(sent.messages[0].content, /parte de um investimento coletivo/);
+  assert.match(sent.messages[0].content, /(?:parte de um investimento coletivo|fração de participação)/);
   assert.equal(sent.messages.at(-1).content, input.question);
   assert.ok(sent.messages.some(message => message.content === 'O que é uma cota?'));
   assert.equal(sent.messages.filter(message => message.content === input.question).length, 1);
@@ -129,7 +129,7 @@ test('sending clears both state and DOM before reply, sends history, and removes
     resolveRequest({ ok: true, json: async () => ({ reply: 'Sepolia é uma rede de teste.', source: 'deepseek' }) });
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(input.value, '');
-    assert.match(page.renderWidget(null, 'Investir'), /class="source">DeepSeek</);
+    assert.doesNotMatch(page.renderWidget(null, 'Investir'), /class="source">|Guia local da demonstração/);
     assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="speaking"/);
     await page.onClick({ dataset: { action: 'close-lina' } });
     assert.match(page.renderWidget(null, 'Portfólio'), /data-animation="idle"/);
@@ -183,4 +183,23 @@ test('a failed backend request releases the chat for the next message', async ()
     globalThis.window = savedWindow;
     globalThis.fetch = savedFetch;
   }
+});
+
+test('the curriculum answers plural share definitions even with an unrelated provider', async () => {
+  for (const question of ['O que é cotas?', 'O que são cotas?', 'O que é uma cota?']) {
+    const input = { screen: 'home', locale: 'pt', question };
+    const result = await answerLinaChat(input, { apiKey: 'fixture', fetcher() { assert.fail('Known definitions stay local'); } });
+    assert.match(result.reply, /fração de participação/);
+    assert.match(result.reply, /100 cotas/);
+    assert.match(resolveLinaReply(question, 'home', 'pt', [], 'Não sei.'), /fração de participação/);
+  }
+  assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /fraction of a fund/);
+});
+
+test('an operational question about buying shares gets steps instead of a definition', async () => {
+  const question = 'Como comprar cotas?';
+  const result = await answerLinaChat({ screen: 'home', locale: 'pt', question });
+  assert.match(result.reply, /Investir → Explorar ativos/);
+  assert.match(result.reply, /revise o total e as tarifas/);
+  assert.doesNotMatch(result.reply, /Uma cota representa/);
 });

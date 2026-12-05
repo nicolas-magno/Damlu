@@ -1,43 +1,10 @@
-import { FEE_SCHEDULE } from "../domain.js";
+import { currencies, quoteConversion } from "../currency.js";
 import { createShareSimulator } from "./share-simulator.js";
 
-const currencies = ["BRL", "USD", "EUR"];
-const maximum = 100_000_000;
-const fixedFeeCents = 100;
+export { quoteConversion } from "../currency.js";
+
 const lockMs = 30_000;
-const spread = FEE_SCHEDULE.spreadBps / 10000;
-const iofRate = FEE_SCHEDULE.iofBps / 10000;
 const asNumber = value => Number(String(value ?? "").trim().replace(",", "."));
-
-export function quoteConversion({ from, to, amount, rate, side = "debit" }) {
-  if (!currencies.includes(from) || !currencies.includes(to) || from === to ||
-      !Number.isFinite(rate) || rate <= 0 || !Number.isFinite(amount) || amount < 0.01 || amount > maximum) return null;
-
-  const commercial = rate;
-  const afterSpread = commercial * (1 - spread);
-  const applyIof = from === "BRL" || to === "BRL";
-  const tax = debitCents => applyIof ? Math.round(debitCents * iofRate) : 0;
-  const proceeds = debitCents => Math.floor((debitCents - tax(debitCents) - fixedFeeCents) * afterSpread + 1e-8);
-  const inputCents = Math.round(amount * 100);
-  let debitCents = inputCents;
-
-  if (side === "credit") {
-    let low = fixedFeeCents + 1;
-    let high = maximum * 100;
-    if (proceeds(high) < inputCents) return null;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (proceeds(middle) >= inputCents) high = middle;
-      else low = middle + 1;
-    }
-    debitCents = low;
-  }
-
-  const creditCents = proceeds(debitCents);
-  if (creditCents < 1) return null;
-  return { from, to, debit: debitCents / 100, credit: creditCents / 100, commercial,
-    effective: creditCents / debitCents, target: side === "credit" ? inputCents / 100 : null, iof: tax(debitCents) / 100, fee: fixedFeeCents / 100, applyIof };
-}
 
 export function createSimulationPage(context) {
   const { $, T, heading, esc, shell, fmtMoney, investor, linaFeedback } = context;
@@ -85,7 +52,7 @@ export function createSimulationPage(context) {
       <button type="button" aria-pressed="${converter}" data-page="simulation" data-key="simulation-converter" data-selection="cambio">${T("Conversor Conta Global", "Global Account converter")}</button></div>`;
     const title = converter
       ? heading(T("INVESTIR", "INVEST"), T("Converter câmbio", "Exchange currencies"),
-        T("Mova seu saldo da Conta Global entre reais, dólares e euros com cotação de demonstração.", "Move your Global Account balance between reais, dollars and euros at a demo rate."))
+        T("Mova seu saldo da Conta Global entre reais, dólares, euros e libras com cotação de demonstração.", "Move your Global Account balance between reais, dollars, euros and pounds at a demo rate."))
       : heading(T("INVESTIR", "INVEST"), T("Simulador de Cotas", "Share simulator"),
         T("Quanto vira em dólar? Confira os custos e quantas cotas cabem no valor informado.", "How much becomes dollars? Review costs and see how many shares your amount buys."));
     return title + tabs + (converter ? renderConverter() : shares.render());
@@ -95,7 +62,7 @@ export function createSimulationPage(context) {
     const q = state.lock?.quote ?? quote();
     const balance = investor.get().balances[state.from] ?? 0;
     const lock = state.lock;
-    const { mode, private: hideAmounts } = investor.get().prefs;
+    const { private: hideAmounts } = investor.get().prefs;
     return `<div class="invest-layout">
       <section class="surface invest-stack" aria-labelledby="fx-title">
         <div><h2 id="fx-title">${T("Conversor", "Currency converter")}</h2><p class="muted">${T("Saldo disponível", "Available balance")} <b id="fx-balance">${fmtMoney(balance, state.from)}</b></p></div>
@@ -130,7 +97,7 @@ export function createSimulationPage(context) {
         <div id="fx-costs">${costs(q)}</div>
         <h3>${T("Mesmo envio em outras moedas", "Same amount sent to other currencies")}</h3>
         <div id="fx-alternatives" class="invest-alternatives">${alternatives(q)}</div>
-        ${mode === "pro" ? `<p class="muted">${T("O crédito é calculado após IOF, tarifa e spread, e arredondado para baixo ao centavo.", "We calculate the credit after IOF, fees and spread, and round it down to the nearest cent.")}</p>` : ""}
+        <p class="muted">${T("O crédito é calculado após IOF, tarifa e spread, e arredondado para baixo ao centavo.", "We calculate the credit after IOF, fees and spread, and round it down to the nearest cent.")}</p>
       </aside>
     </div>
     <details class="surface fx-learning">

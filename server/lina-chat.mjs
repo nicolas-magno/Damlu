@@ -1,7 +1,7 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
 import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
-import { buildLinaAppPrompt, linaShareDefinition, linaShareProfitExample, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import { buildLinaAppPrompt, linaDefinition, linaNavigationAnswer, linaShareDefinition, linaShareProfitExample, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
 export function resolveDeepSeekApiKey(processEnv = {}, fileEnv = {}) {
   const configuredKey = fileEnv.DEEPSEEK_KEY || fileEnv.DEEPSEEK_API || '';
@@ -29,6 +29,7 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
   const turn = validateChatInput(input);
   const shareExample = turn.screen === 'compliance' ? null : linaShareProfitExample(turn.question, turn.history);
   if (shareExample) return { reply: shareExample, source: 'local' };
+  if (linaDefinition(turn.question, turn.locale) || linaNavigationAnswer(turn.question, turn.locale)) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);
   const followup = /^(?:e (?:se|isso)|por qu[eê]|como assim|explique melhor|why|how so|what about|continue)\b/i.test(turn.question);
   if (turn.screen === 'compliance' || isPolicyQuestion(turn.question) || followup && prior && isPolicyQuestion(prior.content)) {

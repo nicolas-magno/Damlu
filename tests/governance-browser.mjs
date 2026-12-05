@@ -31,21 +31,6 @@ try {
   await page.route('**/config.js', route => route.fulfill({
     contentType: 'text/javascript', body: 'window.DAMLU_VAPI = null;'
   }));
-  await page.route('**/vapi-sdk.js', route => route.fulfill({
-    contentType: 'text/javascript',
-    body: `export default class TestVoice {
-      events = new Map();
-      muted = false;
-      on(name, handler) { this.events.set(name, handler); }
-      async start() {
-        this.events.get('call-start')();
-        return { assistant: { voice: { voiceId: 'Clara' } } };
-      }
-      stop() { this.events.get('call-end')(); }
-      isMuted() { return this.muted; }
-      setMuted(value) { this.muted = value; }
-    }`
-  }));
   await page.route('**/testnet-config.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: `window.DAMLU_TESTNET = { contracts: { DamluMarket: { address: "0x${'3'.repeat(40)}" } } };`
@@ -87,12 +72,9 @@ try {
   console.log('D05 · evt-003 · evento fictício sem link público · 172 → 172 cotas');
 
   await visit('succession');
-  await page.getByRole('button', { name: 'Simular: beneficiário não sabia do investimento' }).click();
-  await page.getByRole('button', { name: 'Simular contestação', exact: true }).click();
-  assert(await page.getByRole('button', { name: 'Registrar para revisão' }).isDisabled());
-  assert(await page.getByRole('button', { name: 'Próxima etapa' }).isDisabled());
-  await page.locator('#succession-condition').getByText(/Contestação em aberto/).waitFor();
-  console.log('D06 · contestação em aberto · registro e avanço desabilitados');
+  await page.getByRole('link', { name: 'Entrar com uma conta fictícia' }).waitFor();
+  assert.equal(await page.locator('[data-cartorio-scenario]').count(), 0);
+  console.log('D06 · fluxos de decisão disponíveis apenas para os participantes do caso');
 
   await verifySuccessionBrowser(browser, base);
 
@@ -156,21 +138,62 @@ try {
   console.log('D10 · canal desconhecido e permissão ilimitada · ajuda da Lina fechada pelo teclado');
 
   await help.press('Enter');
-  const voice = page.locator('#lina-help-trust').getByRole('button', { name: 'Conversar por voz' });
-  await voice.click();
-  await page.getByText('Voz indisponível nesta sessão. O chat continua disponível.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Fechar conversa' }).click();
-  await page.evaluate(() => { window.DAMLU_VAPI = { publicKey: 'fixture', assistantId: 'fixture' }; });
-  await voice.click();
-  const call = page.getByRole('dialog', { name: 'Conversa com a Lina' });
-  const mute = call.getByRole('button', { name: 'Silenciar microfone' });
-  await mute.press('Space');
-  assert.equal(await mute.getAttribute('aria-pressed'), 'true');
-  await mute.press('Space');
-  assert.equal(await mute.getAttribute('aria-pressed'), 'false');
-  await page.keyboard.press('Escape');
-  await call.waitFor({ state: 'detached' });
-  console.log('Lina · texto sem credenciais · voz simulada com mudo e fechamento pelo teclado');
+  await page.locator('#lina-help-trust').getByRole('button', { name: 'Perguntar à Lina' }).click();
+  const chat = page.getByRole('dialog', { name: 'Converse com a Lina' });
+  await chat.getByRole('textbox').fill('O que é cotas?');
+  await chat.getByRole('button', { name: 'Enviar mensagem' }).click();
+  await chat.getByText(/Uma cota representa uma fração de participação/).waitFor();
+  assert.equal(await chat.getByRole('button', { name: /microfone|ditar/i }).count(), 0);
+  await chat.getByRole('button', { name: 'Conversar por voz' }).waitFor();
+  await chat.getByRole('textbox').press('Escape');
+  await chat.waitFor({ state: 'hidden' });
+  console.log('Lina · chat textual pelo atalho de Segurança · definição de cotas e fechamento pelo teclado');
+
+  await visit('statement');
+  await page.getByRole('button', { name: 'Como leio meu extrato?' }).click();
+  await chat.getByText(/O extrato mostra como o saldo mudou/).waitFor();
+  const voiceButton = chat.getByRole('button', { name: 'Conversar por voz' });
+  await voiceButton.click();
+  await chat.getByRole('alert').getByText(/conversa por voz está indisponível/).waitFor();
+  await page.route('**/vapi-sdk.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `export default class Vapi {
+      constructor(key) { window.mockVapiKey = key; this.handlers = {}; }
+      on(event, listener) { this.handlers[event] = listener; }
+      async start(assistant, overrides) {
+        window.mockVoiceStart = { assistant, overrides };
+        if (window.simulateMicrophoneDenial) {
+          this.handlers["call-start-failed"]({ stage: "microphone-preflight", error: "Permission denied" });
+          return null;
+        }
+        this.handlers["call-start"]();
+        this.handlers["speech-start"]();
+        this.handlers.message({ type: "transcript", transcriptType: "final", role: "assistant", transcript: "Posso explicar o extrato." });
+        return { id: "voice-demo" };
+      }
+      async stop() { window.mockVoiceStopped = true; this.handlers["call-end"]?.(); }
+    }`,
+  }));
+  await page.evaluate(() => {
+    window.DAMLU_VAPI = { publicKey: 'test-public-key', assistantId: 'test-assistant-id' };
+    window.simulateMicrophoneDenial = true;
+  });
+  await voiceButton.click();
+  await chat.getByRole('alert').getByText(/permissão do microfone foi negada/).waitFor();
+  await page.evaluate(() => { window.simulateMicrophoneDenial = false; window.mockVoiceStopped = false; });
+  await voiceButton.click();
+  await chat.getByText('Lina está falando', { exact: true }).waitFor();
+  await chat.getByText('Posso explicar o extrato.', { exact: true }).waitFor();
+  const call = await page.evaluate(() => ({ key: window.mockVapiKey, ...window.mockVoiceStart }));
+  assert.equal(call.key, 'test-public-key');
+  assert.equal(call.assistant, 'test-assistant-id');
+  assert.match(call.overrides.model.messages[0].content, /extrato/i);
+  await chat.getByRole('button', { name: 'Encerrar chamada' }).click();
+  await voiceButton.waitFor();
+  assert.equal(await page.evaluate(() => window.mockVoiceStopped), true);
+  await chat.getByRole('button', { name: 'Fechar conversa' }).click();
+  await visit('trust');
+  console.log('Lina · balão do Extrato, início e encerramento da voz e recuperação após recusa do microfone');
 
   await page.route('**/fixtures/registro-assinado.json', async route => {
     const response = await route.fetch();

@@ -1,3 +1,4 @@
+import { EARLY_EXIT_BPS, earlyExitPenalty } from "./market-terms.js";
 // Isolated, fictional browser scenario. The Solidity contract is the network authority.
 export const marketAddress = {
   seller:'0x1111111111111111111111111111111111111111',
@@ -6,7 +7,7 @@ export const marketAddress = {
 };
 export function createMarketDemo(now=Date.now(), currency="EUR"){
   return {
-    now, currency, quoteCents:510, spreadBps:100, earlyExitBps:200,
+    now, currency, quoteCents:510, spreadBps:100, earlyExitBps:EARLY_EXIT_BPS,
     wallets:{
       seller:{approved:true,jurisdiction:true,unlockAt:now-1000,penaltyUntil:now+86400000,maxEUR:1000,eur:60,brl:0},
       buyer:{approved:true,jurisdiction:true,unlockAt:now-1000,penaltyUntil:0,maxEUR:100,eur:0,brl:20000},
@@ -78,7 +79,7 @@ export function placeMarketBid(m,priceCents=506){
 export function marketPrice(m,priceCents=506,amount=30){
   const gross=amount*priceCents;
   const spread=Math.floor(gross*m.spreadBps/10000);
-  const penalty=m.now<m.wallets.seller.penaltyUntil?Math.floor(gross*m.earlyExitBps/10000):0;
+  const penalty=m.now<m.wallets.seller.penaltyUntil?earlyExitPenalty(gross,m.earlyExitBps):0;
   return{gross,spread,penalty,seller:gross-spread-penalty,quote:amount*m.quoteCents};
 }
 export function acceptMarketBid(m){

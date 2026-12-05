@@ -1,5 +1,4 @@
-import { authorizeDemoWallet, createGuardianCodes, demoWalletSettings, enrollDemoPasskey, recoverDemoWallet,
-  setWalletDailyLimit, simulatedPaymaster, verifyBridgeReceipt } from "../demo-wallet.js";
+import { authorizeDemoWallet, verifyBridgeReceipt } from "../demo-wallet.js";
 import { txHash } from "../sepolia-client.js";
 import { pixTimer, pixRedemptionDays, pixIssuancePayload, pixProgress } from "../pix-journey.js";
 import { simulate } from "../domain.js";
@@ -17,31 +16,7 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
 
   let timer;
   let walletId = null;
-  let guardianCodes = [];
   const pendingRedemptions = new Map();
-
-  function renderWalletSettings() {
-    if (!walletId) return "";
-    const settings = demoWalletSettings(walletId);
-    return `<details class="surface invest-stack" ${state.walletOpen ? "open" : ""} id="pix-wallet-settings">
-      <summary>${T("Carteira e autorizações", "Wallet and authorizations")}</summary>
-      <p>${settings.passkey ? "Passkey WebAuthn" : T("Credencial P-256 deste navegador", "This browser's P-256 credential")} ·
-      ${simulatedPaymaster.covered ? T("Gás patrocinado no cenário", "Sponsored gas in the scenario") : ""}</p>
-      <div class="button-row"><label>${T("Limite diário em BRL (UTC)", "Daily BRL limit (UTC)")} <input id="pix-daily-limit" type="number" min="100" max="100000" step="0.01" value="${settings.limitCents / 100}"></label>
-        <button class="btn outline" data-action="pix-limit" ${state.busy ? "disabled" : ""}>${T("Salvar limite", "Save limit")}</button>
-        ${settings.passkeyAvailable && !settings.passkey ? `<button class="btn outline" data-action="pix-passkey" ${state.busy ? "disabled" : ""}>${T("Ativar passkey", "Enable passkey")}</button>` : ""}
-      </div>
-      ${!settings.passkeyAvailable && location.hostname === "127.0.0.1" ? `<p>${T("Abra a Damlu em localhost para ativar uma passkey neste computador.", "Open Damlu on localhost to enable a passkey on this computer.")}</p>` : ""}
-      ${settings.guardians ? `<p>${T("Use dois códigos de guardiões para recuperar o acesso neste navegador.", "Use two guardian codes to recover access in this browser.")}</p>
-        <label>${T("Primeiro código", "First code")} <input id="pix-guardian-first" autocomplete="off"></label>
-        <label>${T("Segundo código", "Second code")} <input id="pix-guardian-second" autocomplete="off"></label>
-        <button class="btn outline" data-action="pix-recover" ${state.busy ? "disabled" : ""}>${T("Recuperar carteira", "Recover wallet")}</button>`
-        : `<button class="btn outline" data-action="pix-guardians" ${state.busy ? "disabled" : ""}>${T("Gerar códigos para 3 guardiões", "Generate codes for 3 guardians")}</button>`}
-      ${guardianCodes.length ? `<p>${T("Entregue um código diferente a cada guardião.", "Give each guardian a different code.")}</p>
-        <ol>${guardianCodes.map(code => `<li><code>${esc(code)}</code></li>`).join("")}</ol>
-        <button class="btn outline" data-action="pix-hide-guardians">${T("Ocultar códigos", "Hide codes")}</button>` : ""}
-    </details>`;
-  }
 
   function updateTimer() {
     const output = $("#pix-live-time");
@@ -68,7 +43,6 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
           <section class="surface invest-stack">${!state.session ? expiredSession() : !state.historyReady ? reconnect() : order ? renderCharge(order) : depositForm()}</section>
           <aside class="surface invest-stack">${renderTracker(order)}${history()}</aside>
         </div>`}
-      ${!loading && state.session && state.historyReady ? renderWalletSettings() : ""}
       ${busy && !loading ? `<p class="muted" role="status">${T("Processando…", "Processing…")}</p>` : ""}
       ${order ? renderReceipt(order, receipt) : ""}
       ${receipt && !deposit(order) ? renderRedemption(order) : ""}
@@ -467,30 +441,6 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
       return;
     }
     switch (action) {
-      case "pix-hide-guardians":
-        guardianCodes = [];
-        shell();
-        break;
-      case "pix-limit": {
-        const limit = Math.round(moneyValue($("#pix-daily-limit")?.value) * 100);
-        run(() => setWalletDailyLimit(walletId, limit));
-        break;
-      }
-      case "pix-passkey":
-        run(() => enrollDemoPasskey(walletId));
-        break;
-      case "pix-guardians":
-        run(async () => { guardianCodes = await createGuardianCodes(walletId); });
-        break;
-      case "pix-recover": {
-        const approvals = [$("#pix-guardian-first").value, $("#pix-guardian-second").value];
-        run(async () => {
-          await recoverDemoWallet(walletId, approvals);
-          guardianCodes = [];
-          state.notice = T("Carteira recuperada. Você já pode cadastrar outra passkey.", "Wallet recovered. You can now enroll another passkey.");
-        });
-        break;
-      }
       case "pix-mode-deposit":
       case "pix-mode-issuance":
         state.issueShares = action === "pix-mode-issuance";
@@ -615,8 +565,6 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
   }
 
   function afterRender() {
-    const settings = $("#pix-wallet-settings");
-    if (settings) settings.ontoggle = () => { state.walletOpen = settings.open; };
     updateTimer();
     timer ??= setInterval(updateTimer, 250);
     const drawer = $(".invest-sandbox");
@@ -631,6 +579,6 @@ export function createPixPage({ app, $, T, fmtMoney, heading, esc, shell, invest
     }
   }
 
-  const onLeave = () => { state.modal = null; state.intent = null; guardianCodes = []; clearInterval(timer); timer = undefined; };
+  const onLeave = () => { state.modal = null; state.intent = null; clearInterval(timer); timer = undefined; };
   return { render, onLeave, onClick, init, afterRender, onInput, onChange };
 }

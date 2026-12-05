@@ -61,6 +61,10 @@ export async function checkLearningJourney(page, base) {
   assert.equal(await fullyOnScreen(cota), true);
   await cota.click();
   assert.equal(await page.locator('#investor-mobile').isVisible(), false);
+  await step.getByRole('heading', { name: 'Mini aula' }).waitFor();
+  await step.getByText(/Uma cota representa uma fração/).waitFor();
+  assert.equal(await step.getByRole('radio').count(), 0);
+  await button('Começar quiz').click();
   assert.equal(await page.locator('[data-action="check-trail-choice"]').isEnabled(), false);
   await button('Pedir dica à Lina').click();
   assert.equal(await step.getByText(/O que ela passa a ter/).isVisible(), true);
@@ -74,6 +78,13 @@ export async function checkLearningJourney(page, base) {
   const lina = await button('Pedir dica à Lina').boundingBox();
   const continueButton = await button('Continuar').boundingBox();
   assert.ok(continueButton.x + continueButton.width <= lina.x);
+  const errorCallout = button('Quer entender por que errou?');
+  const calloutBounds = await errorCallout.boundingBox();
+  const feedbackBounds = await step.getByRole('status').boundingBox();
+  assert.ok(calloutBounds.y + calloutBounds.height <= feedbackBounds.y);
+  await errorCallout.click();
+  await page.getByRole('log').getByText(/Você marcou.*lucro garantido.*A alternativa correta é/).waitFor();
+  await button('Fechar conversa').click();
   await page.setViewportSize(desktop);
   await proceed();
   await step.getByText('Participação e lucro', { exact: true }).waitFor();
@@ -114,8 +125,7 @@ export async function checkLearningJourney(page, base) {
   const result = page.getByRole('row').filter({ hasText: 'O que é uma cota?' });
   assert.deepEqual(await result.getByRole('cell').allTextContents(), ['50%', '100%', '1/2', '1/1']);
   await page.locator('.learn-progress-metrics').getByText('3/5', { exact: true }).waitFor();
-  await button('Mostrar opções da Lina').click();
-  await button('Abrir chat').click();
+  await button('Conversar com a Lina').click();
   await page.getByRole('textbox', { name: 'Mensagem para Lina' }).fill('O que esta tela mostra?');
   await button('Enviar mensagem').click();
   await page.getByRole('log').getByText(/Você concluiu 1 de 5 lições/).waitFor();
@@ -150,6 +160,7 @@ export async function checkLearningJourney(page, base) {
   assert.equal(await page.getByRole('heading', { name: 'Um mundo digital' }).evaluate(el => el === document.activeElement), true);
   await page.locator('.investor-locale [data-lang="en"]').click();
   await page.locator('[data-lesson="budget"]').click();
+  await button("Start quiz").click();
   await choice("I don't know yet");
   await proceed();
   await step.getByText(/two jars at the stand/).waitFor();
@@ -240,6 +251,7 @@ export async function checkStudyEnhancements(page, base) {
     await button('Trilha').click();
 
     await page.locator('[data-lesson="risk"]').click();
+    await button('Começar quiz').click();
     for (const [phase, index] of [['pre'], ['post'], ['practice', 0], ['practice', 1], ['challenge']]) {
       const item = lessonQuestion('risk', index, phase, 'adult', 'intermediate');
       await page.locator('input[name="trail-choice"]').nth(item.correct).check();
@@ -271,15 +283,20 @@ export async function checkStudyEnhancements(page, base) {
     await button('Enviar mensagem').click();
     await chat.getByRole('button', { name: 'Guardar no caderno' }).last().click();
     await button('Fechar conversa').click();
+    await page.locator('.learn-inline-notebook summary').click();
+    await page.getByLabel('Minha anotação').fill('Minha anotação dentro da lição.');
+    await button('Salvar anotação').click();
+    await page.getByText('Anotação salva.', { exact: true }).waitFor();
     await button('Trilha').click();
-    await button('Caderno').click();
+    await button('Anotações salvas').click();
     await page.getByLabel('Conceito', { exact: true }).selectOption('cota');
     await page.getByRole('heading', { name: 'Dicas da Lina' }).waitFor();
+    assert.equal(await page.getByLabel('Minha anotação').inputValue(), 'Minha anotação dentro da lição.');
     await button('Remover dica').waitFor();
     await page.getByLabel('Minha anotação').fill('Quero lembrar o que uma cota representa.');
     await button('Salvar anotação').click();
     await button('Trilha').click();
-    await button('Caderno').click();
+    await button('Anotações salvas').click();
     await page.getByLabel('Conceito', { exact: true }).selectOption('cota');
     assert.equal(await page.getByLabel('Minha anotação').inputValue(), 'Quero lembrar o que uma cota representa.');
     await button('Remover dica').click();
@@ -389,6 +406,12 @@ export async function checkInvestorJourney(page, base) {
   await visit('onboarding');
   await button('Preencher com exemplo fictício').click();
   await button('Continuar').click();
+  await page.locator('#kyc-cep').fill('');
+  assert.equal(await page.locator('#err-cep').isVisible(), false);
+  await button('Continuar').click();
+  await page.getByText('Informe o CEP para continuar.', { exact: true }).waitFor();
+  assert.equal(await page.locator('#kyc-cep').evaluate(el => el === document.activeElement), true);
+  await page.locator('#kyc-cep').fill('01001000');
   await button('Adicionar comprovante de exemplo').click();
   await button('Continuar').click();
   await page.locator('#kyc-source').selectOption('savings');
@@ -396,14 +419,15 @@ export async function checkInvestorJourney(page, base) {
   await button('Continuar').click();
   await button('Enviar para revisão simulada').click();
   await button('Painel do Analista').click();
+  await page.getByText('Solicitar novo comprovante', { exact: true }).click();
   await page.getByLabel('Motivo da recusa do comprovante').selectOption('expired');
   await button('Rejeitar caso').click();
   await button('Visão do Cliente').click();
   await page.getByText(/Comprovante vencido. Reenvie uma cópia atualizada/).waitFor();
   await page.reload();
-  await button('Abrir reenvio · Comprovante de endereço').click();
+  assert.equal(await page.getByText('Pendências por documento', { exact: true }).count(), 0);
   const resubmit = button('Reenviar exemplo atualizado');
-  assert.equal(await resubmit.evaluate(control => control === document.activeElement), true);
+  await resubmit.waitFor();
   assert.equal(await page.locator('#kyc-cep').inputValue(), '01001-000');
   await resubmit.click();
   await button('Continuar').click();

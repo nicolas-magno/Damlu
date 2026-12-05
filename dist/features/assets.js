@@ -1,3 +1,5 @@
+import { quotePurchaseFunding } from "../currency.js";
+
 export const ASSETS = [
   { id: "damlu-usd", name: "Damlu Treasury USD", currency: "USD", price: 10, risk: "low", liquidity: "daily", settlement: "T+1",
     type: ["Renda fixa", "Fixed income"], summary: ["Cota com exposição a títulos de curto prazo do Tesouro dos EUA.", "Share with exposure to short-term US Treasury securities."],
@@ -35,7 +37,6 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
   const liquidity = () => ({ daily: T("Diária", "Daily"), windows: T("Por janela", "Scheduled windows") });
   const holding = item => investor.get().positions.find(position => position.id === item.id);
   const amountOf = item => holding(item)?.availableQuantity ?? holding(item)?.quantity ?? 0;
-  const isPro = () => investor.get().prefs.mode === "pro";
   const visibleQuantity = value => investor.get().prefs.private ? "••••" : value;
 
   function select(id, label, values) {
@@ -77,7 +78,15 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
       <b>${investor.get().prefs.private ? "••••" : `${returnPct >= 0 ? "+" : ""}${new Intl.NumberFormat(T("pt-BR", "en-US"), { maximumFractionDigits: 2 }).format(returnPct)}%`}</b></div>
       ${investor.get().prefs.private ? `<p class="muted">${T("Valores ocultos", "Values hidden")}</p>` : `<canvas id="asset-chart" width="640" height="200" role="img" aria-label="${T("Preço simulado por cota, de oito meses atrás até hoje.", "Simulated share price from eight months ago to today.")}"></canvas>
       <div class="invest-chart-label"><span>${T("8 meses", "8 months ago")} · ${fmtMoney(item.history[0], item.currency)}</span>
-      <span>${T("Hoje", "Today")} · ${fmtMoney(item.history.at(-1), item.currency)}</span></div>`}
+      <span>${T("Hoje", "Today")} · ${fmtMoney(item.history.at(-1), item.currency)}</span></div>
+      <details class="invest-explain"><summary>${T("Ver dados do gráfico", "View chart data")}</summary>
+        <ul class="line-list">${item.history.map((price, index) => {
+          const variation = new Intl.NumberFormat(T("pt-BR", "en-US"), { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 2 })
+            .format(price / item.history[0] - 1);
+          return `<li><span>${index === item.history.length - 1 ? T("Hoje", "Today") : T(`Ponto ${index + 1}`, `Point ${index + 1}`)}</span>
+            <b>${fmtMoney(price, item.currency)} · ${variation}</b></li>`;
+        }).join("")}</ul>
+      </details>`}
     </section>`;
   }
 
@@ -131,8 +140,7 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
           : T("Liquidez por janelas no cenário do ativo. A boleta registra a simulação na hora.", "Scheduled windows in the asset scenario. The ticket records the demo immediately.")}</dd></div>
         <div><dt>${T("Tributação", "Taxes")}</dt><dd>${T("A ordem usa valores fictícios e não calcula retenção. Consulte a Central Fiscal para ver os registros da conta demonstrativa.", "This demo order does not calculate withholding. Visit the Tax Center for records from the fictional account.")}</dd></div>
       </dl>
-      ${isPro() && !investor.get().prefs.private ? `<details class="invest-explain"><summary>${T("Série de preços simulada", "Simulated price series")}</summary>
-        <p>${item.history.map(price => fmtMoney(price, item.currency)).join(" · ")}</p></details>` : ""}
+
     </section>`;
   }
 
@@ -142,8 +150,12 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
     const subtotal = Math.round(units * asset.price * 100) / 100;
     if (subtotal <= 0) return null;
     const fee = Math.round(subtotal * 0.005 * 100) / 100;
-    const total = subtotal + (side === "buy" ? fee : -fee);
-    return { units, subtotal, fee, total, asset, side };
+    const total = Math.round((subtotal + (side === "buy" ? fee : -fee)) * 100) / 100;
+    const { balances } = investor.get();
+    const missing = Math.round((total - balances[asset.currency]) * 100) / 100;
+    const funding = side === "buy" ? quotePurchaseFunding(total, asset.currency, balances) : null;
+    return { units, subtotal, fee, total, asset, side, funding,
+      insufficient: side === "buy" && missing > 0 && (!funding || funding.debit > balances.BRL) };
   }
 
   function totals(q) {
@@ -159,9 +171,6 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
       <div class="invest-toggle" role="group" aria-label="${T("Operação", "Operation")}">
         <button class="tab ${side === "buy" ? "active" : ""}" aria-pressed="${side === "buy"}" data-asset-side="buy">${T("Comprar", "Buy")}</button>
         <button class="tab ${side === "sell" ? "active" : ""}" aria-pressed="${side === "sell"}" data-asset-side="sell">${T("Resgatar", "Redeem")}</button></div>
-      <div class="invest-toggle" role="group" aria-label="${T("Exibição da boleta", "Ticket details")}">
-        <button class="tab ${!isPro() ? "active" : ""}" aria-pressed="${!isPro()}" data-asset-display="simple">${T("Modo Simples", "Simple mode")}</button>
-        <button class="tab ${isPro() ? "active" : ""}" aria-pressed="${isPro()}" data-asset-display="pro">${T("Modo Pro", "Pro mode")}</button></div>
       <p class="muted">${side === "buy" ? `${T("Saldo disponível", "Available balance")} · ${fmtMoney(balance, item.currency)}`
         : `${T("Cotas disponíveis para resgate", "Shares available to redeem")} · ${visibleQuantity(amountOf(item))}`}</p>
       ${side === "sell" && item.id === "damlu-usd" ? `<div class="callout">${T("Cotas recebidas por emissão direta via Pix seguem carência de 30 dias e podem ser resgatadas no recibo do Pix.", "Shares issued directly via Pix have a 30-day lockup and can be redeemed from the Pix receipt.")}
@@ -169,7 +178,7 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
       <div class="field"><label for="assets-quantity">${T("Quantidade de cotas", "Number of shares")}</label>
       <input id="assets-quantity" type="number" inputmode="decimal" min="0.0001" max="100000" step="0.0001" value="${investor.get().prefs.private ? "" : esc(quantity)}"></div>
       <p class="invest-preview" id="assets-total" role="status">${totals(q)}</p>
-      ${isPro() ? `<p class="muted">${T("Preço unitário", "Unit price")} ${fmtMoney(item.price, item.currency)} · ${T("Tarifa simulada", "Simulated fee")} ${T("0,5%", "0.5%")}</p>` : ""}
+      <p class="muted">${T("Preço unitário", "Unit price")} ${fmtMoney(item.price, item.currency)} · ${T("Tarifa simulada", "Simulated fee")} ${T("0,5%", "0.5%")}</p>
       ${hideAmounts ? `<p class="muted">${T("Mostre os valores no cabeçalho para revisar a ordem.", "Show amounts in the header to review the order.")}</p>` : ""}
       <button class="btn" id="assets-start-review" data-action="asset-review" ${q && !hideAmounts && (side === "buy" || amountOf(item) > 0) ? "" : "disabled"}>${T("Revisar ordem", "Review order")}</button>
       ${error ? `<p role="alert" class="result warn">${esc(error)}</p>` : ""}
@@ -182,6 +191,9 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
     return `<dialog id="assets-review" class="bridge-dialog invest-dialog" aria-labelledby="assets-review-title">
       <h2 id="assets-review-title">${T("Revise sua ordem simulada", "Review your demo order")}</h2>
       <dl class="invest-facts">
+        ${q.funding ? `<div><dt>${T("Conversão para completar a compra", "Exchange to fund the purchase")}</dt>
+          <dd>${fmtMoney(q.funding.debit, "BRL")} → ${fmtMoney(q.funding.credit, q.asset.currency)} · Spread 2% ·
+          IOF ${fmtMoney(q.funding.iof, "BRL")} · ${T("Tarifa de câmbio", "Exchange fee")} ${fmtMoney(q.funding.fee, "BRL")}</dd></div>` : ""}
         <div><dt>${q.side === "buy" ? T("Quanto pago?", "How much do I pay?") : T("Quanto recebo?", "How much do I receive?")}</dt>
           <dd><b>${fmtMoney(q.total, q.asset.currency)}</b> · ${T("Valor das cotas", "Share value")} ${fmtMoney(q.subtotal, q.asset.currency)} · ${T("Tarifa", "Fee")} ${fmtMoney(q.fee, q.asset.currency)}</dd></div>
         <div><dt>${T("Qual é o ativo?", "Which asset?")}</dt><dd>${assetName(q.asset)} · ${visibleQuantity(q.units)} ${T("cota(s)", "share(s)")}</dd></div>
@@ -191,8 +203,9 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
           ${q.asset.liquidity === "daily" ? T("As cotas do catálogo têm liquidez diária.", "Catalog shares have daily liquidity.")
             : T("Os resgates do cenário seguem janelas de liquidez.", "Redemptions in the scenario follow liquidity windows.")}</dd></div>
       </dl>
+      ${q.insufficient ? `<p role="alert">${T("Saldo insuficiente para esta ordem. Deposite ou reduza a quantidade.", "Insufficient funds for this order. Deposit or reduce the quantity.")}</p>` : ""}
       <div class="button-row"><button class="btn outline" data-action="asset-cancel" autofocus>${T("Voltar", "Back")}</button>
-      <button class="btn" data-action="asset-confirm" ${investor.get().prefs.private ? "disabled" : ""}>${q.side === "buy" ? T("Investir", "Invest") : T("Resgatar", "Redeem")} ${fmtMoney(q.total, q.asset.currency)} · ${assetName(q.asset)}</button></div>
+      <button class="btn" data-action="asset-confirm" ${q.insufficient || investor.get().prefs.private ? "disabled" : ""}>${q.side === "buy" ? T("Investir", "Invest") : T("Resgatar", "Redeem")} ${fmtMoney(q.total, q.asset.currency)} · ${assetName(q.asset)}</button></div>
     </dialog>`;
   }
 
@@ -220,14 +233,12 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
   }
 
   function onClick(el) {
-    const { investAsset, assetSide, assetDisplay, action } = el.dataset;
+    const { investAsset, assetSide, action } = el.dataset;
     if (investAsset) {
       if (navigate) { navigate("assets", side, investAsset); return; }
       openAsset(investAsset);
     } else if (assetSide === "buy" || assetSide === "sell") {
       side = assetSide;
-    } else if (assetDisplay) {
-      investor.setPreference("mode", assetDisplay);
     } else if (action === "asset-back") {
       const prev = asset?.id;
       if (navigate) { navigate("assets", side); $(`[data-invest-asset="${prev}"]`)?.focus(); return; }
@@ -247,16 +258,16 @@ export function createAssetsPage({ T, $, shell, heading, esc, fmtMoney, investor
     } else if (action === "asset-cancel") {
       cancelReview();
       return;
-    } else if (action === "asset-confirm" && review && !investor.get().prefs.private) {
+    } else if (action === "asset-confirm" && review && !review.insufficient && !investor.get().prefs.private) {
       const q = review;
       review = null;
       const item = q.asset;
       const result = investor.trade({ side: q.side, id: item.id, name: item.name, currency: item.currency,
-        quantity: q.units, price: item.price, fee: q.fee,
+        quantity: q.units, price: item.price, fee: q.fee, funding: q.funding,
         label: `${q.side === "buy" ? T("Compra", "Purchase") : T("Resgate", "Redemption")} · ${assetName(item)}` });
       success = result.ok ? q : null;
       error = result.ok ? "" : q.side === "buy"
-        ? T("O saldo na moeda do ativo é insuficiente. Converta saldo ou reduza a quantidade.", "Your balance in the asset currency is too low. Exchange funds or reduce the quantity.")
+        ? T("O saldo mudou ou é insuficiente. Revise novamente a ordem.", "Your balance changed or is insufficient. Review the order again.")
         : T("A quantidade excede as cotas disponíveis. Revise a posição e tente novamente.", "The quantity exceeds the available shares. Review your holdings and try again.");
       shell();
       $("#assets-ticket")?.scrollIntoView({ block: "nearest", behavior: "instant" });

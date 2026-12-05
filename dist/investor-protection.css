@@ -307,3 +307,51 @@
 .incident-alert li span { display: block; }
 .incident-alert li + li { margin-block-start: .6rem; }
 .incident-page :focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+
+.kyc-step-heading, .cartorio-case-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+.kyc-step-heading h2, .kyc-step-heading p, .cartorio-case-heading h3 { margin: 0; }
+.kyc-steps { padding: 0; list-style: none; }
+.kyc-field-error { display: block; margin-top: .25rem; color: #9e3219; }
+.kyc-field-error:empty { display: none; }
+.kyc-review-columns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1.5rem; margin: 1rem 0; }
+.kyc-decision { border-inline-start: 2px solid #c8dcd4; padding-inline-start: 1.25rem; }
+.kyc-rejection { margin-block-start: .8rem; }
+.kyc-tools { margin-block-start: 1rem; }
+.kyc-tools > section { padding: 1rem 0; box-shadow: none; border: 0; }
+.cartorio-flow {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .65rem;
+  padding: 0;
+  margin: 0;
+  border-bottom: 1px solid #d7e4df;
+}
+.cartorio-flow li { display: flex; align-items: center; gap: .38rem; padding: .42rem .2rem .7rem; }
+.cartorio-flow li span { font-variant-numeric: tabular-nums; font-weight: 700; color: #426660; }
+.cartorio-flow li[aria-current="step"] { font-weight: 750; color: #075244; box-shadow: inset 0 -3px #13715e; }
+.cartorio-workspace, .cartorio-contact-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.cartorio-workspace .field, .cartorio-contact-form .field { flex: 1 1 15rem; margin: 0; max-width: 28rem; }
+.cartorio-roles .field { max-width: 26rem; }
+.cartorio-plan, .cartorio-technical { padding: .75rem 0; border-block-start: 1px solid #d7e4df; }
+.cartorio-plan form { margin-block-start: .8rem; }
+.cartorio-total { font-variant-numeric: tabular-nums; font-weight: 700; }
+.cartorio-contact-state { color: #395d57; }
+.cartorio-registry [hidden] { display: none; }
+@media (max-width: 650px) {
+  .kyc-review-columns { grid-template-columns: minmax(0, 1fr); }
+  .kyc-decision { border-inline-start: none; border-block-start: 2px solid #c8dcd4; padding-inline-start: 0; padding-block-start: .8rem; }
+  .cartorio-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.kyc-views { margin-bottom: .8rem; }
+.kyc-views .btn[aria-pressed="true"] { background: #d5e9e0; border-color: #759b8e; color: #103c35; }
+@media (max-width: 650px) {
+  .cartorio-person > label:first-of-type { grid-column: 1 / -1; }
+}

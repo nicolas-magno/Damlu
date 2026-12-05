@@ -1,3 +1,4 @@
+import { EARLY_EXIT_BPS, earlyExitPenalty } from "../dist/market-terms.js";
 import { readFileSync } from 'node:fs';
 
 const load = file => JSON.parse(readFileSync(new URL('../dist/fixtures/' + file, import.meta.url), 'utf8'));
@@ -49,7 +50,7 @@ export function assessClaim(scenario, beneficiary, documents, policy) {
       reasonEn: rule ? rule.reasonEn : 'No rule is configured for this country. Refer for legal review.'
     };
   });
-  const required = [...BASE_EVIDENCE, ...findings.flatMap(item => item.required)];
+  const required = [...BASE_EVIDENCE, ...(beneficiary.minor ? ["representation"] : []), ...findings.flatMap(item => item.required)];
   const missing = required.filter(document => !documents.includes(document));
   const status = findings.some(item => item.blocked) ? 'REJECTED'
     : beneficiary.minor ? 'REPRESENTATION_REQUIRED'
@@ -60,6 +61,6 @@ export function assessClaim(scenario, beneficiary, documents, policy) {
 export function quoteShare(position, share, remaining, last) {
   const units = last ? remaining.units : Math.floor(position.units * share / 100);
   const grossCents = last ? remaining.cents : Math.floor(position.cents * share / 100);
-  const penaltyCents = Math.floor((grossCents * 2 + 50) / 100);
-  return { units, grossCents, penaltyCents, netCents: grossCents - penaltyCents, currency: position.currency };
+  const penaltyCents = earlyExitPenalty(grossCents);
+  return { units, grossCents, penaltyBps: EARLY_EXIT_BPS, penaltyCents, netCents: grossCents - penaltyCents, currency: position.currency };
 }

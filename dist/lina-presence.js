@@ -49,7 +49,7 @@ export function renderLinaHelp({ id, question, answer, href }, { T, esc, image }
     <div class="lina-panel"><img src="${esc(image("explicando"))}" alt="">
       <div><p>${esc(answer)}</p>
         <a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${T("Consultar fonte", "View source")} ↗</a>
-        <button class="btn outline" type="button" data-action="open-lina-voice">${T("Conversar por voz", "Talk by voice")}</button>
+        <button class="btn outline" type="button" data-action="open-lina">${T("Perguntar à Lina", "Ask Lina")}</button>
       </div>
     </div>
   </details>`;
@@ -166,8 +166,7 @@ const FALLBACK_POSES = {
   listening: 'pensando',
   thinking: 'pensando',
   speaking: 'explicando',
-  celebrating: 'comemorando',
-  unavailable: 'alerta'
+  celebrating: 'comemorando'
 };
 
 export const linaPanel = '<div class="lina-panel" data-lina-presence hidden role="status"><img alt=""><div><b>Lina</b><p></p></div></div>';
@@ -176,7 +175,6 @@ export function installLinaPortrait(host, presenceController) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let portrait = null;
   let currentTarget = null;
-  let currentMode = null;
   let loadingTarget = null;
   let generation = 0;
   let desired = null;
@@ -187,15 +185,12 @@ export function installLinaPortrait(host, presenceController) {
     portrait?.dispose();
     portrait = null;
     currentTarget = null;
-    currentMode = null;
     loadingTarget = null;
     lastCelebration = null;
   }
 
   function applyPortraitState() {
     if (!portrait || !desired) return;
-    portrait.setPaused(desired.paused);
-    if (desired.paused) return;
     const celebration = desired.animation === 'celebrating' ? desired.revision : null;
     const restart = celebration !== null && celebration !== lastCelebration;
     lastCelebration = celebration;
@@ -216,26 +211,21 @@ export function installLinaPortrait(host, presenceController) {
 
   function sync() {
     const companion = host.querySelector('.lina-companion');
-    const voice = document.querySelector('#voice-overlay[open] .voice-panel');
-    const activeContainer = voice || companion;
-    const target = activeContainer?.querySelector('.lina-portrait');
-    const presence = companion?.dataset.presence || 'active';
-    const mode = voice ? 'voice' : 'bust';
+    const target = companion?.querySelector('.lina-portrait');
 
-    if (!target || presence === 'hidden') {
+    if (!target) {
       clear();
       return;
     }
 
-    const paused = presence === 'paused' && !voice;
-    const animation = activeContainer.dataset.animation || 'idle';
+    const animation = companion.dataset.animation || 'idle';
     desired = {
-      paused, animation,
-      guidance: voice ? null : presenceController?.guidance,
+      animation,
+      guidance: presenceController?.guidance,
       revision: presenceController?.hint?.revision ?? null
     };
     const fallback = target.querySelector('img');
-    const gentle = paused || reduced.matches;
+    const gentle = reduced.matches;
     const hint = presenceController?.hint;
     const pose = gentle ? 'ola' : animation === 'listening' && hint?.pose === 'alerta' ? 'alerta' : FALLBACK_POSES[animation] || 'ola';
     const source = './assets/lina-' + pose + '.webp';
@@ -245,7 +235,7 @@ export function installLinaPortrait(host, presenceController) {
       return;
     }
 
-    if (currentTarget === target && currentMode === mode) {
+    if (currentTarget === target) {
       applyPortraitState();
       return;
     }
@@ -258,9 +248,8 @@ export function installLinaPortrait(host, presenceController) {
     import('./landing-scene.js')
       .then(({ mountLinaPortrait }) => {
         if (request !== generation || !target.isConnected) return;
-        portrait = mountLinaPortrait(target, { framed: mode });
+        portrait = mountLinaPortrait(target, { framed: "bust" });
         currentTarget = target;
-        currentMode = mode;
         applyPortraitState();
       })
       .catch(() => {})

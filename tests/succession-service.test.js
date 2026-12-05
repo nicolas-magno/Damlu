@@ -218,3 +218,45 @@ test('D06 lets the holder revoke publication before notification', async t => {
   await assert.rejects(act(structure, 'report', { version: 3 }), { status: 409 });
   assert.equal((await view(ana)).notice, undefined);
 });
+
+test('D06 records the contact channel and acknowledgement without exposing it to guardians or another heir', async t => {
+  const context = await setup(t);
+  const { act, view } = context;
+  await publish(context);
+  await act(structure, 'report', { version: 2 });
+  const version = (await view(structure)).case.version;
+  await assert.rejects(act(guardian(1), 'notify', { claimId: 'ana', channel: 'email', version }), { status: 403 });
+  await act(structure, 'notify', { claimId: 'ana', channel: 'email', version });
+  const invitation = await view(ana);
+  assert.equal(invitation.notice.channel, 'email');
+  await act(ana, 'claim', { protocol: invitation.notice.protocol, version: invitation.case.version, awareness: 'unaware' });
+  const structureView = (await view(structure)).case;
+  assert.ok(structureView.claims[0].contact.acknowledgedAt);
+  assert.equal(structureView.claims[0].contact.awareness, 'unaware');
+  assert.equal(structureView.history.at(-1).detail.channel, 'email');
+  assert.equal((await view(guardian(1))).case.claims[0].contact, undefined);
+  assert.equal((await view(pedro)).case.claims.length, 0);
+  assert.equal((await view(ana)).case.remainingUnits, undefined);
+  assert.equal((await view(ana)).case.ledger.length, 0);
+});
+
+test('D06 revocation with a stale view still closes the same case after a concurrent vote', async t => {
+  const context = await setup(t);
+  const { service, act, view } = context;
+  await publish(context);
+  await act(structure, 'report', { version: 2 });
+  await submit(context, ana, evidence);
+  const reviewerView = (await view(reviewer)).case;
+  await act(reviewer, 'verify', { claimId: 'ana', version: reviewerView.version });
+  const shared = (await view(owner)).case;
+  await Promise.all([
+    service.act(guardian(1), 'silva', 'vote', { claimId: 'ana', caseId: shared.id, version: shared.version }, 'race-vote'),
+    service.act(owner, 'silva', 'revoke', { caseId: shared.id, version: shared.version }, 'race-owner')
+  ]);
+  const closed = (await view(owner)).case;
+  assert.equal(closed.status, 'revoked');
+  assert.deepEqual(closed.history.slice(-2).map(event => event.action), ['vote', 'revoke']);
+  assert.equal(closed.ledger.length, 0);
+  await assert.rejects(act(guardian(2), 'vote', { claimId: 'ana', version: closed.version }), { status: 409 });
+  await assert.rejects(act(ana, 'execute', { version: closed.version, choice: 'port' }), { status: 409 });
+});

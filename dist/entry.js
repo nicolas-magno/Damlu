@@ -1,18 +1,15 @@
+import { isFeatureRoute } from "./features/feature-search.js";
 import { translate as t } from "./language.js";
 import { createLandingPage } from "./features/landing.js";
 import { createLoginPage } from "./features/login.js";
 import { incidentsPage } from "./features/incidents.js";
 
 const root = document.getElementById("app");
-const landing = createLandingPage(() => {
-  sessionStorage.setItem("damlu-login-destination", "simulation");
-  location.hash = "#login";
-});
+const landing = createLandingPage();
 const login = createLoginPage(() => {
   sessionStorage.removeItem("damlu-login-destination");
   location.replace("#" + destination);
 });
-const linaChatRoute = "home?lina=chat";
 let destination = "home";
 let panelLoaded = false;
 let policyGuest = false;
@@ -27,7 +24,7 @@ async function route() {
   if (publicPage) {
     if (panelLoaded) return location.reload();
     const savedDestination = sessionStorage.getItem("damlu-login-destination");
-    if (page === "login" && ["simulation", "succession", linaChatRoute].includes(savedDestination)) {
+    if (page === "login" && isFeatureRoute(savedDestination)) {
       destination = savedDestination;
     } else if (publicPage === landing) {
       sessionStorage.removeItem("damlu-login-destination");
@@ -58,7 +55,7 @@ async function route() {
     if (hash !== location.hash) return;
     const result = session?.ok ? await session.json() : null;
     if (!result?.profile && !complianceDemo) {
-      if (page === linaChatRoute || page === "succession") sessionStorage.setItem("damlu-login-destination", page);
+      if (isFeatureRoute(page)) sessionStorage.setItem("damlu-login-destination", page);
       location.replace("#login");
       return;
     }

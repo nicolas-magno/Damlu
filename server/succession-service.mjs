@@ -5,7 +5,8 @@ export { successionPolicy };
 
 const STRUCTURE = 'estrutura-cartorio';
 const GUARDIANS = ['guardiao-1', 'guardiao-2', 'guardiao-3'];
-const SUBSTITUTE = 'guardiao-4';
+const GUARDIAN_POOL = [...GUARDIANS, 'guardiao-4'];
+const NOTICE_CHANNELS = new Set(['portal', 'email', 'phone']);
 const FAIL = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const requireStep = (condition, message) => { if (!condition) FAIL(409, message); };
 const permit = condition => { if (!condition) FAIL(403, 'Ação restrita a um participante autorizado deste caso.'); };
@@ -13,7 +14,7 @@ const heirActor = id => 'herdeir' + (id === 'ana' || id === 'lucia' ? 'a-' : 'o-
 const emailFor = actor => actor + '@damlu.example';
 const requireVersion = (version, current) => requireStep(version === current, 'A versão mudou. Atualize o caso antes de repetir.');
 const stopped = record => ['revoked', 'completed'].includes(record.status);
-const caseActions = new Set(['claim', 'evidence', 'verify', 'vote', 'review', 'dispute', 'resolve', 'revoke', 'replace', 'advance', 'execute']);
+const caseActions = new Set(['notify', 'claim', 'evidence', 'verify', 'vote', 'review', 'dispute', 'resolve', 'revoke', 'replace', 'advance', 'execute']);
 const voteActions = new Set(['vote', 'replace']);
 const claimActions = new Set(['claim', 'evidence', 'execute']);
 const reviewerActions = new Set(['verify', 'review', 'resolve', 'advance']);
@@ -130,7 +131,7 @@ export class SuccessionService {
     if (!record || (!operator && !guardian && !own)) return row;
     if (!operator && !guardian && !own?.claimedAt) {
       if (own && record.status === 'open') {
-        row.notice = { protocol: own.protocol, issuedAt: record.reportedAt, contact: 'estrutura-cartorio@damlu.example' };
+        row.notice = { protocol: own.protocol, issuedAt: own.notice?.at ?? record.reportedAt, contact: 'estrutura-cartorio@damlu.example', channel: own.notice?.channel ?? 'portal' };
         row.case = { id: record.id, version: record.version, claims: [] };
       }
       return row;
@@ -141,14 +142,20 @@ export class SuccessionService {
       id: record.id, version: record.version, status: record.status,
       planRevision: record.planRevision, ruleVersion: record.policy.version,
       structureCountry: scenario.structureCountry, holderCountry: scenario.holderCountry,
-      reportedAt: record.reportedAt, remainingUnits: record.remaining.units,
+      reportedAt: record.reportedAt,
+      ...(operator ? { remainingUnits: record.remaining.units } : {}),
       ...(operator ? { instructions: record.instructions } : {}),
       ...(guardian || reviewer ? { guardians: record.guardians } : {}),
+      ...(guardian ? { substitutes: GUARDIAN_POOL.filter(person => !record.guardians.includes(person)) } : {}),
       ...(guardian && record.replacement ? { replacement: record.replacement } : {}),
       ...(reviewer ? { allowDemoClock: this.allowDemoClock } : {}),
       claims: visible.map(claim => ({
         id: claim.id, ...(guardian ? {} : { name: claim.name, country: claim.country, share: claim.share, minor: claim.minor }),
         status: claimState(db, claim, record, now), voteCount: claim.votes.length,
+        ...(operator || own === claim ? { contact: {
+          channel: claim.notice?.channel ?? 'portal', notifiedAt: claim.notice?.at ?? record.reportedAt,
+          acknowledgedAt: claim.claimedAt ?? null, awareness: claim.awareness ?? null
+        } } : {}),
         ...(guardian ? { voted: claim.votes.includes(guardian) } : {}),
         documents: guardian ? [] : claim.documents,
         reviewId: guardian ? null : claim.reviewId,
@@ -259,7 +266,8 @@ export class SuccessionService {
   async updateCase(db, entry, scenario, session, roles, action, input) {
     const record = entry.current;
     const { owner, guardian, reviewer, beneficiary } = roles;
-    if (claimActions.has(action)) permit(beneficiary);
+    if (action === 'notify') permit(roles.structure);
+    else if (claimActions.has(action)) permit(beneficiary);
     else if (voteActions.has(action)) permit(guardian);
     else if (reviewerActions.has(action)) permit(reviewer);
     else if (action === 'revoke') permit(owner);
@@ -267,11 +275,11 @@ export class SuccessionService {
     requireStep(record && !stopped(record), 'O caso não está aberto para esta ação.');
     requireStep(input.caseId === record.id, 'O caso mudou. Consulte o protocolo atual.');
     if (action !== 'revoke' && action !== 'resolve') requireStep(record.status === 'open', 'A revisão humana precisa encerrar a contestação.');
-    if (!voteActions.has(action)) requireVersion(input.version, record.version);
+    if (!voteActions.has(action) && action !== 'revoke') requireVersion(input.version, record.version);
     else requireStep(Number.isSafeInteger(input.version) && input.version <= record.version && input.version >= 1, 'Atualize a versão do caso.');
     const target = claimActions.has(action) ? beneficiary : input.claimId;
     const claim = record.claims.find(item => item.id === target);
-    if (claimActions.has(action) || ['vote', 'verify', 'review'].includes(action)) {
+    if (claimActions.has(action) || ['notify', 'vote', 'verify', 'review'].includes(action)) {
       if (!claim) FAIL(404, 'Requerimento não encontrado.');
     }
     const now = this.payments.clock() + record.offset;
@@ -282,10 +290,21 @@ export class SuccessionService {
     let receipt;
     let detail;
     switch (action) {
+      case 'notify':
+        requireStep(!claim.claimedAt && !claim.receipt, 'O beneficiário já confirmou o contato.');
+        if (!NOTICE_CHANNELS.has(input.channel)) FAIL(422, 'Selecione o canal de contato fictício.');
+        claim.notice = { channel: input.channel, at };
+        detail = claim.notice;
+        break;
       case 'claim':
         permit(input.protocol === claim.protocol);
         if (claim.claimedAt) return;
+        if (input.awareness !== undefined && !['unaware', 'aware', 'undisclosed'].includes(input.awareness)) {
+          FAIL(422, 'Selecione se já conhecia o investimento.');
+        }
         claim.claimedAt = at;
+        claim.awareness = input.awareness ?? 'undisclosed';
+        detail = { channel: claim.notice?.channel ?? 'portal', awareness: claim.awareness };
         claim.ownerWalletId = session.walletId;
         break;
       case 'evidence':
@@ -371,7 +390,7 @@ export class SuccessionService {
         requireStep(record.remaining.units >= units && record.remaining.cents >= grossCents, 'A posição simulada não tem saldo suficiente.');
         const redemption = input.choice === 'redeem';
         receipt = {
-          id: randomUUID(), claimId: claim.id, choice: input.choice, at, currency,
+          id: randomUUID(), claimId: claim.id, choice: input.choice, at, postedAt: new Date(this.payments.clock()).toISOString(), currency,
           units: redemption ? 0 : units, retiredUnits: redemption ? units : 0, grossCents,
           cents: redemption ? netCents : grossCents, penaltyCents: redemption ? penaltyCents : 0
         };
@@ -393,14 +412,15 @@ export class SuccessionService {
     return receipt;
   }
 
-  replaceGuardians(record, guardian, { guardian: target, version }) {
-    requireStep(record.guardians.includes(target) && target !== guardian && !record.guardians.includes(SUBSTITUTE) &&
+  replaceGuardians(record, guardian, { guardian: target, substitute = 'guardiao-4', version }) {
+    requireStep(record.guardians.includes(target) && target !== guardian &&
+      GUARDIAN_POOL.includes(substitute) && !record.guardians.includes(substitute) &&
       version >= (record.guardianVersion ?? 1), 'A substituição exige dois guardiões ativos diferentes do guardião a substituir.');
-    const proposal = record.replacement ??= { target, votes: [] };
-    requireStep(proposal.target === target, 'Já existe uma proposta de substituição para outro guardião.');
+    const proposal = record.replacement ??= { target, substitute, votes: [] };
+    requireStep(proposal.target === target && (proposal.substitute ?? 'guardiao-4') === substitute, 'Já existe uma proposta de substituição para outro guardião.');
     if (!proposal.votes.includes(guardian)) proposal.votes.push(guardian);
     if (proposal.votes.length < 2) return;
-    record.guardians = record.guardians.map(active => active === target ? SUBSTITUTE : active);
+    record.guardians = record.guardians.map(active => active === target ? substitute : active);
     record.guardianVersion = record.version + 1;
     record.replacement = null;
     for (const claim of record.claims) if (!claim.receipt) clearEligibility(claim);

@@ -82,7 +82,7 @@ export function renderMarket({m,notice,T,heading,fmt,esc}){
   </section>`;
 }
 
-export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book, review, blocked, offer, notice, pro = false, privacy = false }) {
+export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book, review, blocked, offer, notice, privacy = false }) {
   const money = (value, currency) => esc(fmtMoney(value, currency));
   const quote = (order, side) => {
     const gross = order.price * order.quantity;
@@ -100,6 +100,9 @@ export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book
     ${review ? `<section class="result trade-review" aria-labelledby="trade-review-title">
       <h3 id="trade-review-title" tabindex="-1">${T("Revisar ordem", "Review order")}</h3>
       <dl>
+        ${review.funding ? `<dt>${T("Conversão para completar a compra", "Exchange to fund the purchase")}</dt>
+        <dd>${money(review.funding.debit, "BRL")} → ${money(review.funding.credit, review.currency)} · Spread 2% ·
+        IOF ${money(review.funding.iof, "BRL")} · ${T("Tarifa de câmbio", "Exchange fee")} ${money(review.funding.fee, "BRL")}</dd>` : ""}
         <dt>${T("Qual é o total?", "What is the total?")}</dt><dd>${quote(review, review.side)} ${isListing ? T("líquidos estimados", "estimated net") : ""}</dd>
         <dt>${isBuy ? T("O que estou comprando?", "What am I buying?") : T("O que estou vendendo?", "What am I selling?")}</dt><dd>${units(review.quantity)} × ${esc(review.name)} · ${money(review.price, review.currency)} ${T("por cota", "per share")}</dd>
         <dt>${T("Quando liquida?", "When does it settle?")}</dt><dd>${isListing ? T("Após o aceite da proposta simulada, se houver.", "After acceptance of a simulated bid, if available.") : T("Imediatamente após confirmar, neste ambiente simulado.", "Immediately after confirmation in this simulated environment.")}</dd>
@@ -113,7 +116,7 @@ export function renderInvestorMarket({ T, esc, fmtMoney, positions, orders, book
     </section>` : ""}
     <div class="grid two protection-section">
       <div class="surface"><h3>${T("Comprar cotas", "Buy shares")}</h3>
-        <ul class="line-list">${book.map(item => `<li><span><strong>${esc(item.name)}</strong><br>${money(item.price, item.currency)} ${T("por cota", "per share")}${pro ? ` · ${esc(item.available)} ${T("disponíveis", "available")}` : ""}</span>
+        <ul class="line-list">${book.map(item => `<li><span><strong>${esc(item.name)}</strong><br>${money(item.price, item.currency)} ${T("por cota", "per share")} · ${esc(item.available)} ${T("disponíveis", "available")}</span>
         <form data-market-form="buy" data-item="${esc(item.id)}"><label for="market-buy-${esc(item.id)}">${T("Quantidade", "Quantity")}</label><input id="market-buy-${esc(item.id)}" name="quantity" type="number" min="1" max="${esc(item.available)}" value="1" step="1" required>
         <button class="btn outline" type="submit">${T("Revisar proposta", "Review bid")}</button></form></li>`).join("") || `<li>${T("Nenhuma oferta disponível agora.", "No offers available right now.")}</li>`}</ul>
       </div>

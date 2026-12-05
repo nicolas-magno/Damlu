@@ -36,6 +36,7 @@ export function adultDate(value, now = new Date()) {
 
 export function createOnboardingPage({ app, $, T, heading, esc, shell, investor, linaFeedback }) {
   let data, step, status, reason, feedback;
+  const attempted = new Set();
   let reviewReason = '';
   let view = 'client', vault = [], vaultAnswer = '', credential = null, verification = null, audit = [], sources = [];
   fetch('./fixtures/fontes-publicas-ficticias.json').then(response => response.json()).then(value => { sources = value; }).catch(() => {});
@@ -74,6 +75,7 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
     reason = saved.reason ?? "";
     reviewReason = "";
     feedback = "";
+    attempted.clear();
     vault = saved.vault ?? [];
     audit = saved.audit ?? [];
   }
@@ -96,30 +98,6 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
     persist("rejected");
   }
 
-  function renderPendingDocuments() {
-    const groups = [
-      [T("Identificação", "Identification"), ["name", "cpf", "dob"]],
-      [T("Comprovante de endereço", "Proof of address"), ["cep", "address"]],
-      [T("Termos de investimento", "Investment terms"), ["terms"]]
-    ];
-    const reasons = rejectionReasons();
-    const items = groups.map(([label, fields]) => {
-      const pending = fields.filter(key => error(key));
-      if (!pending.length) return "";
-      const resend = pending.includes("address") && rejected() && Object.hasOwn(reasons, reason);
-      return `<li><strong>${label}</strong><ul>${pending.map(key => `<li>${
-        key === "address" && resend ? reasons[reason] : error(key)}</li>`).join("")}</ul>
-        <button type="button" class="btn outline" data-action="kyc-fix" data-field="${resend ? "address" : pending[0]}">${
-          resend ? T("Abrir reenvio", "Open resubmission") : T("Corrigir", "Fix")} · ${label}</button></li>`;
-    }).filter(Boolean);
-    if (!items.length && !rejected()) return "";
-    return `<section aria-labelledby="kyc-pending-title">
-      <h2 id="kyc-pending-title">${T("Pendências por documento", "Issues by document")}</h2>
-      ${items.length ? `<ul class="line-list">${items.join("")}</ul>` :
-        `<p>${T("Confira o cadastro e envie para uma nova revisão.", "Review the application and submit it again.")}</p>`}
-    </section>`;
-  }
-
   function persist(update = status) {
     status = update;
     saveIdentity();
@@ -140,7 +118,7 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
       case "name": return data.name.trim() ? "" : T("Informe um nome inventado.", "Enter an invented name.");
       case "cpf": return validCpf(data.cpf) ? "" : T("CPF inválido. Confira os 11 dígitos ou use o exemplo.", "Invalid CPF. Check all 11 digits or use the sample.");
       case "dob": return adultDate(data.dob) ? "" : T("Informe uma data válida no formato DD/MM/AAAA, de uma pessoa fictícia com 18 anos ou mais.", "Enter a valid date in DD/MM/YYYY format for an invented person aged 18 or older.");
-      case "cep": return /^\d{5}-\d{3}$/.test(data.cep) ? "" : T("CEP inválido. Use 8 dígitos.", "Invalid postal code. Use 8 digits.");
+      case "cep": return !data.cep ? T("Informe o CEP para continuar.", "Enter the postal code to continue.") : /^\d{5}-\d{3}$/.test(data.cep) ? "" : T("CEP inválido. Use 8 dígitos.", "Invalid postal code. Use 8 digits.");
       case "address": return data.address ? "" : T("Adicione o comprovante de exemplo.", "Add the sample proof.");
       case "terms": return data.terms ? "" : T("Confira e marque os termos para enviar.", "Review and check the terms before submitting.");
       default: return "";
@@ -148,8 +126,8 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
   }
 
   function field(key, label, why, attrs = "") {
-    return `<div class="field"><label for="kyc-${key}">${label}</label><input id="kyc-${key}" data-kyc="${key}" value="${esc(data[key])}" aria-describedby="why-${key} err-${key}" ${attrs}>
-    <small id="why-${key}">${why}</small><small id="err-${key}" role="status"></small></div>`;
+    return `<div class="field"><label for="kyc-${key}">${label}</label><input id="kyc-${key}" data-kyc="${key}" value="${esc(data[key])}" aria-describedby="why-${key} err-${key}" ${attempted.has(key) && error(key) ? 'aria-invalid="true"' : ""} ${attrs}>
+    <small id="why-${key}">${why}</small><small class="kyc-field-error" id="err-${key}" role="status">${attempted.has(key) ? error(key) : ""}</small></div>`;
   }
 
   function select(key, label, options, why) {
@@ -166,14 +144,29 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
       rejected() ? T("Reenviar exemplo legível", "Resubmit readable sample") : T("Adicionar comprovante de exemplo", "Add sample proof");
     if (step === 1) return select("country", T("País de residência fiscal", "Tax residence"), [["Brasil", "Brasil"], ["other", T("Outro (simulado)", "Other (simulated)")]], T("Determina as regras aplicáveis ao cenário.", "Determines which rules apply in the scenario.")) +
       field("cep", T("CEP fictício", "Fictional postal code"), T("Confere o formato do endereço de exemplo.", "Checks the sample address format."), 'inputmode="numeric" autocomplete="off" maxlength="9" placeholder="00000-000"') +
-      `<div class="result ${data.address ? "" : "warn"}"><strong>${T("Comprovante de endereço", "Proof of address")}</strong>
+      `<div class="result"><strong>${T("Comprovante de endereço", "Proof of address")}</strong>
       <p>${data.address ? T("Comprovante fictício adicionado.", "Fictional proof added.") : T("Use um comprovante de exemplo para simular a conferência de endereço.", "Use a sample proof to simulate address verification.")}</p>
-      ${data.address ? "" : `<button class="btn outline" data-action="kyc-document">${proofAction}</button>`}</div>`;
+      ${data.address ? "" : `<button class="btn outline" id="kyc-address" aria-describedby="err-address" data-action="kyc-document">${proofAction}</button>`}
+      <small class="kyc-field-error" id="err-address" role="status">${rejected() ? rejectionReasons()[reason] ?? "" : attempted.has("address") ? error("address") : ""}</small></div>`;
     if (step === 2) return select("source", T("Origem fictícia dos recursos", "Fictional source of funds"), [["salary", T("Salário", "Salary")], ["savings", T("Poupança", "Savings")], ["other", T("Outro", "Other")]], T("Simula a declaração usada na verificação cadastral.", "Simulates the declaration used during verification.")) +
-      `<label><input type="checkbox" id="kyc-terms" data-kyc="terms" ${data.terms ? "checked" : ""}> ${T("Conferi os termos de investimento fictícios", "I reviewed the fictional investment terms")}</label> <a href="#compliance" data-page="compliance">${T("Ler documentos", "Read documents")}</a>`;
-    const sections = [[0, !["name", "cpf", "dob"].some(error)], [1, !["cep", "address"].some(error)], [2, !error("terms")]];
-    return `<ul class="line-list">${sections.map(([index, complete]) => `<li><span><strong>${steps()[index]}</strong> · ${complete ? T("Conferido", "Checked") : T("Pendente", "Pending")}</span><button class="btn outline" data-action="kyc-edit" data-step="${index}">${T("Editar", "Edit")} ${steps()[index]}</button></li>`).join("")}</ul>`;
+      `<label><input type="checkbox" id="kyc-terms" data-kyc="terms" aria-describedby="err-terms" ${data.terms ? "checked" : ""}> ${T("Conferi os termos de investimento fictícios", "I reviewed the fictional investment terms")}</label> <a href="#compliance" data-page="compliance">${T("Ler documentos", "Read documents")}</a><small class="kyc-field-error" id="err-terms" role="status">${attempted.has("terms") ? error("terms") : ""}</small>`;
+    const summary = [
+      [T("Nome fictício", "Fictional name"), data.name],
+      [T("País de residência", "Country of residence"), data.country === "Brasil" ? T("Brasil", "Brazil") : T("Outro", "Other")],
+      [T("CEP", "Postal code"), data.cep],
+      [T("Origem dos recursos", "Source of funds"), sourceLabel()]
+    ];
+    return `<dl class="invest-facts">${summary.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+      <div class="button-row">${steps().slice(0, 3).map((label, index) => `<button class="btn outline" data-action="kyc-edit" data-step="${index}">${T("Editar", "Edit")} ${label}</button>`).join("")}</div>`;
   }
+
+  const sourceLabel = () => ({ salary: T("Salário", "Salary"), savings: T("Poupança", "Savings"), other: T("Outro", "Other") })[data.source];
+  const statusLabel = () => ({
+    pending: T("Ainda não enviado", "Not submitted"), draft: T("Rascunho", "Draft"),
+    review: T("Em análise", "Under review"), rejected: T("Ajuste solicitado", "Changes requested"),
+    approved: T("Cadastro aprovado", "Application approved"), verified: T("Cadastro aprovado", "Application approved")
+  })[status];
+
 
   function renderSandbox() {
     return `<details class="surface protection-section" ${rejected() ? "open" : ""}><summary>${T("Simular rejeição de cadastro", "Simulate registration rejection")}</summary>
@@ -183,24 +176,24 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
 
   function render() {
     return `${heading(T("PLANEJAR E PROTEGER", "PLAN AND PROTECT"), T("Cadastro e verificação", "Registration and verification"), T("Use dados inventados ou o exemplo pronto. A conferência é simulada e fica no dispositivo.", "Use invented details or the ready-made sample. Verification is simulated and stays on this device."), "prancheta")}
-      <div class="button-row"><button class="btn outline" data-action="kyc-client" aria-pressed="${view === 'client'}">${T('Visão do Cliente','Client view')}</button><button class="btn outline" data-action="kyc-analyst" aria-pressed="${view === 'analyst'}">${T('Painel do Analista','Analyst panel')}</button></div>
+      <div class="button-row kyc-views" role="group" aria-label="${T("Visões da verificação", "Verification views")}"><button class="btn outline" data-action="kyc-client" aria-pressed="${view === 'client'}">${T('Visão do Cliente','Client view')}</button><button class="btn outline" data-action="kyc-analyst" aria-pressed="${view === 'analyst'}">${T('Painel do Analista','Analyst panel')}</button></div>
       ${view === 'analyst' ? renderAnalyst() : renderClient()}`;
   }
 
   function renderClient() {
-    return `<p role="status">${T('Tempo estimado restante','Estimated time remaining')}: ${Math.max(1, 5 - step)} min · ${T('meta de até 5 min','target within 5 min')}</p>
-      <details><summary>${T('Perfis e motivos de abandono','Profiles and drop-off reasons')}</summary><p>${T('Iniciante: orientação passo a passo. Diversificador: contexto de risco. Familiar: apoio para sucessão. Abandono: formulário longo → 4 etapas; documento ausente → exemplo; dúvida jurídica → revisão humana.','Beginner: guided steps. Diversifier: risk context. Family: succession help. Drop-off: long form → 4 steps; missing proof → sample; legal doubts → human review.')}</p></details>
-      <section class="surface"><div class="flow-steps">${steps().map((label, i) => `<div class="flow-step" ${i === step ? 'aria-current="step"' : ""}>${i + 1} · ${label}</div>`).join("")}</div>
+    return `<section class="surface kyc-wizard" aria-label="${T("Etapas do cadastro", "Application steps")}">
+      <div class="kyc-step-heading"><strong>${T(`Etapa ${step + 1} de 4`, `Step ${step + 1} of 4`)}</strong><span class="pill">${statusLabel()}</span></div>
+      <ol class="flow-steps kyc-steps">${steps().map((label, i) => `<li class="flow-step" ${i === step ? 'aria-current="step"' : ""}>${i + 1} · ${label}</li>`).join("")}</ol>
       <p id="kyc-feedback" role="status">${esc(feedback)}</p>
-      ${status === "review" ? `<div class="result"><strong>${T("Enviado para revisão simulada", "Submitted for simulated review")}</strong><p>${T("O status fica registrado nesta conta. Você pode voltar ao cadastro para corrigir os dados fictícios.", "The status is saved in this account. You can return to edit the fictional details.")}</p></div><button class="btn outline" data-action="kyc-edit" data-step="0">${T("Editar cadastro", "Edit application")}</button>` :
+      ${["review", "approved", "verified"].includes(status) ? `<div class="result"><strong>${status === "review" ? T("Enviado para revisão simulada", "Submitted for simulated review") : statusLabel()}</strong><p>${T("O status fica registrado nesta conta. Você pode voltar ao cadastro para corrigir os dados fictícios.", "The status is saved in this account. You can return to edit the fictional details.")}</p></div><button class="btn outline" data-action="kyc-edit" data-step="0">${T("Editar cadastro", "Edit application")}</button>` :
         `
         <h2 id="kyc-current-step" tabindex="-1">${steps()[step]}</h2>${fields()}<div class="button-row">
         ${step > 0 ? `<button class="btn outline" data-action="kyc-back">${T("Voltar", "Back")}</button>` : ""}
         <button class="btn" data-action="${step === 3 ? "kyc-submit" : "kyc-next"}">${step === 3 ? T("Enviar para revisão simulada", "Submit for simulated review") : T("Continuar", "Continue")}</button></div>
-        ${renderPendingDocuments()}`}
+        `}
       <details class="protection-section"><summary>${T("Limpar rascunho", "Clear draft")}</summary><p>${T("Apaga os dados e o status do cadastro fictício desta conta.", "Deletes this account’s fictional application and status.")}</p>
       <button class="btn outline" data-action="kyc-clear">${T("Confirmar limpeza", "Confirm clearing")}</button></details>
-      </section>${renderVault()}<section class="surface"><h2>${T('Prova seletiva de atributos','Selective attribute proof')}</h2><p>${T('Demonstração SD-JWT com SHA-256: revela apenas maioridade e residência. Emissor fictício sem assinatura confiável.','SD-JWT SHA-256 demo: reveals age threshold and residence only. Fictional issuer without a trusted signature.')}</p><button class="btn outline" data-action="kyc-credential">${T('Gerar e verificar prova','Create and verify proof')}</button>${verification ? `<p role="status">${verification.valid ? T('Atributos confirmados','Attributes confirmed') : T('Atributos não confirmados','Attributes not confirmed')} · ${T('Emissor não confiável para uso real','Issuer not trusted for real use')}</p><code>${esc(JSON.stringify(verification.values))}</code>` : ''}</section>`;
+      </section><details class="surface kyc-tools"><summary>${T("Ferramentas de verificação", "Verification tools")}</summary>${renderVault()}<section class="surface"><h2>${T('Prova seletiva de atributos','Selective attribute proof')}</h2><p>${T('Demonstração SD-JWT com SHA-256: revela apenas maioridade e residência. Emissor fictício sem assinatura confiável.','SD-JWT SHA-256 demo: reveals age threshold and residence only. Fictional issuer without a trusted signature.')}</p><button class="btn outline" data-action="kyc-credential">${T('Gerar e verificar prova','Create and verify proof')}</button>${verification ? `<p role="status">${verification.valid ? T('Atributos confirmados','Attributes confirmed') : T('Atributos não confirmados','Attributes not confirmed')} · ${T('Emissor não confiável para uso real','Issuer not trusted for real use')}</p><code>${esc(JSON.stringify(verification.values))}</code>` : ''}</section></details>`;
   }
 
   function renderVaultDocument(doc, index) {
@@ -240,10 +233,34 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
 
   function renderAnalyst() {
     const opinion = analystOpinion(data, sources);
-    return `<section class="surface"><h2>${T('Verificação automática','Automatic checks')}</h2><ul><li>CPF: ${validCpf(data.cpf) ? '✓' : T('pendente','pending')}</li><li>${T('Maioridade','Adult')}: ${adultDate(data.dob) ? '✓' : T('pendente','pending')}</li><li>${T('Comprovante confirmado','Confirmed proof')}: ${data.address ? '✓' : T('pendente','pending')}</li></ul><h2>${T('Decisão humana necessária','Human decision required')}</h2><p>${T('Identidade, sanções/PEP, notícias, origem dos recursos e elegibilidade jurídica.','Identity, sanctions/PEP, news, source of funds and legal eligibility.')}</p><h3>${T('Agente de Parecer','Opinion agent')}</h3><p>${esc(opinion.recommendation)}: ${esc(opinion.reason)}</p><p>${T('Fontes públicas fictícias; parecer não substitui decisão humana.','Fictional public sources; opinion does not replace human review.')}</p><div class="button-row"><button class="btn" data-action="kyc-approve" ${status !== 'review' ? 'disabled' : ''}>${T('Aprovar caso','Approve case')}</button>${status === "review" ? `<label for="kyc-rejection-reason">${T("Motivo da recusa do comprovante", "Reason for rejecting proof of address")}</label>
-      <select id="kyc-rejection-reason"><option value="">${T("Selecione o motivo", "Select a reason")}</option>${Object.entries(rejectionReasons()).map(([key, label]) =>
-        `<option value="${key}" ${key === reviewReason ? "selected" : ""}>${label}</option>`).join("")}</select>` : ""}
-      <button class="btn outline" data-action="kyc-human-reject" ${status !== 'review' || !reviewReason ? 'disabled' : ''}>${T('Rejeitar caso','Reject case')}</button></div><h3>${T('Trilha de auditoria','Audit trail')}</h3><ol>${audit.map(item => `<li>${esc(item.at)} · ${esc(item.actor)} · ${esc(item.action)}</li>`).join('')}</ol></section>`;
+    const checks = [
+      ["CPF", validCpf(data.cpf)], [T("Maioridade", "Adult age"), adultDate(data.dob)], ["CEP", !error("cep")],
+      [T("Comprovante de endereço", "Proof of address"), data.address], [T("Termos conferidos", "Terms reviewed"), data.terms]
+    ];
+    return `<section class="surface kyc-review" aria-labelledby="kyc-analyst-title">
+      <header class="kyc-step-heading"><div><h2 id="kyc-analyst-title" tabindex="-1">${T("Conferir cadastro", "Review application")}</h2>
+      <p>${esc(data.name || T("Cadastro fictício", "Fictional application"))}</p></div><span class="pill">${statusLabel()}</span></header>
+      ${status === "pending" || status === "draft" ? `<p class="callout">${T("Envie o cadastro pela Visão do Cliente para liberar as decisões do analista.", "Submit the application from Client view to unlock analyst decisions.")}</p>` : ""}
+      <div class="kyc-review-columns"><section><h3>${T("Conferências do cadastro", "Application checks")}</h3>
+        <ul class="line-list">${checks.map(([label, valid]) => `<li><span>${label}</span><strong>${valid ? T("Conferido", "Checked") : T("A conferir", "Needs review")}</strong></li>`).join("")}
+        <li><span>${T("Origem declarada", "Declared source")}</span><strong>${sourceLabel()}</strong></li></ul>
+        <details><summary>${T("Consultar parecer e fontes simuladas", "View opinion and simulated sources")}</summary>
+        <p>${esc(T(opinion.reason, "Consult the fictional sources and review identity, residence and source of funds."))}</p>
+        <p>${T("A decisão é registrada pelo analista.", "The analyst records the decision.")}</p></details></section>
+      ${renderAnalystDecision()}</div>
+      <details><summary>${T("Histórico de revisão", "Review history")}</summary>${audit.length ? `<ol class="timeline">${audit.map(item => `<li><time datetime="${esc(item.at)}">${esc(new Date(item.at).toLocaleString(T("pt-BR", "en-US")))}</time> · ${esc(item.actor)} · ${esc(item.action)}</li>`).join("")}</ol>` : `<p>${T("Nenhuma decisão registrada.", "No decisions recorded.")}</p>`}</details>
+    </section>`;
+  }
+
+  function renderAnalystDecision() {
+    return `<section class="kyc-decision"><h3>${T("Registrar decisão", "Record a decision")}</h3>
+      ${status === "review" ? `<button class="btn" data-action="kyc-approve">${T("Aprovar caso", "Approve case")}</button>
+        <details class="kyc-rejection"><summary>${T("Solicitar novo comprovante", "Request new proof")}</summary>
+        <label class="field" for="kyc-rejection-reason">${T("Motivo da recusa do comprovante", "Reason for rejecting proof of address")}
+          <select id="kyc-rejection-reason"><option value="">${T("Selecione o motivo", "Select a reason")}</option>${Object.entries({ unreadable: T("Documento com reflexo", "Document with glare"), expired: T("Comprovante vencido", "Expired proof") }).map(([key, label]) =>
+            `<option value="${key}" ${key === reviewReason ? "selected" : ""}>${label}</option>`).join("")}</select>
+        </label><button class="btn outline" data-action="kyc-human-reject" ${reviewReason ? "" : "disabled"}>${T("Rejeitar caso", "Reject case")}</button></details>`
+      : `<p>${rejected() ? rejectionReasons()[reason] ?? statusLabel() : statusLabel()}</p>`}</section>`;
   }
 
   function showError(key) {
@@ -288,15 +305,17 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
     const value = key === "terms" ? target.checked : target.value;
     if (data[key] === value) return;
     data[key] = value;
-    if ($("#err-" + key)) showError(key);
+    if (attempted.has(key)) showError(key);
     persist(rejected() ? status : "draft");
   }
 
   function onClick(el) {
     let focus = "#kyc-current-step";
     switch (el.dataset.action) {
-      case 'kyc-client': view = 'client'; break;
-      case 'kyc-analyst': view = 'analyst'; break;
+      case 'kyc-client': view = 'client';
+        if (rejected()) focus = '#kyc-address';
+        break;
+      case 'kyc-analyst': view = 'analyst'; focus = '#kyc-analyst-title'; break;
       case 'kyc-vault-sample': vault.push({ name: 'comprovante-residencia-demo.pdf', kind: 'Comprovante de Residência', fields: simulatedOcr('Comprovante de Residência', data), confirmed: false }); persist(); break;
       case 'kyc-vault-confirm': {
         const doc = vault[Number(el.dataset.index)]; if (!doc) return;
@@ -333,30 +352,18 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
         reason = "";
         persist("draft");
         break;
-      case "kyc-fix": {
-        const key = el.dataset.field;
-        if (!Object.hasOwn(fieldSteps, key)) return;
-        step = fieldSteps[key];
-        focus = key === "address" ? '[data-action="kyc-document"]' : `#kyc-${key}`;
-        persist();
-        break;
-      }
-      case "kyc-edit": step = Number(el.dataset.step); persist(status === "review" ? "draft" : status); break;
+      case "kyc-edit": step = Number(el.dataset.step); persist(rejected() ? status : "draft"); break;
       case "kyc-back": step = Math.max(step - 1, 0); persist(); break;
       case "kyc-next": {
-        const invalid = issues.find(key => fieldSteps[key] === step && key !== "terms" && showError(key));
+        const invalid = issues.find(key => fieldSteps[key] === step && error(key));
         if (invalid) {
-          feedback = error(invalid);
-          const output = $("#kyc-feedback");
-          if (output) output.textContent = feedback;
+          attempted.add(invalid);
+          showError(invalid);
           $("#kyc-" + invalid)?.focus();
-          linaFeedback?.("error", feedback);
           return;
         }
         step = Math.min(step + 1, 3);
         persist();
-        linaFeedback?.("success", "Etapa concluída. Você já pode avançar no cadastro simulado.",
-          "Step complete. You can continue the simulated application.");
         break;
       }
       case "kyc-submit": {
@@ -364,8 +371,7 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
           const invalid = issues.find(error);
           step = fieldSteps[invalid] ?? 0;
           persist();
-          feedback = invalid ? error(invalid) : T("Confira os itens pendentes.", "Check the pending items.");
-          linaFeedback?.("error", feedback);
+          if (invalid) { attempted.add(invalid); focus = "#kyc-" + invalid; }
         } else {
           audit.unshift({ at: new Date().toISOString(), actor: 'Cliente', action: 'Enviado à revisão humana' });
           persist("review");
@@ -378,7 +384,7 @@ export function createOnboardingPage({ app, $, T, heading, esc, shell, investor,
         saveIdentity(true);
         investor?.setKyc({ status: "pending", draft: null, reason: "", ...(investor?.get().kyc?.vault ? { vault: [] } : {}), ...(investor?.get().kyc?.audit ? { audit: [] } : {}) });
         data = initial(); step = 0; status = "pending"; reason = ""; reviewReason = "";
-        vault = []; audit = []; verification = null;
+        vault = []; audit = []; verification = null; attempted.clear();
         feedback = T("Rascunho e status apagados.", "Draft and status cleared.");
         break;
       case "kyc-reject":
