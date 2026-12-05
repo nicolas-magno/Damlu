@@ -260,7 +260,7 @@ try {
       const chat = page.locator('#chat-input');
       await chat.fill('Lina, me explique tudo sobre a aplicação');
       await chat.press('Enter');
-      await page.locator('#chat-history :visible').getByText(/demonstração educativa com valores/).first().waitFor();
+      await page.locator('#chat-history :visible').getByText(/Comece pelo Portfólio para ver seus saldos/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Câmbio', exact: true}).click();
       await page.getByRole('link', {name: 'Abrir · Câmbio'}).press('Enter');
       await page.waitForURL('**/#simulation/cambio');
@@ -271,7 +271,7 @@ try {
       await openChat(page);
       await chat.fill('Lina, tell me everything about the app');
       await chat.press('Enter');
-      await page.locator('#chat-history :visible').getByText(/educational demo with fictional amounts/).first().waitFor();
+      await page.locator('#chat-history :visible').getByText(/Start in Portfolio to see your balances/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Assets', exact: true}).click();
       await page.getByRole('link', {name: 'Open · Assets'}).press('Enter');
       await page.waitForURL('**/#assets');

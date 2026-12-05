@@ -1,4 +1,4 @@
-import { linaPageQuestion } from "./lina-callout.js";
+import { linaPageAnswer, linaPageQuestion } from "./lina-callout.js";
 import { createLinaVoice } from "./lina-voice.js";
 import {isPolicyQuestion} from '../policy-engine.js';
 import { courseLessons, learningCourses } from "../learning-courses.js";
@@ -121,12 +121,16 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   let welcomeTimer;
   let showWelcome = false;
   let previousPage;
+  let calloutContext = "";
+  let calloutDismissed = false;
   function onRoute(page) {
     if (page === previousPage) return;
     voice.stop(false);
     clearTimeout(welcomeTimer);
     showWelcome = previousPage === undefined;
     previousPage = page;
+    calloutContext = "";
+    calloutDismissed = false;
     if (showWelcome) welcomeTimer = setTimeout(() => {
       showWelcome = false;
       paintWidget();
@@ -141,7 +145,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   } });
 
   function startVoice() {
-    let visibleText = "";
+    let visibleText = visiblePageContext();
     if (app.page === "education") {
       visibleText = learningContextLabel();
       if (state.lessonOpen) {
@@ -157,6 +161,14 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }
     return voice.start({ locale: app.lang, profile: effectiveProfile(), concept: state.lessonOpen ? selectedLesson().id : "cota",
       context: { page: app.page, visibleText, structured: window.__linaContext } });
+  }
+
+  function visiblePageContext() {
+    const screen = document.querySelector?.("#investor-screen");
+    if (!screen) return "";
+    return [...screen.querySelectorAll("h1, h2, h3, [aria-pressed='true'], select option:checked, [role='status']")]
+      .filter(node => !node.closest("[hidden], dialog:not([open]), #lina-widget"))
+      .map(node => node.textContent.trim()).filter(Boolean).join(" · ").slice(0, 1800);
   }
 
   function scrollChat(keepQuestion = false) {
@@ -261,7 +273,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     const conceptReply = definition?.text === previous?.content
       ? linaDefinition(text, lang, { teen: schoolChat(), repeated: true }) : definition;
     if (app.page === "education") {
-      const guidance = explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
+      const suggestedReply = linaPageAnswer(app.page, text, lang);
+      const guidance = suggestedReply ? { text: suggestedReply }
+        : explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
         : conceptReply ? { text: conceptReply.text, id: conceptReply.concept }
         : study.help(lang) ?? { text: replyForLearning(text, lang), id: state.lessonOpen ? selectedLesson().id : null };
       addLearningMessages({ role: "user", content: text }, { role: "assistant", content: guidance.text, lang, tip: guidance.id });
@@ -270,11 +284,20 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }
     state.chatHistory.push({ role: "user", content: text });
     const statementTopic = app.page === "statement" || /extrato|statement|central fiscal|tax center|imposto retido|withholding/i.test(text);
-    const directReply = conceptReply ?? linaNavigationAnswer(text, lang);
+    const suggestedReply = linaPageAnswer(app.page, text, lang);
+    const directReply = suggestedReply ? { text: suggestedReply } : !policyQuestion && (conceptReply ?? linaNavigationAnswer(text, lang));
     const statementReply = !directReply && !tourLocale && !selectedArea && statementTopic ? statementAnswer?.(text, lang) : null;
     if (directReply) {
+      state.chatLoading = true;
+      redraw();
+      await new Promise(resolve => setTimeout(resolve, 550));
+      state.chatLoading = false;
       state.chatHistory.push({ role: "assistant", content: directReply.text, lang, page: directReply.page });
     } else if (statementReply) {
+      state.chatLoading = true;
+      redraw();
+      await new Promise(resolve => setTimeout(resolve, 550));
+      state.chatLoading = false;
       state.chatHistory.push({ role: "assistant", content: statementReply, lang });
     } else if (tourLocale || area) {
       const content = area ? area[lang === "en" ? 4 : 3] : localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
@@ -282,6 +305,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     } else {
       state.chatLoading = true;
       redraw(); scrollChat();
+      const startedAt = performance.now();
       const screen = app.page;
       const history = state.chatHistory.slice(-8);
       const concept = app.page === "education" ? selectedLesson().id : "cota";
@@ -290,7 +314,8 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       try {
         turn = await assistantTurn({screen, question:text, locale:lang,
           history: history.map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
-          context: { screen, data: screen === 'trust' ? { hasPreview: Boolean(window.__damluPreview) } : {} },
+          context: { screen, data: window.__linaContext?.screen === screen ? window.__linaContext.data : {} },
+          visibleText: visiblePageContext(),
           preview:screen === "trust" ? window.__damluPreview : undefined,
           concept, audience:effectiveProfile(), ...fixture}, { withSource: true });
       } catch {
@@ -299,6 +324,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
           "A consulta às fontes está indisponível. Tente novamente em Documentos e ajuda.", policy:{sources:[]} }
           : { reply: shareExample ?? localLinaAnswer(text, screen, lang, history), source: "local" };
       } finally {
+        await new Promise(resolve => setTimeout(resolve, Math.max(0, 550 - (performance.now() - startedAt))));
         state.chatLoading = false;
       }
       const content = turn.policy ? turn.reply : resolveLinaReply(text, screen, lang, history, turn.reply);
@@ -396,6 +422,12 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   function renderWidget(hint, area, guiding = false) {
     const inLearning = app.page === "education";
     const inSession = inLearningSession();
+    const currentContext = [app.page, globalThis.location?.hash ?? "", visiblePageContext(),
+      document.querySelector?.(".trail-step")?.dataset.key ?? ""].join("|");
+    if (currentContext !== calloutContext) {
+      calloutContext = currentContext;
+      calloutDismissed = false;
+    }
     const animation = presenceState(hint, guiding);
     const wrong = inLearning && failedAnswer();
     const callout = wrong ? T("Quer entender por que errou?", "Want to understand what went wrong?")
@@ -447,7 +479,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       </div>
 
       <div id="lina-companion-bar" class="lina-companion-bar">
-        <button type="button" class="lina-dock-callout" data-action="lina-callout" aria-controls="lina-chat-panel" ${state.widgetOpen || (!wrong && hint?.reveal) ? "hidden" : ""}>${esc(callout)}</button>
+        <button type="button" class="lina-dock-callout" data-action="lina-callout" aria-controls="lina-chat-panel" ${state.widgetOpen || calloutDismissed || (!wrong && hint?.reveal) ? "hidden" : ""}>${esc(callout)}</button>
         <button type="button" class="lina-portrait-button" data-key="lina-dock-trigger" data-action="open-lina"
           aria-controls="lina-chat-panel" aria-expanded="${state.widgetOpen}"
           aria-label="${inSession ? T("Pedir dica à Lina", "Ask Lina for a tip") : T("Conversar com a Lina", "Chat with Lina")}">
@@ -797,6 +829,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (action === "lina-callout") {
       const wrong = app.page === "education" && failedAnswer();
       const welcome = showWelcome;
+      calloutDismissed = true;
       openChat(el);
       if (wrong || inLearningSession() && !welcome) {
         const question = wrong ? learningQuestion() : T("Me ajude com esta etapa.", "Help me with this step.");

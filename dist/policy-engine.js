@@ -87,11 +87,16 @@ function conclusion(topic, part, source, locale, feeSource) {
     const fee = dollars(feeSource?.excerpt ?? source.excerpt);
     if (!fee) return null;
     const charge = currency(cents(fee));
-    if (topic === 'fee') return choose(locale,`A conversão fictícia cobra ${charge} por operação, após a conversão e antes da compra de cotas.`,`The fictional conversion charges ${charge} per transaction, after conversion and before purchase.`);
+    if (topic === 'fee') return choose(locale,`No cálculo da conversão, a tarifa é ${charge} por operação, depois da conversão e antes da compra de cotas.`,`The conversion calculation includes a ${charge} fee per transaction, after exchange and before share purchase.`);
     const gross = dollars(part);
     if (dollarCount(part) !== 1 || !gross || cents(gross) < cents(fee) || !/total convertido.*menos a tarifa/i.test(source.excerpt)) return null;
     const remainder = currency(cents(gross)-cents(fee));
     return choose(locale,`Após a tarifa de ${charge}, sobram ${remainder} para a compra de cotas.`,`After the ${charge} fee, ${remainder} remains for purchasing shares.`);
+  }
+  if (topic === 'kyc-documents' && KYC_ITEMS.every(item => normalize(source.excerpt).includes(normalize(item.pt)))) {
+    return choose(locale,
+      'A etapa de Cadastro pede ficha cadastral, comprovante de endereço e declaração de origem dos recursos.',
+      'Verification asks for a registration form, proof of address and a declaration of the source of funds.');
   }
   return locale === 'en' ? source.answerEn ?? source.excerpt : source.excerpt;
 }

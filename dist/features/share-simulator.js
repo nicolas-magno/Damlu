@@ -67,37 +67,42 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
         T(`O spread de ${percent(FEE_SCHEDULE.spreadBps / 100)} leva a cotação de ${money(q.quoteBRL)} a ${money(q.effectiveQuoteBRL)} por dólar.`, `The ${percent(FEE_SCHEDULE.spreadBps / 100)} spread takes the exchange rate from ${money(q.quoteBRL)} to ${money(q.effectiveQuoteBRL)} per dollar.`)],
       [T("Tarifa fixa", "Fixed fee"), usd(q.usdBeforeFee), usd(q.usdForShares), q.usdBeforeFee, q.usdForShares,
         T(`A tarifa deste cenário desconta ${usd(q.feeUSD)} do saldo em dólares.`, `This scenario deducts a ${usd(q.feeUSD)} fee from the dollar balance.`)],
-      [T("Divisão por cota", "Division by share price"), usd(q.usdForShares),
+      [T("Preço por cota", "Share price"), usd(q.usdForShares),
         T(`${count(q.usdForShares / q.sharePriceUSD)} cotas teóricas`, `${count(q.usdForShares / q.sharePriceUSD)} theoretical shares`),
         q.usdForShares, q.usdForShares,
-        T(`Divido o saldo líquido pelo preço unitário de ${usd(q.sharePriceUSD)}.`, `I divide the net balance by the ${usd(q.sharePriceUSD)} share price.`)],
+        T(`O saldo líquido de ${usd(q.usdForShares)} dividido pelo preço de ${usd(q.sharePriceUSD)} resulta em ${count(q.usdForShares / q.sharePriceUSD)} cotas teóricas. Esta etapa não desconta dinheiro.`, `The net balance of ${usd(q.usdForShares)} divided by the ${usd(q.sharePriceUSD)} share price gives ${count(q.usdForShares / q.sharePriceUSD)} theoretical shares. This step does not deduct money.`)],
       [T("Cotas inteiras + saldo", "Whole shares + remainder"), usd(q.usdForShares),
         T(`${count(q.shares)} cotas + ${usd(q.residualUSD)}`, `${count(q.shares)} shares + ${usd(q.residualUSD)}`),
-        q.usdForShares, cotasUSD,
-        T(`As cotas inteiras usam ${usd(cotasUSD)} e sobram ${usd(q.residualUSD)} em saldo.`, `Whole shares use ${usd(cotasUSD)}, leaving ${usd(q.residualUSD)} as cash.`)]
+        q.usdForShares, q.usdForShares,
+        T(`${count(q.shares)} cotas inteiras × ${usd(q.sharePriceUSD)} = ${usd(cotasUSD)} aplicados. Os ${usd(q.residualUSD)} restantes continuam em saldo; não são uma taxa.`, `${count(q.shares)} whole shares × ${usd(q.sharePriceUSD)} = ${usd(cotasUSD)} allocated. The remaining ${usd(q.residualUSD)} stays as cash; it is not a fee.`)]
     ];
   }
 
   function waterfall(q, lines) {
-    const scale = value => 130 * value / (q.inputBRL / q.quoteBRL);
-    const y = value => 148 - scale(value);
-    const bars = lines.map(([, , , before, after], index) => {
-      const x = 12 + 52 * index;
-      const top = y(Math.max(before, after));
-      const end = y(after);
-      const height = Math.max(2, Math.abs(scale(after - before)));
+    const grossUSD = q.inputBRL / q.quoteBRL;
+    const scale = value => 160 * value / grossUSD;
+    const y = value => 192 - scale(value);
+    const bars = lines.map(([label, , , , after], index) => {
+      const x = 70 + 84 * index;
+      const allocated = index === 5 ? q.shares * q.sharePriceUSD : after;
+      const remainder = index === 5 ? q.residualUSD : 0;
       return `<g data-action="share-chart-step" data-key="chart-${index}" data-share-step="${index}">
-        <rect class="share-chart-hit" x="${x - 8}" width="48" height="176"/>
-        <rect class="share-bar${index === ui.step ? " active" : ""}" x="${x}" y="${top}" width="30" height="${height}" rx="2"/>
-        ${index < lines.length - 1 ? `<path d="M${x + 30} ${end}h22" />` : ""}
-        <text x="${x + 15}" y="167" text-anchor="middle">${index + 1}</text></g>`;
+        <title>${esc(label)}: ${usd(after)} · ${percent(after / grossUSD * 100)}</title>
+        <rect class="share-chart-hit" x="${x - 12}" width="72" height="224"/>
+        <rect class="share-bar${index === ui.step ? " active" : ""}" x="${x}" y="${y(allocated)}" width="48" height="${scale(allocated)}" rx="3"/>
+        ${remainder > 0 ? `<rect class="share-bar-remainder" x="${x}" y="${y(after)}" width="48" height="${scale(remainder)}"/>` : ""}
+        <text x="${x + 24}" y="${y(after) - 10}" text-anchor="middle">${percent(after / grossUSD * 100)}</text>
+        <text x="${x + 24}" y="214" text-anchor="middle">${index + 1}</text></g>`;
     }).join("");
     return `<section class="surface share-flow"><h2>${T("Do real à cota, etapa por etapa", "From reais to shares, step by step")}</h2>
-      <p class="muted">${T("Valores em USD e percentuais sobre o aporte à cotação comercial.", "USD amounts and percentages of the deposit at the commercial rate.")}</p>
-      <svg viewBox="0 0 320 176" aria-hidden="true">${bars}</svg>
+      <p class="muted">${T("Altura = valor que resta em cada etapa. Para comparar, todos os valores estão em USD, usando a cotação comercial no início. Os custos reduzem o saldo; dividir por cota não gera um novo desconto.", "Height = value remaining at each step. All values use USD for comparison, starting at the commercial exchange rate. Costs reduce the balance; dividing by the share price does not deduct money.")}</p>
+      <div class="share-chart-scroll"><svg viewBox="0 0 580 228" aria-hidden="true">
+        ${[0, .5, 1].map(ratio => `<path d="M58 ${y(grossUSD * ratio)}H570"/><text x="48" y="${y(grossUSD * ratio) + 4}" text-anchor="end">${percent(ratio * 100)}</text>`).join("")}
+        ${bars}</svg></div>
+      <p class="share-chart-legend"><span>${T("Saldo / valor aplicado", "Balance / allocated value")}</span><span>${T("Sobra em dinheiro na etapa 6", "Cash remainder at step 6")}</span></p>
       <div class="share-steps" role="group" aria-label="${T("Etapas do gráfico", "Chart steps")}">${lines.map(([label, , , , after], index) =>
         `<button type="button" class="tab ${index === ui.step ? "active" : ""}" aria-controls="share-step-value" aria-pressed="${index === ui.step}" data-share-step="${index}">${index + 1}. ${label}<br><small>${usd(after)} · ${percent(after / (q.inputBRL / q.quoteBRL) * 100)}</small></button>`).join("")}</div>
-      <p id="share-step-value" role="status"><b>${lines[ui.step][0]}</b> · ${lines[ui.step][1]} → ${lines[ui.step][2]}</p></section>`;
+      <div id="share-step-value" role="status"><b>${ui.step + 1}. ${lines[ui.step][0]}</b><p>${lines[ui.step][1]} → ${lines[ui.step][2]}</p><p>${lines[ui.step][5]}</p></div></section>`;
   }
 
   function checklist() {
@@ -188,8 +193,8 @@ export function createShareSimulator({ app, $, T, esc, fmtMoney, investor, shell
 
   async function onClick(element) {
     const { shareScenario, shareStep, action } = element.dataset;
-    if (shareScenario !== undefined) ui.scenario = Number(shareScenario);
-    else if (shareStep !== undefined) ui.step = Number(shareStep);
+    if (shareScenario !== undefined && [0, 1, 2].includes(Number(shareScenario))) ui.scenario = Number(shareScenario);
+    else if (shareStep !== undefined && /^[0-5]$/.test(shareStep)) ui.step = Number(shareStep);
     else if (action === "share-copy") {
       const input = $("#share-url");
       try {

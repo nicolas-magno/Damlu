@@ -23,9 +23,9 @@ test('offline Lina routes a question without inventing rates or financial outcom
   assert.match(localLinaAnswer('Qual o valor exato do imposto em 2032?', 'home','pt'), /Dados fictícios|consultar uma pessoa|Extrato/);
   assert.equal(linaTourLocale('Lina, me explique tudo sobre a aplicação'), 'pt');
   assert.equal(linaTourLocale('Lina, tell me everything about the app'), 'en');
-  assert.match(localLinaAnswer('Lina, me explique tudo sobre a aplicação', 'home', 'pt'), /quatro etapas.*Portfólio.*Depósito Pix.*Câmbio/i);
-  assert.match(localLinaAnswer('Lina, tell me everything about the app', 'home', 'en'), /four steps.*Portfolio.*Pix deposit.*Currency exchange/i);
-  assert.match(localLinaAnswer('Qual investimento você recomenda comprar?', 'assets', 'pt'), /não recomendo investimentos/i);
+  assert.match(localLinaAnswer('Lina, me explique tudo sobre a aplicação', 'home', 'pt'), /Portfólio.*Investir.*Pix.*Carteira.*Extrato/i);
+  assert.match(localLinaAnswer('Lina, tell me everything about the app', 'home', 'en'), /Portfolio.*Invest.*Pix.*Wallet.*Statement/i);
+  assert.match(localLinaAnswer('Qual investimento você recomenda comprar?', 'assets', 'pt'), /Não posso recomendar um investimento/i);
   assert.match(localLinaAnswer('Should I share my private key?', 'trust', 'en'), /Never share passwords/i);
   assert.equal(linaAreas.length, 12);
   assert.equal(linaAreaForQuestion('Quero entender o Câmbio')?.[0], 'simulation');

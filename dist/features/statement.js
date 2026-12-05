@@ -179,6 +179,8 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const tax = /impost|tribut|tax return|withhold|taxes|income tax/.test(query);
     const key = /taxa|tarifa|custo|fee/.test(query) ? "fee"
       : /rendi|rendeu|ganh|perd|return|earn|gain|performance/.test(query) ? "performance"
+      : /cambio|exchange|fx/.test(query) ? "fx"
+      : /ativo|asset/.test(query) ? "asset"
       : /saldo|patrimonio|balance/.test(query) ? "closing"
       : /aporte|deposit|contribution/.test(query) ? "contribution"
       : /resgate|redemption/.test(query) ? "redemption" : null;
@@ -195,8 +197,11 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       const year = Number(period?.slice(0, 4) ?? ui.year);
       const report = fiscalSummary(state, year, convert);
       const value = new Intl.NumberFormat(en ? "en-US" : "pt-BR", { style: "currency", currency: "BRL" }).format(report.withholding);
-      return say(`Imposto retido registrado na Central Fiscal da conta demonstrativa em ${year}: ${value}.`,
-        `Withholding recorded for the demo account in the Tax Center in ${year}: ${value}.`);
+      const sources = report.entries.filter(entry => entry.kind === "withholding-tax").map(entry => entry.id);
+      if (!sources.length) return say(`A Central Fiscal não tem registros de imposto retido em ${year}.`,
+        `The Tax Center has no withholding records for ${year}.`);
+      return say(`Imposto retido registrado na Central Fiscal em ${year}: ${value}. Linhas de origem: ${sources.join(", ")}.`,
+        `Withholding recorded in the Tax Center for ${year}: ${value}. Source records: ${sources.join(", ")}.`);
     }
     const { rows, fixture } = statementData(state);
     const selected = selectedRow(rows);
@@ -204,11 +209,17 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const matching = rows.filter(row => row.period.startsWith(range));
     const value = key === "closing" ? matching.at(-1)?.closing
       : matching.length ? matching.reduce((total, row) => total + (["fee", "redemption"].includes(key) ? -row[key] : row[key]), 0) : null;
-    if (value == null) return say("O extrato não tem um valor registrado para esse período.", "The statement has no recorded value for that period.");
+    if (value == null || !matching.some(row => row.entries.length)) return say("Não há registros suficientes no extrato para responder sobre esse período.", "The statement has insufficient records to answer for that period.");
     const labels = { performance: ["Variação líquida de ativos, câmbio e taxas", "Net change from assets, FX and fees"],
       closing: ["Patrimônio", "Portfolio value"], ...Object.fromEntries(components.map(([id, pt, english]) => [id, [pt, english]])) };
     const formatted = new Intl.NumberFormat(en ? "en-US" : "pt-BR", { style: "currency", currency: state.prefs.currency }).format(value);
-    return `${say(...labels[key])} · ${fixture?.[0].investor ?? say("Minha conta", "My account")} · ${range}: ${formatted}.`;
+    const sourceKey = key === "closing" ? null : key === "performance" ? "performance" : key;
+    const sources = matching.flatMap(row => row.entries.filter(entry =>
+      sourceKey ? matchesSource(entry, sourceKey, state.prefs.currency) : entry.id === row.entries[0]?.id)
+      .map(entry => entry.id));
+    const reference = sources.length ? say(` Linhas de origem: ${[...new Set(sources)].join(", ")}.`,
+      ` Source records: ${[...new Set(sources)].join(", ")}.`) : "";
+    return `${say(...labels[key])} · ${fixture?.[0].investor ?? say("Minha conta", "My account")} · ${range}: ${formatted}.${reference}`;
   }
 
   function contextData() {
@@ -219,7 +230,8 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     const report = fiscalSummary(state, ui.year, convert);
     return { period: row.period, profile: data.fixture?.[0].investor ?? "Minha conta / My account",
       currency: state.prefs.currency, closing: row.closing, performance: row.performance, fees: -row.fee,
-      deposits: row.contribution, redemptions: -row.redemption, taxYear: ui.year, withholdingBRL: report.withholding };
+      deposits: row.contribution, redemptions: -row.redemption, taxYear: ui.year, withholdingBRL: report.withholding,
+      sourceRecords: row.entries.map(entry => entry.id).slice(0, 8).join(", ") };
   }
 
   function renderPerformance(state) {
@@ -251,7 +263,6 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       <button type="button" class="btn outline" data-statement-demo="" aria-pressed="${!ui.demo}">${T("Minha conta", "My account")}</button>
     </div>
     ${renderChart(rows, row, prefs)}
-    ${fixture && !prefs.private && rows.indexOf(row)>0 ? `<damlu-scenario data-model="regime-hurst" data-seed="${["ana","bruno","clara"].indexOf(ui.demo)}" data-days="${21*(1+rows.indexOf(row))}"><button class="btn outline">${T("Analisar regime do câmbio fictício","Analyze fictional FX regime")}</button> <output></output></damlu-scenario>` : ""}
     <div class="statement-columns">
       <section class="surface portfolio-surface"><div class="portfolio-card-title"><h2>${T("Resumo de", "Summary for")} ${month(row.period)}</h2><img class="statement-lina" src="${image("rosto")}" alt="Lina"></div>
         <p>${narration(row, prefs)}</p>

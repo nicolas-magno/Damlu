@@ -192,6 +192,9 @@ try {
   await voiceButton.waitFor();
   assert.equal(await page.evaluate(() => window.mockVoiceStopped), true);
   await chat.getByRole('button', { name: 'Fechar conversa' }).click();
+  assert.equal(await page.getByRole('button', { name: 'Como leio meu extrato?' }).count(), 0);
+  await page.getByRole('button', { name: 'Central Fiscal' }).click();
+  await page.getByRole('button', { name: 'Como leio meu extrato?' }).waitFor();
   await visit('trust');
   console.log('Lina · balão do Extrato, início e encerramento da voz e recuperação após recusa do microfone');
 

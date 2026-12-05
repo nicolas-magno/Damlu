@@ -120,7 +120,8 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
 .pix-timer[data-tone="yellow"] { background: #f9e6ad; }
 .pix-timer[data-tone="red"] { background: #fce0da; color: #8c2d23; }
 
-.share-simulator { display: grid; gap: 1rem; }
+.share-simulator { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.share-simulator > * { min-width: 0; }
 .share-simulator h2 { font-size: clamp(1.25rem, 2.5vw, 1.75rem); }
 .share-scenarios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
 .share-scenarios button {
@@ -138,15 +139,24 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
 .share-scenarios button[aria-pressed="true"] { background: #e4f3e9; border-color: #357f6f; }
 .share-scenarios button span { font-size: .8rem; }
 .share-flow svg { display: block; width: min(100%, 38rem); margin: auto; }
+.share-chart-scroll { overflow-x: auto; }
+.share-chart-scroll svg { min-width: 34rem; }
 .share-flow svg path { stroke: #698c81; stroke-dasharray: 3 3; fill: none; }
 .share-flow svg text { font-size: 11px; fill: var(--ink); }
 .share-flow [data-share-step] { cursor: pointer; }
 .share-chart-hit { fill: transparent; }
 .share-bar { fill: #558d7f; }
 .share-bar.active { fill: #964723; }
-.share-steps { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
-.share-steps .tab { min-height: 42px; }
-#share-step-value { margin-bottom: 0; }
+.share-bar-remainder { fill: #d99a35; }
+.share-chart-legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .85rem; }
+.share-chart-legend span::before { content: ""; display: inline-block; width: .75rem; height: .75rem; background: #558d7f; margin-right: .4rem; }
+.share-chart-legend span:last-child::before { background: #d99a35; }
+.share-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: 1rem 0; }
+.share-steps .tab { min-height: 58px; text-align: left; white-space: normal; }
+@media (max-width: 600px) { .share-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.share-steps .tab:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+#share-step-value { margin-bottom: 0; padding: 1rem; border-left: 3px solid #964723; background: #f7faf8; }
+#share-step-value p { margin: .5rem 0 0; }
 .share-receipt-lines { margin: 0 0 1rem; padding-inline-start: 1.35rem; }
 .share-receipt-lines li { padding: .45rem 0; border-bottom: 1px solid var(--line); }
 .share-receipt-lines li > * { display: block; }
