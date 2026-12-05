@@ -5,6 +5,8 @@ import { courseAudiences, courseLessons } from "./learning-courses.js";
 import { advancedChecks, beginnerChecks, levelNames, placementQuestions, placementResult } from "./learning-levels.js";
 import { cleanStudy, emptyStudy, localDay, nextReviewItems, notebookLimit, reviewXp, studyQueue, updateCard, validDay } from "./learning-practice.js";
 import { courseStories } from "./learning-stories.js";
+import { cleanPractice } from "./learning-skills.js";
+import { cleanJourney, createJourneyActions, nextJourneyPractice } from "./lesson-journey.js";
 
 export function lessonQuestion(id, index, phase, audience, level = "intermediate") {
   const base = learningAssessments[id][audience];
@@ -34,7 +36,7 @@ export function gradeLessonChoice(question, choice) {
 }
 
 const blankLesson = () => ({
-  pre: null, explained: false, post: null, practice: [null, null], challenge: null, reviews: [null, null]
+  pre: null, explained: false, post: null, practice: [null, null], practiceAssisted: [null, null], challenge: null, reviews: [null, null]
 });
 
 export function reviewPoints(record) {
@@ -51,7 +53,7 @@ export function lessonPhase(record) {
   if (record.practice.includes(null)) return "practice";
   if (!record.challenge && record.practice.every(Boolean)) return "challenge";
   if (reviewPoints(record).some(index => record.reviews[index] === null)) return "review";
-  return "summary";
+  return record.journey?.items.some(item => !item.done) ? "application" : "summary";
 }
 
 export function lessonMetrics(record) {
@@ -125,15 +127,17 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
     for (const id of order) {
       const record = raw?.lessons?.[id];
       const pre = cleanAssessment(record?.pre);
-      if (!pre) continue;
-      const explained = record.explained === true;
+      const journey = cleanJourney(record?.journey, id);
+      if (!pre && !journey) continue;
+      const explained = Boolean(pre) && record.explained === true;
       const post = explained ? cleanAssessment(record.post) : null;
       const practice = post ? cleanAnswers(record.practice) : [null, null];
       lessons[id] = {
-        pre, explained, post, practice, level: Object.hasOwn(levelNames, record.level) ? record.level : "intermediate",
+        pre, explained, post, practice, practiceAssisted: cleanAnswers(record.practiceAssisted), level: Object.hasOwn(levelNames, record.level) ? record.level : level ?? "intermediate",
         challenge: practice.every(Boolean) ? cleanAssessment(record.challenge) : null,
         reviews: practice.includes(null) ? [null, null] : cleanAnswers(record.reviews)
       };
+      if (journey) lessons[id].journey = journey;
       if (lessonPhase(lessons[id]) === "summary" && validDay(record.completedOn)) {
         lessons[id].completedOn = record.completedOn;
       }
@@ -184,6 +188,7 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
       const level = placementResult(audience, course.placement)?.level;
       if (!level || !courseLessons(audience, level).includes(id)) return current;
       const prior = course.lessons[id] ?? blankLesson();
+      if (nextJourneyPractice(prior)) return current;
       if (!prior.pre && id !== nextCourseLesson(audience, course.lessons, level)) return current;
       const stage = lessonPhase(prior);
       const retry = phase === "review" && stage === "summary";
@@ -203,6 +208,7 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
         if (phase === "review" && (!reviewPoints(prior).includes(index) || answers[index] === true)) return current;
         answers[index] = value;
         next = { ...prior, [phase === "practice" ? "practice" : "reviews"]: answers };
+        if (phase === "practice") next.practiceAssisted = [0, 1].map(point => point === index ? prior.practiceAssisted?.[index] === true : prior.practiceAssisted?.[point] ?? null);
       } else return current;
 
       if (stage !== "summary" && lessonPhase(next) === "summary") next.completedOn = localDay(now());
@@ -228,6 +234,9 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
   }
 
   return {
+    ...createJourneyActions({ update, freshLesson: blankLesson, now, lessonPhase, courseLessons, placementResult }),
+    snapshot: () => structuredClone({ version: 2, ...state }),
+    reload() { state = load() ?? state; },
     get() {
       const audience = state.audience;
       const course = state.courses[audience] ?? freshCourse("adult");
@@ -235,6 +244,14 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
       return { audience, selected: course.selected, lessons: course.lessons, placement, placementCount: course.placement.length, study: course.study };
     },
     lesson: id => state.courses[state.audience]?.lessons[id] ?? blankLesson(),
+    markPracticeHelp(id, index) {
+      update(current => {
+        const audience = current.audience, course = current.courses[audience], prior = course?.lessons[id];
+        if (!prior || lessonPhase(prior) !== "practice" || prior.practice.indexOf(null) !== index || prior.practiceAssisted?.[index] === true) return current;
+        const practiceAssisted = [0, 1].map(point => point === index ? true : prior.practiceAssisted?.[point] ?? null);
+        return { ...current, courses: { ...current.courses, [audience]: { ...course, lessons: { ...course.lessons, [id]: { ...prior, practiceAssisted } } } } };
+      });
+    },
     select(selected) {
       const audience = state.audience;
       if (!audience) return false;
@@ -331,6 +348,13 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
         if (text || current.tips.length) notes[id] = { ...current, text };
         else delete notes[id];
         return { ...study, notes };
+      }));
+    },
+    recordPractice(attempt) {
+      return Boolean(updateStudy(({ study }, level, _today, audience) => {
+        const cleaned = cleanPractice([attempt], courseLessons(audience, level));
+        if (!cleaned.length || study.practice.some(item => item.id === attempt.id)) return null;
+        return { ...study, practice: [...study.practice, cleaned[0]].slice(-80) };
       }));
     },
     saveTip(id, value) {

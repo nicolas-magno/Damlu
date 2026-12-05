@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { placementQuestions } from '../dist/learning-levels.js';
 import { lessonQuestion } from '../dist/learning-trail.js';
 import { courseStories } from '../dist/learning-stories.js';
+import { finishPracticalSteps, mockLearningAssessments } from './learning-journey-helpers.mjs';
 
 export async function finishPlacement(page, audience, correct = 3, start = 0) {
   for (const [index, question] of placementQuestions[audience].entries()) {
@@ -29,6 +30,7 @@ function fullyOnScreen(locator) {
 }
 
 export async function checkLearningJourney(page, base) {
+  await mockLearningAssessments(page);
   const { button, visit } = controls(page, base);
   await visit('education');
   await page.getByRole('heading', { name: 'Escolha sua trilha' }).waitFor();
@@ -46,13 +48,13 @@ export async function checkLearningJourney(page, base) {
   await page.getByRole('heading', { name: 'Cotas e suas escolhas' }).waitFor();
   assert.equal(await page.locator('[data-lesson="risk"]').isEnabled(), false);
   const step = page.locator('.trail-step');
-  const explain = () => page.locator('[data-action="to-post"]').click();
+  const explain = async () => { await page.locator('[data-action="to-post"]').click(); await finishPracticalSteps(page); };
   const choice = async name => {
     assert.equal(await step.getByRole('textbox').count(), 0);
     await step.getByRole('radio', { name, exact: true }).check();
     await page.locator('[data-action="check-trail-choice"]').click();
   };
-  const proceed = () => page.locator('[data-action="continue-trail"]').click();
+  const proceed = async () => { await page.locator('[data-action="continue-trail"]').click(); await finishPracticalSteps(page); };
   const desktop = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.locator('[data-action="open-learning-review"]').count(), 0);
@@ -64,7 +66,8 @@ export async function checkLearningJourney(page, base) {
   await step.getByRole('heading', { name: 'Mini aula' }).waitFor();
   await step.getByText(/Uma cota representa uma fração/).waitFor();
   assert.equal(await step.getByRole('radio').count(), 0);
-  await button('Começar quiz').click();
+  await button('Começar tarefa').click();
+  await finishPracticalSteps(page);
   assert.equal(await page.locator('[data-action="check-trail-choice"]').isEnabled(), false);
   await button('Pedir dica à Lina').click();
   assert.equal(await step.getByText(/O que ela passa a ter/).isVisible(), true);
@@ -160,7 +163,8 @@ export async function checkLearningJourney(page, base) {
   assert.equal(await page.getByRole('heading', { name: 'Um mundo digital' }).evaluate(el => el === document.activeElement), true);
   await page.locator('.investor-locale [data-lang="en"]').click();
   await page.locator('[data-lesson="budget"]').click();
-  await button("Start quiz").click();
+  await button("Start task").click();
+  await finishPracticalSteps(page);
   await choice("I don't know yet");
   await proceed();
   await step.getByText(/two jars at the stand/).waitFor();
@@ -255,13 +259,15 @@ export async function checkStudyEnhancements(page, base) {
     await button('Trilha').click();
 
     await page.locator('[data-lesson="risk"]').click();
-    await button('Começar quiz').click();
+    await button('Começar tarefa').click();
+    await finishPracticalSteps(page);
     for (const [phase, index] of [['pre'], ['post'], ['practice', 0], ['practice', 1], ['challenge']]) {
       const item = lessonQuestion('risk', index, phase, 'adult', 'intermediate');
       await page.locator('input[name="trail-choice"]').nth(item.correct).check();
       await action('check-trail-choice').click();
       await action('continue-trail').click();
-      if (phase === 'pre') await action('to-post').click();
+      await finishPracticalSteps(page);
+      if (phase === 'pre') { await action('to-post').click(); await finishPracticalSteps(page); }
     }
     await page.getByRole('button', { name: /^História disponível/ }).click();
     for (const [index, scene] of story.scenes.entries()) {

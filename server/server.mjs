@@ -6,6 +6,8 @@ import {PaymentService} from './payment-service.mjs';
 import {SuccessionService} from './succession-service.mjs';
 import {complianceSessionToken, openComplianceDemo, complianceReviewInput} from './compliance-reviews.mjs';
 import {localService} from './local-services.mjs';
+import {LearningService} from './learning-service.mjs';
+import {assessLearning} from './learning-assessment.mjs';
 
 import {decodeFixture, statementFixture} from './assistant-tools.mjs';
 import {answerLinaChat,resolveDeepSeekApiKey} from './lina-chat.mjs';
@@ -21,6 +23,7 @@ const env=Object.fromEntries(envText.split(/\r?\n/).map(line=>line.match(/^([A-Z
 let webhookSecret=process.env.PIX_WEBHOOK_SECRET||env.PIX_WEBHOOK_SECRET;
 if(!webhookSecret){webhookSecret=randomBytes(32).toString('hex');await appendFile(resolve(root,'.env'),`\nPIX_WEBHOOK_SECRET=${webhookSecret}\n`)}
 const service=new PaymentService({file:process.env.DAMLU_DATA_FILE||resolve(root,'data/payments.json'),webhookSecret});
+const learning = new LearningService(service.store);
 const port=Number(process.env.PORT||4173);
 const assistantPort=positiveSetting('DAMLU_ASSISTANT_PORT',8174);
 const publicOrigin=process.env.DAMLU_PUBLIC_ORIGIN||env.DAMLU_PUBLIC_ORIGIN;
@@ -121,7 +124,7 @@ const handler=async(req,res)=>{
       if (req.method !== 'POST') return send(res,405,{status:'invalid_input'},{Allow:'POST'});
       sameOrigin(req);
       requireJson(req);
-      const raw=await body(req, chat ? 10_000 : 40_000);
+      const raw=await body(req,40_000);
       const input=parseJson(raw);
       if (assistant) {
         checkAssistantTurn(input);
@@ -157,6 +160,19 @@ const handler=async(req,res)=>{
     }
     if(path.startsWith('/api/')){
       if(req.method!=='GET')sameOrigin(req);
+      if (path === '/api/learning/assess' && req.method === 'POST') {
+        await requireSession(req);
+        requireJson(req);
+        const result = await assessLearning(parseJson(await body(req,7000)),{apiKey:chatKey,groqKey:chatGroqKey});
+        return send(res,200,result);
+      }
+      if (path === '/api/learning' && ['GET','PUT'].includes(req.method)) {
+        const session = await requireSession(req);
+        if (req.method === 'GET') return send(res,200,await learning.read(session));
+        requireJson(req);
+        const result = await learning.save(session,parseJson(await body(req,512_000)));
+        return send(res,result.conflict ? 409 : 200,result);
+      }
       if(req.method==='POST'&&path==='/api/auth/incident-operator'){
         requireOperator(req);
         return send(res,200,{authorized:true});

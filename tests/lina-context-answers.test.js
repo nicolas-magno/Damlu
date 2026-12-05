@@ -87,6 +87,7 @@ test('Lina answers explicit real-money questions honestly and paraphrases docume
 test('learning chat teaches the active question and explains a wrong answer', async () => {
   const savedDocument = globalThis.document;
   const savedWindow = globalThis.window;
+  const savedFetch = globalThis.fetch;
   const records = new Map();
   const storage = { getItem: key => records.get(key), setItem: (key, value) => records.set(key, value) };
   const trail = createLearningTrail({ account: 'lina-learning-context', storage });
@@ -95,9 +96,17 @@ test('learning chat teaches the active question and explains a wrong answer', as
   const lesson = trail.get().selected;
   const question = lessonQuestion(lesson, undefined, 'pre', 'adult', trail.get().placement.level);
   const wrong = question.correct === 0 ? 1 : 0;
+  trail.startJourney(lesson, () => 0);
   const input = { value: '', focus() {} };
   globalThis.document = { addEventListener() {} };
   globalThis.window = { scrollTo() {}, __lina: null };
+  const requests = [];
+  globalThis.fetch = async (_url, options) => {
+    const turn = JSON.parse(options.body); requests.push(turn);
+    return { ok: true, json: async () => ({ source: 'deepseek', reply: turn.practice.submitted
+      ? `Você marcou ${question.options.pt[wrong]}. A alternativa correta é ${question.options.pt[question.correct]}.`
+      : 'Nesta pergunta, pense em participação e risco.' }) };
+  };
   try {
     const page = createEducationPage({ app: { lang: 'pt', page: 'education' }, learningAccount: 'lina-learning-context',
       learningStorage: storage, $: selector => selector === '#chat-input' ? input
@@ -107,9 +116,14 @@ test('learning chat teaches the active question and explains a wrong answer', as
     await page.onClick({ dataset: { action: 'start-lesson-quiz' } });
     await page.onClick({ dataset: { action: 'open-lina' } });
     await page.onClick({ dataset: { action: 'learning-chat-hint' } });
+    await new Promise(resolve => setTimeout(resolve, 600));
     assert.match(page.renderWidget(null, 'Aprender'), /Nesta pergunta.*pense em/s);
     await page.onClick({ dataset: { action: 'check-trail-choice' } });
     await page.onClick({ dataset: { action: 'learning-chat-hint' } });
+    await new Promise(resolve => setTimeout(resolve, 600));
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].practice.kind, 'quiz');
+    assert.equal(requests[1].practice.choice, wrong);
     const chat = page.renderWidget(null, 'Aprender');
     assert.match(chat, /Você marcou.*A alternativa correta é/s);
     assert.match(chat, new RegExp(question.options.pt[question.correct].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -117,5 +131,6 @@ test('learning chat teaches the active question and explains a wrong answer', as
   } finally {
     globalThis.document = savedDocument;
     globalThis.window = savedWindow;
+    globalThis.fetch = savedFetch;
   }
 });

@@ -48,7 +48,7 @@ export function renderLearningMap({ T, image, courseState, lessonRecord, lessonT
       const status = stats.remaining.length && stats.completed ? "review" : stats.completed ? "done" : id === next || lesson.pre ? "next" : "locked";
       const labels = {
         review: T("Revisar", "Review"), done: T("Concluída", "Complete"),
-        next: lesson.pre ? T("Retomar", "Resume") : T("Começar", "Start"), locked: T("Bloqueada", "Locked")
+        next: lesson.pre || lesson.journey ? T("Retomar", "Resume") : T("Começar", "Start"), locked: T("Bloqueada", "Locked")
       };
       const icons = { next: "▶", done: "✓", review: "↻", locked: "·" };
       return `<li data-key="node:${id}"><button type="button" class="learn-node" data-lesson="${id}" data-status="${status}"

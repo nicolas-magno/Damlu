@@ -5,6 +5,7 @@ import {voiceAssistantOverrides,createVoiceLearning,ingestVoiceTranscript} from 
 test('Lina se apresenta com voz feminina e pergunta conforme perfil e idioma',()=>{
   const pt=voiceAssistantOverrides('pt','teen','cota');
   assert.equal(pt.voice.voiceId,'Clara');
+  assert.equal(pt.model.maxTokens,2048,'Voice reserves output space for reasoning and the complete spoken answer');
   assert.match(pt.firstMessage,/sou a Lina/);
   assert.match(pt.model.messages[0].content,/adolescente de escola pública/);
   assert.match(pt.firstMessage,/\?/);

@@ -1,7 +1,7 @@
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage } from "../voice-errors.js";
 
-export function createLinaVoice({ T, onUpdate, onTranscript }) {
+export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vapi-sdk.js") }) {
   let session = null;
   let phase = "idle";
   let error = "";
@@ -46,7 +46,7 @@ export function createLinaVoice({ T, onUpdate, onTranscript }) {
     current.timeout = setTimeout(() => fail({ stage: "web-call-creation" }), 30_000);
     update("connecting");
     try {
-      const { default: Vapi } = await import("../vapi-sdk.js");
+      const { default: Vapi } = await loadClient();
       if (session !== current) return;
       const client = current.client = new Vapi(config.publicKey);
       const whileActive = callback => (...args) => { if (session === current) callback(...args); };
@@ -61,12 +61,6 @@ export function createLinaVoice({ T, onUpdate, onTranscript }) {
       client.on("error", failure => {
         if (failure?.type !== "audio-processing-setup-error") fail(failure);
       });
-      client.on("message", whileActive(message => {
-        if (message?.type !== "transcript" || message.transcriptType !== "final") return;
-        if (!["user", "assistant"].includes(message.role)) return;
-        const content = String(message.transcript ?? "").trim().slice(0, 1200);
-        if (content) onTranscript({ role: message.role, content, lang: locale });
-      }));
       const call = await startLinaSession(client, config.assistantId, locale, profile, concept, [], context);
       if (session !== current) await quietStop(client);
       else if (!call && phase === "connecting") fail({ stage: "web-call-creation" });

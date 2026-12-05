@@ -74,7 +74,7 @@ export function createHttpSecurity({ now = Date.now, trustedProxy, emit = () => 
     const tag = clientTag(ip);
     const path = url.pathname;
     const scope = path === '/api/health' ? 'health' : path.startsWith('/api/auth/') ? 'auth' :
-      path === '/api/chat' || path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
+      path === '/api/chat' || path === '/api/learning/assess' || path.startsWith('/v1/assistant/') ? 'assistant' : path.startsWith('/api/') || path.startsWith('/quant/') ? 'api' : 'static';
     const verify = req.method === 'POST' && ['/api/auth/verify','/api/auth/incident-operator'].includes(path)
       || req.method === 'GET' && path === '/api/incidents' && Boolean(req.headers.authorization);
     const result = {client:tag,ip,scope,requestId,verify,method:req.method,missKey:clientTag(path),retryAfter:0};
