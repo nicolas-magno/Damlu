@@ -1,4 +1,4 @@
-import { startLinaSession } from "../vapi-session.js";
+import { sendLinaVoicePage, startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage } from "../voice-errors.js";
 
 export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vapi-sdk.js") }) {
@@ -24,6 +24,20 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
     else { phase = "idle"; error = ""; }
   }
 
+  function syncPage(current) {
+    if (!current.connected || !current.page || current.lastPage === current.page) return;
+    try {
+      sendLinaVoicePage(current.client, current.page, current.locale);
+      current.lastPage = current.page;
+    } catch { /* The provider may have closed the connection during navigation. */ }
+  }
+
+  function setPage(page) {
+    if (!session) return;
+    session.page = page;
+    syncPage(session);
+  }
+
   async function start({ locale, profile, concept, context }) {
     if (session) return;
     const config = window.DAMLU_VAPI;
@@ -36,7 +50,7 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
       return;
     }
 
-    const current = {};
+    const current = { locale, page: context?.page, lastPage: context?.page, connected: false };
     session = current;
     const fail = failure => {
       if (session !== current) return;
@@ -52,6 +66,8 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
       const whileActive = callback => (...args) => { if (session === current) callback(...args); };
       client.on("call-start", whileActive(() => {
         clearTimeout(current.timeout);
+        current.connected = true;
+        syncPage(current);
         update("listening");
       }));
       client.on("call-end", whileActive(() => stop()));
@@ -69,5 +85,5 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
     }
   }
 
-  return { start, stop, phase: () => phase, error: () => error };
+  return { start, stop, setPage, active: () => session !== null, phase: () => phase, error: () => error };
 }

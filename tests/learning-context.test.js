@@ -31,7 +31,7 @@ test('the full explanation and the previously assessed answer remain distinguish
 
 test('contextual help reaches the actual model and cannot silently fall back to a generic lesson', async () => {
   let calls = 0;
-  const reply = 'Você previu 204 cotas para R$ 10.200. Vamos conferir os custos que reduzem o saldo antes de dividir pelo preço da cota.';
+  const reply = 'Você previu **204 cotas** para R$ 10.200. Vamos conferir os custos que reduzem o saldo antes de dividir pelo preço da cota.';
   const result = await answerLinaChat({ screen: 'education', question: 'Por que minha resposta estava errada?', practice }, {
     apiKey: 'test-secret', fetcher: async (_url, options) => {
       calls++; const { messages } = JSON.parse(options.body);
@@ -42,7 +42,7 @@ test('contextual help reaches the actual model and cannot silently fall back to 
       return completion(reply);
     }
   });
-  assert.equal(calls, 1); assert.equal(result.source, 'deepseek'); assert.equal(result.reply, reply);
+  assert.equal(calls, 1); assert.equal(result.source, 'deepseek'); assert.equal(result.reply, reply.replaceAll('**', ''));
   await assert.rejects(answerLinaChat({ screen: 'education', question: 'Me dê uma dica nesta etapa.', practice }), { status: 503 });
   await assert.rejects(answerLinaChat({ screen: 'home', question: 'Dica?', practice }), { status: 422 });
 });
@@ -53,9 +53,9 @@ test('Lina comments on the actual numerical response while code owns correctness
     const context = JSON.parse(messages[1].content);
     assert.equal(context.answer, '204'); assert.equal(context.calculation.answer, 197);
     assert.match(messages[0].content, /You are Lina/);
-    return completion({ summary: 'Você estimou 204 cotas, mas o saldo após os custos compra 197. Confira o IOF antes de converter.', correct: true, expected: 204 });
+    return completion({ summary: 'Você estimou **204 cotas**, mas o saldo após os custos compra *197*. Confira o IOF antes de converter.', correct: true, expected: 204 });
   } });
-  assert.equal(result.correct, false); assert.equal(result.expected, 197); assert.match(result.summary, /Você estimou 204/);
+  assert.equal(result.correct, false); assert.equal(result.expected, 197); assert.match(result.summary, /Você estimou 204 cotas, mas o saldo após os custos compra 197/);
   await assert.rejects(assessLearning({ ...practice, locale: 'pt' }), { status: 503 });
   await assert.rejects(assessLearning({ ...practice, locale: 'pt', answer: '' }), { status: 422 });
 });

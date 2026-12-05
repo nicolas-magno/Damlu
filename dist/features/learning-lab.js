@@ -4,7 +4,7 @@ import { learningCalculation, gradePrediction } from "../learning-calculations.j
 import { renderLearningLab } from "./learning-lab-view.js";
 import { learningContext, learningContextPrompt } from "../learning-context.js";
 
-export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice, onContinue }) {
+export function createLearningLab({ app, trail, $, T, esc, shell, onContinue }) {
   let state = null, generation = 0;
   const seen = new Set();
   const statuses = () => ({ unseen: T("Ainda sem evidência", "No evidence yet"), developing: T("Em desenvolvimento", "Developing"),
@@ -14,7 +14,7 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice, onC
     if (target === "#learning-lab-title") { window.scrollTo({ top: 0, behavior: "instant" }); $("#investor-main")?.scrollTo({ top: 0 }); }
     if (target === "#learning-lab-feedback") $(target)?.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
-  function clear() { generation++; state = null; stopVoice(); }
+  function clear() { generation++; state = null; }
   function attach(topic, task) {
     if (state?.topic === topic && state.taskId === task.id) return;
     generation++;
