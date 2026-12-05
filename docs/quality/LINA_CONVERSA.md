@@ -4,7 +4,7 @@ Data: 5 de dezembro de 2026.
 
 ## Falhas encontradas e correções
 
-- Aprender respondia localmente a qualquer mensagem com a posição na trilha. Mensagens digitadas agora chegam ao modelo com histórico; apenas os botões explícitos de dica/explicação usam a ajuda local da atividade.
+- Aprender respondia localmente a qualquer mensagem com a posição na trilha. Mensagens digitadas e ajuda contextual de quizzes e práticas agora chegam ao modelo com histórico por questão. As telas de estudo sem questão ativa mantêm sua orientação local.
 - O contexto da tela estava substituindo a intenção da pessoa. O prompt agora prioriza a última mensagem, acompanha mudanças de assunto e diferencia texto de chamada de voz.
 - A chave Groq configurada não era usada no chat, e a DeepSeek não estava configurada inicialmente. `DEEPSEEK_API` e `DEEPSEEK_KEY` são aceitas; DeepSeek tem prioridade, com Groq como alternativa. As chaves ficam no servidor.
 - O orçamento de resposta e o prazo eram curtos para respostas com raciocínio. A integração agora reserva espaço para raciocínio e texto final, com esforço baixo, prazo compatível e diagnóstico de falhas sem registrar perguntas ou credenciais.
@@ -25,6 +25,23 @@ Data: 5 de dezembro de 2026.
 Configure a chave no `.env` do servidor e reinicie o processo. Execute `npm test` para a suíte isolada, `node tests/lina-live-eval.mjs` para avaliar o modelo e `node tests/lina-browser-live.mjs` para o percurso real no navegador. Os dois últimos comandos usam a API e exigem chave e conectividade. Respostas generativas podem variar; a aprovação desta amostra não prova que qualquer pergunta futura terá resposta correta.
 
 Referências da integração: [DeepSeek — thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/) e [Groq — reasoning](https://console.groq.com/docs/reasoning).
+
+## Tarefas com quizzes e práticas integrados
+
+As práticas agora fazem parte da lição. A entrada mostra a mini aula e “Começar tarefa”. A partir daí, quizzes, cálculo e explicações escritas aparecem no mesmo percurso, com “Continuar” levando à próxima etapa. Não existem mais “Praticar este ponto” na trilha, botões de prática em Meu progresso, “Aplicar esta lição” ou seleção manual de modalidade.
+
+Cada lição recebe duas práticas distribuídas por sorteio entre as etapas do quiz. Cotas, risco e orçamento incluem cálculo e explicação; token, carteira e registro incluem duas situações de explicação. A ordem é criada uma vez, persistida e mantida ao retomar em outro dispositivo. A conclusão depende também de percorrer essas atividades; lições já concluídas antes da mudança continuam concluídas. Rascunhos, valores, feedback recebido e posição do percurso são preservados ao recarregar. Uma explicação editada precisa ser reavaliada antes de continuar. Um erro avaliado permite seguir com o ponto registrado para reforço, como no quiz.
+
+O contexto da Lina agora inclui também quizzes: público, nível, enunciado, alternativas e escolha marcada. O servidor reconstrói a pergunta usando o banco de questões, em vez de confiar em um enunciado recebido do cliente. Antes do envio, o contexto não traz o gabarito; depois, inclui a conferência da alternativa marcada. A ajuda do balão e do botão contextual chega ao modelo real em ambos os formatos. O teste real encontrou respostas do cálculo sendo repetidas no quiz seguinte; o histórico enviado ao modelo passou a ser separado por questão e o pedido de ajuda identifica o enunciado atual. O histórico visível da conversa continua disponível.
+
+Verificações desta integração:
+
+- `npm test`: 237 testes aprovados. O teste de domínio conclui todas as lições das duas trilhas nos três níveis, verifica bloqueios, retomada de uma prática antes do primeiro quiz, rascunho/avaliação e preservação do nível. Também confere 462 combinações de enunciado, alternativa e idioma reconstruídas do banco, antes e depois do envio.
+- `node tests/learning-browser.mjs`: nivelamento, mini aula, percurso misto com erro e revisão, troca adulto/adolescente e PT/EN, histórias, revisão espaçada, caderno e foco aprovados.
+- `node tests/learning-coach-browser.mjs`: ausência dos atalhos e seletores antigos, sequência mista, contexto correto da Lina em cada etapa, histórico separado por questão, rascunhos e avaliações após recarregar, conclusão, retomada em outro navegador e celular. No celular, confere que “Continuar” pode ser visto e acionado acima do espaço da Lina.
+- `node tests/learning-practice-live.mjs`: teste opcional com DeepSeek real para cada uma das sete questões de dois percursos completos: cotas/adulto/PT e orçamento/adolescente/EN, incluindo ajuda no balão, respostas certas e erradas e as quatro avaliações práticas. As respostas foram lidas para verificar vínculo com a pergunta e os números exibidos, além dos critérios automáticos. Evidências em `/tmp/damlu-learning-practice-live.json`.
+
+O roteiro com modelo real exige a chave do servidor e gera cobrança. A conferência de 462 contextos é determinística; a amostra de respostas generativas cobre os dois percursos descritos e não garante toda resposta futura.
 
 ## Contexto e avaliação nas práticas
 
@@ -62,7 +79,7 @@ Em 5 de dezembro, as seis perguntas da amostra passaram pelas verificações de 
 
 Na branch `feat/adaptive-learning`, a tela da trilha ganhou um próximo treino baseado nas habilidades em desenvolvimento e nos erros recentes. Meu progresso diferencia conclusão de lição, evidência independente e retenção após revisão. Cada conceito tem duas situações de explicação; repetir a mesma situação não soma outra evidência independente. Dicas e exemplos marcam o treino como assistido, e pedidos de ajuda nos exercícios ficam registrados para que um acerto com apoio não seja apresentado como compreensão independente. Registros antigos sem essa informação não são presumidos como independentes.
 
-A prática pode ser aberta pelo próximo treino, pelas habilidades em Meu progresso ou dentro da lição, com retorno ao ponto de origem. As duas formas de praticar são:
+A prática aparece dentro das tarefas, misturada às perguntas do quiz, conforme a integração descrita acima. As duas formas de praticar são:
 
 - Explorar e calcular: parâmetros de aporte, câmbio, tarifa, variação do ativo ou orçamento; previsão antes da conta; resultado explicado inclusive em perdas e saldos negativos. Cotas usam `simulate` de `dist/domain.js`, o mesmo motor da aplicação. A competência numérica é separada da compreensão de participação e risco.
 - Explicar com palavras próprias: avaliação real pelo provedor do servidor, rubrica visível, feedback por critério, outra situação e reavaliação com justificativa. O servidor escolhe a pergunta e os critérios; o texto do usuário não define a regra. Se o modelo falhar ou devolver um formato inválido, não há nota inventada e a explicação fica na tela para nova tentativa. Os saldos dos cenários de orçamento são conferidos por código.

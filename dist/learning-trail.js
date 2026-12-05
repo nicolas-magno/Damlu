@@ -6,6 +6,7 @@ import { advancedChecks, beginnerChecks, levelNames, placementQuestions, placeme
 import { cleanStudy, emptyStudy, localDay, nextReviewItems, notebookLimit, reviewXp, studyQueue, updateCard, validDay } from "./learning-practice.js";
 import { courseStories } from "./learning-stories.js";
 import { cleanPractice } from "./learning-skills.js";
+import { cleanJourney, createJourneyActions, nextJourneyPractice } from "./lesson-journey.js";
 
 export function lessonQuestion(id, index, phase, audience, level = "intermediate") {
   const base = learningAssessments[id][audience];
@@ -52,7 +53,7 @@ export function lessonPhase(record) {
   if (record.practice.includes(null)) return "practice";
   if (!record.challenge && record.practice.every(Boolean)) return "challenge";
   if (reviewPoints(record).some(index => record.reviews[index] === null)) return "review";
-  return "summary";
+  return record.journey?.items.some(item => !item.done) ? "application" : "summary";
 }
 
 export function lessonMetrics(record) {
@@ -126,15 +127,17 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
     for (const id of order) {
       const record = raw?.lessons?.[id];
       const pre = cleanAssessment(record?.pre);
-      if (!pre) continue;
-      const explained = record.explained === true;
+      const journey = cleanJourney(record?.journey, id);
+      if (!pre && !journey) continue;
+      const explained = Boolean(pre) && record.explained === true;
       const post = explained ? cleanAssessment(record.post) : null;
       const practice = post ? cleanAnswers(record.practice) : [null, null];
       lessons[id] = {
-        pre, explained, post, practice, practiceAssisted: cleanAnswers(record.practiceAssisted), level: Object.hasOwn(levelNames, record.level) ? record.level : "intermediate",
+        pre, explained, post, practice, practiceAssisted: cleanAnswers(record.practiceAssisted), level: Object.hasOwn(levelNames, record.level) ? record.level : level ?? "intermediate",
         challenge: practice.every(Boolean) ? cleanAssessment(record.challenge) : null,
         reviews: practice.includes(null) ? [null, null] : cleanAnswers(record.reviews)
       };
+      if (journey) lessons[id].journey = journey;
       if (lessonPhase(lessons[id]) === "summary" && validDay(record.completedOn)) {
         lessons[id].completedOn = record.completedOn;
       }
@@ -185,6 +188,7 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
       const level = placementResult(audience, course.placement)?.level;
       if (!level || !courseLessons(audience, level).includes(id)) return current;
       const prior = course.lessons[id] ?? blankLesson();
+      if (nextJourneyPractice(prior)) return current;
       if (!prior.pre && id !== nextCourseLesson(audience, course.lessons, level)) return current;
       const stage = lessonPhase(prior);
       const retry = phase === "review" && stage === "summary";
@@ -230,6 +234,7 @@ export function createLearningTrail({ storage, account, now = () => new Date() }
   }
 
   return {
+    ...createJourneyActions({ update, freshLesson: blankLesson, now, lessonPhase, courseLessons, placementResult }),
     snapshot: () => structuredClone({ version: 2, ...state }),
     reload() { state = load() ?? state; },
     get() {

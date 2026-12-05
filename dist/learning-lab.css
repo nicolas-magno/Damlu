@@ -41,8 +41,13 @@
 .learn-lab .trail-feedback summary { min-height: 44px; padding-block: .7rem; cursor: pointer; font-weight: 600; }
 .learn-lab [role="alert"] { margin-top: 1rem; color: #8a2e24; }
 .learn-lab .button-row { flex-wrap: wrap; }
+.learn-embedded-practice { margin-top: 0; padding-bottom: 5rem; }
+.learn-embedded-practice .learn-session-footer { margin-top: 1rem; }
+.learn-embedded-practice .learn-session-actions { justify-content: flex-end; }
 .learn-lab button { min-height: 44px; }
 @media (max-width: 540px) {
+  .learn-embedded-practice .learn-session-footer { position: static; padding: .75rem 0; margin-top: 1rem; }
+  .learn-embedded-practice .learn-session-footer-inner { max-width: 100%; }
   body:has(.app-shell[data-learning-lab]) { overflow: hidden; }
   .app-shell[data-learning-lab] { height: 100dvh; min-height: 0; overflow: hidden; }
   .app-shell[data-learning-lab] #investor-main { height: calc(100dvh - 7.5rem - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }

@@ -1,5 +1,6 @@
 import { coachExercise, coachText, coachTopics } from "./learning-coach-content.js";
 import { learningCalculation, numericTopics, gradePrediction } from "./learning-calculations.js";
+import { quizContext } from "./learning-quiz-context.js";
 
 export function practiceQuestion(topic, kind, locale, variant = 0) {
   if (kind !== "calculation") return coachText(coachExercise(topic, variant).question, locale);
@@ -13,6 +14,7 @@ export function practiceQuestion(topic, kind, locale, variant = 0) {
 
 const text = (value, max) => typeof value === "string" && value.length <= max;
 export function learningContext(raw, locale = "pt") {
+  if (raw?.kind === "quiz") return quizContext(raw, locale);
   if (!raw || typeof raw !== "object" || !Object.hasOwn(coachTopics, raw.topic) ||
       !["calculation", "explanation"].includes(raw.kind) || ![0, 1].includes(raw.variant ?? 0) ||
       !text(raw.answer ?? "", 1200)) throw new TypeError("Invalid learning context");

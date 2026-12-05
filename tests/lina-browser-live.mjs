@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {chromium} from 'playwright-core';
 import {finishPlacement} from './investor-browser.mjs';
 import {lessonQuestion} from '../dist/learning-trail.js';
+import {finishPracticalSteps} from './learning-journey-helpers.mjs';
 
 const port=Number(process.env.LINA_LIVE_PORT||4198),base=`http://127.0.0.1:${port}/`;
 const server=spawn(process.execPath,['server/server.mjs'],{env:{...process.env,PORT:String(port),DAMLU_DATA_FILE:`/tmp/damlu-lina-live-${process.pid}.json`},stdio:['ignore','pipe','pipe']});
@@ -37,6 +38,7 @@ try{
  await page.locator('[data-action="close-lina"]').click();
  await page.locator('[data-lesson="cota"]').first().click();
  await page.locator('[data-action="start-lesson-quiz"]').click();
+ await finishPracticalSteps(page);
  const q=lessonQuestion('cota',undefined,'pre','adult','intermediate');
  await page.locator('input[name="trail-choice"]').nth(q.correct===0?1:0).check();
  await page.locator('[data-action="check-trail-choice"]').click();

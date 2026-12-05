@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { finishPlacement } from './investor-browser.mjs';
+import { finishPracticalSteps } from './learning-journey-helpers.mjs';
 
 // Opt-in paid Vapi integration test. Never uses the user's microphone.
 // VOICE_SPEECH_FIXTURE optionally supplies a synthesized English question WAV:
@@ -117,7 +118,8 @@ try {
     await page.getByRole('button', { name: /^Adulto/ }).click();
     await finishPlacement(page, 'adult');
     await page.locator('[data-lesson="cota"]').click();
-    await page.getByRole('button', { name: 'Começar quiz', exact: true }).click();
+    await page.getByRole('button', { name: 'Começar tarefa', exact: true }).click();
+    await finishPracticalSteps(page);
     await page.getByRole('radio', { name: 'Uma parte do fundo com lucro garantido', exact: true }).check();
     await page.locator('[data-action="check-trail-choice"]').click();
     before = await startCall();
