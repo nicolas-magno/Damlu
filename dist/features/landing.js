@@ -8,13 +8,13 @@ export function createLandingPage() {
   const t = (pt, en) => language === 'en' ? en : pt;
 
   const connections = () => [
-    ['São Paulo', t('BRL · Origem', 'BRL · Origin'), t('Ponto de partida ilustrativo em reais na conta demonstrativa.', 'Illustrative starting point in Brazilian reais in the demo account.')],
-    [t('Nova York', 'New York'), t('USD · Dólar', 'USD · Dollar'), t('A conexão ilustra a etapa educativa em dólares, sem cotação real.', 'Explore a simulated conversion to US dollars using an illustrative rate.')],
-    [t('Lisboa', 'Lisbon'), 'EUR · Euro', t('A conexão ilustra a etapa educativa em euros, sem transação real.', 'Explore a simulated conversion to euros without making a transaction.')],
-    [t('Londres', 'London'), t('GBP · Libra', 'GBP · Pound'), t('A conexão ilustra a diversificação internacional em cenário fictício.', 'Explore international diversification in a fictional scenario.')],
-    [t('Zurique', 'Zurich'), t('CHF · Franco suíço', 'CHF · Swiss franc'), t('Conexão ilustrativa na Suíça.', 'Illustrative connection in Switzerland.')],
-    [t('Tóquio', 'Tokyo'), t('JPY · Iene', 'JPY · Yen'), t('Conexão ilustrativa no Japão.', 'Illustrative connection in Japan.')],
-    [t('Singapura', 'Singapore'), t('SGD · Dólar de Singapura', 'SGD · Singapore dollar'), t('Conexão ilustrativa em Singapura.', 'Illustrative connection in Singapore.')]
+    ['São Paulo', t('BRL · Real', 'BRL · Brazilian real')],
+    [t('Nova York', 'New York'), t('USD · Dólar', 'USD · Dollar')],
+    [t('Lisboa', 'Lisbon'), 'EUR · Euro'],
+    [t('Londres', 'London'), t('GBP · Libra', 'GBP · Pound')],
+    [t('Zurique', 'Zurich'), t('CHF · Franco suíço', 'CHF · Swiss franc')],
+    [t('Tóquio', 'Tokyo'), t('JPY · Iene', 'JPY · Yen')],
+    [t('Singapura', 'Singapore'), t('SGD · Dólar de Singapura', 'SGD · Singapore dollar')]
   ];
 
   const costSteps = () => [
@@ -63,6 +63,7 @@ export function createLandingPage() {
           <div class="scene-keyboard" role="group" aria-label="${t('Cidades no globo', 'Cities on the globe')}">
             ${connections().map(([name], index) => `<button type="button" data-point="${index}">${name}</button>`).join('')}
           </div>
+          ${scrollLink('transparencia', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Explore a próxima seção', 'Explore the next section')}"`)}
         </section>
 
         <section id="transparencia" class="cinematic-chapter chapter-transparency" data-chapter="2" aria-labelledby="transparency-title">
@@ -71,6 +72,7 @@ export function createLandingPage() {
           <div class="scene-keyboard" role="group" aria-label="${t('Torres da conversão', 'Conversion towers')}">
             ${costSteps().map(([num, label], index) => `<button type="button" data-cost-step="${index}">${num} ${label}</button>`).join('')}
           </div>
+          ${scrollLink('lina', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Explore a próxima seção', 'Explore the next section')}"`)}
         </section>
 
         <section id="lina" class="cinematic-chapter chapter-lina" data-chapter="3" aria-labelledby="lina-title">
@@ -88,6 +90,7 @@ export function createLandingPage() {
             <p>${t('A Lina acompanha você pela Damlu. Pelo chat, ela explica como o câmbio, as taxas e as cotas entram em cada simulação. Você também pode praticar esses conceitos com ela nas trilhas para adultos e adolescentes, em português ou inglês.',
               'Lina guides you through Damlu. In chat, she explains how exchange rates, fees and shares shape each simulation. You can also practice these concepts with her in the adult and teen learning paths, in Portuguese or English.')}</p>
           </div>
+          ${scrollLink('final', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Explore a próxima seção', 'Explore the next section')}"`)}
         </section>
 
         <section id="final" class="cinematic-chapter chapter-final" data-chapter="4" aria-labelledby="final-title">
@@ -99,10 +102,11 @@ export function createLandingPage() {
             <a class="chapter-cta" href="#login">${t('Explorar', 'Explore')} <span aria-hidden="true">↗</span></a>
             <p>${t('Experiência educativa aberta · valores, carteiras e operações exclusivamente fictícios.', 'An open learning experience. All amounts, portfolios and transactions are fictional.')}</p>
           </div>
+          ${scrollLink('landing-footer', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Ir ao rodapé', 'Go to footer')}"`)}
         </section>
       </main>
 
-      <footer class="cinematic-footer"><span>damlu.</span><span>${t('Hacklab Glina 2026 · Ambiente Educativo Sintético', 'Hacklab Glina 2026 · Simulated Learning Environment')}</span><a href="#compliance">${t('Documentos e ajuda', 'Documents and help')}</a>${scrollLink('top', t('Voltar ao início ↑', 'Back to top ↑'))}</footer>
+      <footer class="cinematic-footer" id="landing-footer"><span>damlu.</span><span>${t('Hacklab Glina 2026 · Ambiente Educativo Sintético', 'Hacklab Glina 2026 · Simulated Learning Environment')}</span><a href="#compliance">${t('Documentos e ajuda', 'Documents and help')}</a>${scrollLink('top', t('Voltar ao início ↑', 'Back to top ↑'))}</footer>
     </div>`;
   }
 
@@ -199,7 +203,8 @@ export function createLandingPage() {
       const [code, name, desc] = detail;
       hoverCode.textContent = code;
       hoverName.textContent = name;
-      hoverDesc.textContent = desc;
+      hoverDesc.textContent = desc ?? '';
+      hoverDesc.hidden = !desc;
       hoverCard.hidden = false;
       const cardX = above ? x - hoverCard.offsetWidth / 2 : x + 18;
       const cardY = above ? y - hoverCard.offsetHeight - 24 : y - 24;
@@ -215,7 +220,7 @@ export function createLandingPage() {
       scene?.setCostStep(-1);
     }
 
-    const cities = () => connections().map(([name, code, desc]) => [code, name, desc]);
+    const cities = () => connections().map(([name, code]) => [code, name]);
     const isControl = target => target.closest('a, button, input, dialog, .cinematic-nav');
     page.addEventListener('pointerdown', event => {
       if (!event.isPrimary || event.button) return;

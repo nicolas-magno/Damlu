@@ -717,6 +717,8 @@ export function mountLandingScene(host, { linaSlots = [] } = {}) {
   lina.setState(displayedGesture);
 
   let manualRotation = null;
+  let ambientYaw = 0;
+  const globeSpin = 0.08;
   const costTargets = transparencyStage.steps.map(step => step.column);
   function aimRay(x, y) {
     cursor.set(2 * x / host.clientWidth - 1, 1 - 2 * y / host.clientHeight);
@@ -815,11 +817,14 @@ export function mountLandingScene(host, { linaSlots = [] } = {}) {
     world.scale.setScalar(w[3] * mix(0.86, 1, entrance));
 
     const activeHub = hoveredPoint >= 0 ? hoveredPoint : selectedPoint;
+    if (!reduced && activeHub < 0) ambientYaw += dt * globeSpin;
     const hubLon = activeHub >= 0 ? -HUB_COORDS[activeHub].lon : null;
-    const targetLonRad = hubLon !== null ? THREE.MathUtils.degToRad(hubLon) - 0.12 : 0.68 + Math.sin(elapsed * 0.22) * 0.15;
-    const desiredRotY = mix(w[4] + Math.sin(elapsed * 0.18) * 0.16, targetLonRad, brazilFocus);
+    const targetLonRad = hubLon !== null ? THREE.MathUtils.degToRad(hubLon) - 0.12 : 0.68 + ambientYaw;
+    const desiredRotY = mix(w[4] + ambientYaw, targetLonRad, brazilFocus);
+    if (manualRotation && !reduced) manualRotation.y += dt * globeSpin;
     world.rotation.y = manualRotation?.y ?? (reduced ? desiredRotY : THREE.MathUtils.damp(world.rotation.y, desiredRotY, 4.2, dt));
     world.rotation.x = manualRotation?.x ?? 0.08;
+    stage.dataset.globeYaw = world.rotation.y.toFixed(3);
 
     earthMat.uniforms.uTime.value = elapsed;
     earthMat.uniforms.uFocus.value = brazilFocus;
