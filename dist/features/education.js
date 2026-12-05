@@ -14,7 +14,7 @@ import { courseStories } from "../learning-stories.js";
 import { createVoiceLearning, ingestVoiceTranscript } from "../voice-learning.js";
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage, voiceFailureCode } from "../voice-errors.js";
-import { assistantTurn, localLinaAnswer, resolveLinaReply, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
+import { assistantTurn, linaShareProfitExample, localLinaAnswer, resolveLinaReply, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
 
 const learningHints = {
   cota: ["Separe quantas partes a pessoa tem do que pode acontecer com o valor dessas partes. Para calcular a proporção, divida as partes que ela tem pelo total.", "Separate the number of shares a person holds from what can happen to their value. To calculate the proportion, divide their shares by the total."],
@@ -243,9 +243,10 @@ export function createEducationPage({ app, $, T, image, esc, toast, shell, paint
           preview:screen === "trust" ? window.__damluPreview : undefined,
           concept, audience:effectiveProfile(), ...fixture}, { withSource: true });
       } catch {
-        turn = policyQuestion ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
+        const shareExample = screen === "compliance" ? null : linaShareProfitExample(text, history);
+        turn = policyQuestion && !shareExample ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
           "A consulta às fontes está indisponível. Tente novamente em Documentos e ajuda.", policy:{sources:[]} }
-          : { reply: localLinaAnswer(text, screen, lang, history), source: "local" };
+          : { reply: shareExample ?? localLinaAnswer(text, screen, lang, history), source: "local" };
       } finally {
         state.chatLoading = false;
       }
@@ -492,7 +493,7 @@ export function createEducationPage({ app, $, T, image, esc, toast, shell, paint
         `<a href="#compliance/${esc(source.documentId)}?clause=${esc(source.item)}">${esc((en ? source.titleEn : source.title) + " v" + source.version + " §" + source.item)}</a>`).join("")}
         <a href="#compliance" data-page="compliance">${en ? "Documents and help" : "Documentos e ajuda"}</a></div>` : ""}
       ${message.tip ? `<button type="button" class="learn-text-button lina-save-tip" data-action="save-learning-chat-tip" data-message="${index - 1}">${en ? "Save to notebook" : "Guardar no caderno"}</button>` : ""}
-      ${message.source ? `<small class="source">${message.source === "groq" ? "Groq" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
+      ${message.source ? `<small class="source">${message.source === "deepseek" ? "DeepSeek" : en ? "Local demo guide" : "Guia local da demonstração"}</small>` : ""}
       ${message.tour ? `<div class="lina-tour-areas" role="group" aria-label="${en ? "Explore an area" : "Explorar uma área"}">${linaAreas.map(([id, pt, eng]) =>
         `<button type="button" class="btn outline" data-action="tour-area" data-area="${id}" data-locale="${en ? "en" : "pt"}">${en ? eng : pt}</button>`).join("")}</div>` : ""}
       ${message.page ? `<a class="lina-tour-link" href="#${message.page}${converter ? "/cambio" : ""}" data-page="${message.page}" ${converter ? 'data-selection="cambio"' : ""}>${label} · ${linaAreas.find(area => area[0] === message.page)[en ? 2 : 1]}</a>` : ""}</div>

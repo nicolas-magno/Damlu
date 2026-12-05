@@ -34,12 +34,13 @@ A central [Documentos e ajuda](http://127.0.0.1:4173/#compliance) também abre s
 
 | Variável | Uso |
 | --- | --- |
-| `GROQ_API` ou `GROQ_API_KEY` | Ativa respostas conversacionais da Lina no servidor. Sem chave, o chat usa respostas locais limitadas ao conteúdo da demonstração. |
+| `DEEPSEEK_KEY` ou `DEEPSEEK_API` | Ativa o chat de texto da Lina com `deepseek-v4-pro`. Sem chave, o chat usa o guia local. |
+| `GROQ_API` ou `GROQ_API_KEY` | Credencial para a triagem opcional de incidentes com `DAMLU_INCIDENT_MODEL=groq`. |
 | `VAPI_PUBLIC_KEY` e `VAPI_ASSISTANT_ID` | Ativam a experiência de voz no navegador. |
 | `TRUST_SIGNING_KEY_PKCS8_BASE64` | Assina um novo registro fictício com `npm run prepare:trust`; mantenha a chave somente no servidor. |
 | `TESTNET_*` | Habilita fluxos opcionais na Sepolia. Use apenas carteiras e ETH de teste. |
 
-Copie os nomes e comentários completos de [.env.example](.env.example). Nunca versione `.env`, chaves privadas, credenciais ou dados reais. O chat e o Pix usam a API Node da mesma origem; o navegador não recebe a chave Groq.
+Consulte [.env.example](.env.example) para ver as variáveis disponíveis. Após configurar a chave DeepSeek no `.env` ou nas variáveis do servidor, reinicie o Node. Nunca versione `.env`, chaves privadas, credenciais ou dados reais. O chat e o Pix usam a API Node da mesma origem e a chave DeepSeek fica no servidor.
 
 ## Comandos principais
 
@@ -76,7 +77,7 @@ A [documentação](docs/README.md) reúne os guias por assunto. `dist/` contém 
 
 ## Arquitetura e limites
 
-O servidor Node serve a interface e implementa as operações locais. A Lina usa `/api/chat`: com chave Groq, o servidor envia o histórico recente e o mapa público da aplicação ao modelo; sem chave ou em caso de falha, responde com conteúdo local. O serviço Python em loopback (`8174`) atende consultas estruturadas; Julia (`8175`) fornece cenários quantitativos opcionais. As rotas da demonstração têm controles HTTP e o assistente não autoriza operações financeiras.
+O servidor Node serve a interface e implementa as operações locais. O chat de texto da Lina usa `/api/chat`. Com uma chave DeepSeek, o servidor envia o histórico recente e o mapa público da aplicação ao modelo. Se a chave estiver ausente ou a API falhar, o chat responde com conteúdo local. O serviço Python em loopback (`8174`) atende consultas estruturadas. Julia (`8175`) fornece cenários quantitativos opcionais. As rotas da demonstração têm controles HTTP e o assistente não autoriza operações financeiras.
 
 Em **Aprender**, escolha **Adulto** ou **Adolescente**. Na primeira entrada de cada trilha, cinco perguntas definem o nível inicial. O mapa abre na unidade atual e destaca a próxima etapa. Durante os exercícios, a confirmação e o feedback aparecem no rodapé, com um atalho para pedir dicas à Lina. Ao concluir uma unidade, você libera uma história com três decisões.
 

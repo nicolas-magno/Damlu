@@ -1,10 +1,11 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
 import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
-import { buildLinaAppPrompt, GROQ_MODEL, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import { buildLinaAppPrompt, linaShareDefinition, linaShareProfitExample, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
-export function resolveGroqApiKey(processEnv = {}, fileEnv = {}) {
-  const value = processEnv.GROQ_API_KEY || processEnv.GROQ_API || fileEnv.GROQ_API_KEY || fileEnv.GROQ_API || '';
+export function resolveDeepSeekApiKey(processEnv = {}, fileEnv = {}) {
+  const configuredKey = fileEnv.DEEPSEEK_KEY || fileEnv.DEEPSEEK_API || '';
+  const value = processEnv.DEEPSEEK_KEY ?? processEnv.DEEPSEEK_API ?? configuredKey;
   return String(value).trim().replace(/^(["'])(.*)\1$/, '$2');
 }
 
@@ -26,6 +27,8 @@ export function validateChatInput(input) {
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
+  const shareExample = turn.screen === 'compliance' ? null : linaShareProfitExample(turn.question, turn.history);
+  if (shareExample) return { reply: shareExample, source: 'local' };
   const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);
   const followup = /^(?:e (?:se|isso)|por qu[eê]|como assim|explique melhor|why|how so|what about|continue)\b/i.test(turn.question);
   if (turn.screen === 'compliance' || isPolicyQuestion(turn.question) || followup && prior && isPolicyQuestion(prior.content)) {
@@ -35,6 +38,8 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
     return {reply:[...policy.claims, policy.abstention].filter(Boolean).join(' '), source:'local', policy};
   }
 
+  const definition = linaShareDefinition(turn.question, turn.locale);
+  if (definition) return { reply: definition, source: 'local' };
   if (!apiKey) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   try {
     const messages = [
@@ -42,16 +47,17 @@ export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {
       ...turn.history.filter(item => item.content !== turn.question || item.role !== 'user'),
       { role: 'user', content: turn.question }
     ];
-    const response = await fetcher('https://api.groq.com/openai/v1/chat/completions', {
+    const response = await fetcher('https://api.deepseek.com/chat/completions', {
       method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: GROQ_MODEL, messages, max_completion_tokens: 400 }), signal: AbortSignal.timeout(9000)
+      body: JSON.stringify({ model: 'deepseek-v4-pro', messages, max_tokens: 400, thinking: { type: 'disabled' } }),
+      redirect: 'error', signal: AbortSignal.timeout(9000)
     });
-    if (!response.ok) throw Error('Groq unavailable');
+    if (!response.ok) throw Error('DeepSeek unavailable');
     const result = await response.json();
     const remote = result.choices?.[0]?.message?.content;
     if (typeof remote !== 'string' || !remote.trim()) throw Error('Empty answer');
     const reply = resolveLinaReply(turn.question, turn.screen, turn.locale, turn.history, remote);
-    return { reply, source: reply === remote.trim() ? 'groq' : 'local' };
+    return { reply, source: reply === remote.trim() ? 'deepseek' : 'local' };
   } catch {
     return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   }
