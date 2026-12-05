@@ -20,7 +20,7 @@ export function renderAudienceChoice({ T, image, chosen }) {
   </section>`;
 }
 
-export function renderLearningMap({ T, image, courseState, lessonRecord, lessonTitle, plan }) {
+export function renderLearningMap({ T, image, courseState, lessonRecord, lessonTitle, plan, coach = "" }) {
   const { audience, lessons, placement, study } = courseState;
   const course = learningCourses[audience];
   const sections = courseSections(audience, placement.level);
@@ -85,6 +85,7 @@ export function renderLearningMap({ T, image, courseState, lessonRecord, lessonT
         <span class="learn-streak"><span aria-hidden="true">↗</span> <b>${streak === 1 ? T("1 dia seguido", "1 day in a row") : T(`${streak} dias seguidos`, `${streak} days in a row`)}</b></span>
       </div>
     </header>
+    ${coach}
     ${unitMarkup(current, true, true)}
     <div class="learn-map-actions">
       ${plan.queue.length ? `<button type="button" class="learn-text-button learn-review-link" data-action="open-learning-review"><span aria-hidden="true">↻</span> ${reviewLabel}</button>` : ""}

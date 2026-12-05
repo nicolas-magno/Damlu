@@ -40,6 +40,7 @@ try{
  const q=lessonQuestion('cota',undefined,'pre','adult','intermediate');
  await page.locator('input[name="trail-choice"]').nth(q.correct===0?1:0).check();
  await page.locator('[data-action="check-trail-choice"]').click();
+ await page.locator('.learn-sync[data-phase="saved"]').waitFor();
  const before=await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([key])=>key.startsWith('damlu-learning'))));
  await page.locator('[data-action="open-lina"]').click();
  await ask('Por que minha resposta estava errada?',/participa|lucro|garant/i);

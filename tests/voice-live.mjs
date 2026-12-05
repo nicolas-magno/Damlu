@@ -71,7 +71,8 @@ try {
       const bytes = [...readFileSync(process.env.VOICE_SPEECH_FIXTURE)];
       await page.evaluate(async data => {
         const { audio, dest } = window.voiceTestInput, source = audio.createBufferSource();
-        source.buffer = await audio.decodeAudioData(new Uint8Array(data).buffer); source.connect(dest); source.start();
+        source.buffer = await audio.decodeAudioData(new Uint8Array(data).buffer); source.connect(dest);
+        await new Promise(resolve => { source.onended = resolve; source.start(); });
       }, bytes);
     } else await page.evaluate(text => window.voiceTestClient.send({ type: 'add-message', message: { role: 'user', content: text }, triggerResponseEnabled: true }), question);
     await page.waitForFunction(n => window.voiceTestEvents.filter(e => e === 'assistant-stopped').length > n, offset.end, { timeout: 60000 });
@@ -121,6 +122,35 @@ try {
     before = await startCall();
     await ask('Por que minha resposta nesta pergunta está errada? Me ensine.', [/garant/i, /cair|perda|vari/i, /cota|fundo/i]);
     await endCall(before);
+  }
+  if (screens.has('mission')) {
+    assert.ok(process.env.VOICE_SPEECH_FIXTURE, 'Supply a synthesized explanation WAV for the optional voice mission test');
+    await page.goto(base + '#education');
+    if (await page.getByRole('button', { name: /^Adulto/ }).count()) {
+      await page.getByRole('button', { name: /^Adulto/ }).click(); await finishPlacement(page, 'adult');
+    }
+    await page.locator('.investor-locale [data-lang="en"]').click();
+    await page.getByRole('button', { name: 'Practice this skill', exact: true }).click();
+    await page.getByRole('button', { name: 'Voice mission', exact: true }).click();
+    const historyBefore = await page.locator('#chat-history').textContent();
+    await page.locator('[data-action="lab-voice"]').click();
+    await page.waitForFunction(() => window.voiceTestEvents.includes('call-start'), {}, { timeout: 45000 });
+    await page.waitForFunction(() => window.voiceTestEvents.includes('assistant-stopped'), {}, { timeout: 45000 });
+    await page.waitForFunction(() => Date.now() - window.voiceTestLastMessageAt > 3500, {}, { timeout: 60000 });
+    await ask('Explain share ownership and the possibility of loss.', [], true);
+    await page.locator('[data-action="lab-voice"]').click();
+    await page.waitForFunction(() => window.voiceTestEvents.includes('call-end'), {}, { timeout: 15000 });
+    assert.equal(await page.locator('#chat-history').textContent(), historyBefore);
+    const response = page.waitForResponse(r => r.url().endsWith('/api/learning/assess'), { timeout: 35000 });
+    await page.getByRole('button', { name: 'Get feedback', exact: true }).click();
+    const result = await (await response).json();
+    assert.deepEqual(result.criteria, [true, true], JSON.stringify(result));
+    assert.equal(result.source, 'deepseek');
+    await page.locator('#learning-lab-feedback').waitFor();
+    console.log(JSON.stringify({ missionAssessment: result }));
+    results.push({ missionAssessment: result });
+    const snapshot = await (await page.request.get(base + 'api/learning')).json();
+    assert.doesNotMatch(JSON.stringify(snapshot), /If I own two out of one hundred/i);
   }
   console.log('Live voice: selected screen answers and text-chat isolation passed: ' + [...screens].join(', '));
 } finally {

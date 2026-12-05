@@ -1,3 +1,5 @@
+import { cleanPractice } from "./learning-skills.js";
+
 export const reviewXp = 8;
 export const weeklyReviewGoal = 3;
 export const notebookLimit = 600;
@@ -21,7 +23,7 @@ export function shiftDay(day, amount) {
 }
 
 export function emptyStudy() {
-  return { cards: {}, reviewDays: [], session: null, stories: {}, notes: {} };
+  return { cards: {}, reviewDays: [], session: null, stories: {}, notes: {}, practice: [] };
 }
 
 export function splitReviewKey(key) {
@@ -31,6 +33,7 @@ export function splitReviewKey(key) {
 
 export function cleanStudy(raw, lessonIds, completed, storyIds) {
   const result = emptyStudy();
+  result.practice = cleanPractice(raw?.practice, lessonIds);
   const keys = completed.flatMap(id => [`${id}:0`, `${id}:1`]);
   const notes = raw?.notes;
   for (const id of lessonIds) {

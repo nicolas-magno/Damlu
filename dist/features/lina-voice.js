@@ -1,7 +1,7 @@
 import { startLinaSession } from "../vapi-session.js";
 import { voiceFailureMessage } from "../voice-errors.js";
 
-export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vapi-sdk.js") }) {
+export function createLinaVoice({ T, onUpdate, onMissionEnd = () => {}, loadClient = () => import("../vapi-sdk.js") }) {
   let session = null;
   let phase = "idle";
   let error = "";
@@ -22,6 +22,7 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
     void quietStop(current?.client);
     if (repaint) update("idle");
     else { phase = "idle"; error = ""; }
+    if (current?.evidence?.length) onMissionEnd(current.evidence.join(" ").slice(-1200));
   }
 
   async function start({ locale, profile, concept, context }) {
@@ -57,6 +58,14 @@ export function createLinaVoice({ T, onUpdate, loadClient = () => import("../vap
       client.on("call-end", whileActive(() => stop()));
       client.on("speech-start", whileActive(() => update("speaking")));
       client.on("speech-end", whileActive(() => update("listening")));
+      if (context?.mission) {
+        current.evidence = [];
+        client.on("message", whileActive(message => {
+          if (message?.type === "transcript" && message.transcriptType === "final" && message.role === "user" && typeof message.transcript === "string") {
+            current.evidence = [...current.evidence, message.transcript.slice(0, 1200)].slice(-12);
+          }
+        }));
+      }
       client.on("call-start-failed", fail);
       client.on("error", failure => {
         if (failure?.type !== "audio-processing-setup-error") fail(failure);

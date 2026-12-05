@@ -5,6 +5,7 @@ import { createPanelMenu } from "./features/panel-menu.js";
 import { bindLinaGuidance, installLinaPresence, installLinaPortrait, renderLinaHelp } from "./lina-presence.js";
 import { createInvestorStore } from "./investor-store.js";
 import { updateFragment } from "./render-fragment.js";
+import { createLearningSync } from "./learning-sync.js";
 
 import { createEducationPage } from "./features/education.js";
 import { createAdvisorPage } from "./features/advisor.js";
@@ -35,7 +36,7 @@ const areas = [
 
 const image = pose => "./assets/lina-" + pose + ".webp";
 
-export function startInvestorApp(profile,{policyGuest=false} = {}) {
+export async function startInvestorApp(profile,{policyGuest=false} = {}) {
   const investor = createInvestorStore(profile, { storage: window.localStorage });
   const state = { page: "home", lang: preferredLanguage() };
   const T = (pt, en) => state.lang === "pt" ? pt : en;
@@ -82,7 +83,12 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
 
   const context = { app: state, investor, $, T, fmt, fmtMoney: fmt, fmtRaw, nfmt, image, heading, esc, toast, shell, navigate, paintWidget, linaFeedback,
     linaHelp: topic => renderLinaHelp(topic, { T, esc, image }) };
-  const education = createEducationPage({ ...context, statementAnswer: (question, lang) => statement.statementQuestion(question, lang), learningAccount: profile.walletId, learningStorage: window.localStorage });
+  let education;
+  const learningSync = policyGuest ? null : createLearningSync({ account: profile.walletId, storage: window.localStorage,
+    onStatus: () => education?.paintSyncStatus(), onRemote: () => education?.refreshLearning() });
+  await learningSync?.refresh();
+  education = createEducationPage({ ...context, statementAnswer: (question, lang) => statement.statementQuestion(question, lang),
+    learningAccount: profile.walletId, learningStorage: learningSync?.storage ?? window.localStorage, learningSync });
   const statement = createStatementPage(context);
   const market = createMarketPage(context);
   const screens = {
@@ -332,6 +338,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     const chrome = $(".app-shell");
     chrome.toggleAttribute("data-learning-focus", Boolean(screen.focusActive?.()));
     chrome.toggleAttribute("data-learning-session", Boolean(screen.inLearningSession?.()));
+    chrome.toggleAttribute("data-learning-lab", Boolean(screen.labActive?.()));
     if (model.storageFailed && !flash.includes(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."))) {
       toast(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."));
     }
@@ -450,6 +457,9 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
   }
 
   window.addEventListener("pagehide", education.stopVoice);
+  window.addEventListener("pagehide", () => void learningSync?.flush());
+  window.addEventListener("online", () => void learningSync?.refresh());
+  window.addEventListener("focus", () => void learningSync?.refresh());
   window.addEventListener("hashchange", () => {
     if (["", "#login", "#historia", "#experiencia"].includes(location.hash)) return;
     const route = currentRoute();

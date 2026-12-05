@@ -64,7 +64,7 @@ async function route() {
     panelLoaded = true;
     const { startInvestorApp } = await import("./app.js");
     policyGuest = !result?.profile;
-    startInvestorApp(result?.profile ?? {email:"demo-compliance@damlu.example",walletId:"public-compliance",role:"investor"}, {policyGuest});
+    await startInvestorApp(result?.profile ?? {email:"demo-compliance@damlu.example",walletId:"public-compliance",role:"investor"}, {policyGuest});
     root.removeAttribute("aria-busy");
   } catch {
     if (hash !== location.hash) return;
