@@ -1,4 +1,5 @@
 import { assertLandingInteractions } from "./landing-interactions.mjs";
+import { localLinaAnswer, linaTourLocale } from '../dist/groq-chat.js';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, copyFile } from 'node:fs/promises';
@@ -240,6 +241,11 @@ try {
       const chatResponse = Promise.withResolvers();
       await page.route('**/api/chat', async route => {
         assistantRequests++;
+        const turn = route.request().postDataJSON();
+        if (linaTourLocale(turn.question)) {
+          await route.fulfill({status:200,json:{reply:localLinaAnswer(turn.question,turn.screen,turn.locale),source:'local'}});
+          return;
+        }
         await chatResponse.promise;
         await route.fulfill({status: 503});
       });
@@ -287,7 +293,7 @@ try {
       assert.equal(await chat.inputValue(), draft, 'A late response must preserve the next draft');
       await assertFocus(chat);
       assert.equal(await page.getByText('Guia local da demonstração').count(), 0);
-      assert.equal(assistantRequests, 1, 'The two guided tours and their follow-ups stay local');
+      assert.equal(assistantRequests, 3, 'Typed tours reach the server; only explicit area controls stay local');
 
       await chat.fill('O que é cotas?');
       await chat.press('Enter');

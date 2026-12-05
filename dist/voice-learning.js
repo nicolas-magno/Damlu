@@ -15,7 +15,9 @@ export function voiceAssistantOverrides(locale='pt',profile='adult',focus='cota'
       ? (lang==='pt'?'Oi, eu sou a Lina. Pode perguntar sobre qualquer parte da Damlu. Como posso ajudar?':'Hi, I am Lina. Ask me about any part of Damlu. How can I help?')
       : lang==='pt'?`Oi, eu sou a Lina. Vou aprender com você enquanto conversamos. O que você já entende por ${topic}?`:`Hi, I'm Lina. We'll learn together as we talk. What do you already understand about ${topic}?`,
     firstMessageMode:'assistant-speaks-first',
-    model:{provider:'groq',model:GROQ_MODEL,messages:[{role:'system',content:prompt}]},
+    model:{provider:'groq',model:GROQ_MODEL,messages:[{role:'system',content:prompt + (lang === 'pt'
+      ? '\nCanal atual: chamada de voz iniciada pela pessoa. Você recebe a transcrição do que ela fala durante esta chamada, sem escuta fora da sessão.'
+      : '\nCurrent channel: a voice call started by the user. You receive speech transcripts during this call, without listening outside the session.')}]},
     voice:{provider:'vapi',voiceId:'Clara',version:2,language:'auto'},
     transcriber:{provider:'deepgram',model:'nova-3',language:'multi'}
   };
