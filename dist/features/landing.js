@@ -102,7 +102,6 @@ export function createLandingPage() {
             <a class="chapter-cta" href="#login">${t('Explorar', 'Explore')} <span aria-hidden="true">↗</span></a>
             <p>${t('Experiência educativa aberta · valores, carteiras e operações exclusivamente fictícios.', 'An open learning experience. All amounts, portfolios and transactions are fictional.')}</p>
           </div>
-          ${scrollLink('landing-footer', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Ir ao rodapé', 'Go to footer')}"`)}
         </section>
       </main>
 
