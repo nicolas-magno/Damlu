@@ -267,6 +267,11 @@ export function linaDefinition(question, lang = 'pt', { teen = false, repeated =
 
 export function linaNavigationAnswer(question, lang = 'pt') {
   const query = normalizeQuestion(question).trim().replace(/[?!.]+$/, '');
+  if (/^(?:(?:por onde|como|onde) (?:eu )?(?:comeco|comecar)|como (?:usar|explorar|navegar))(?: (?:na|no|a|o) (?:damlu|app|aplicativo))?$|^(?:where (?:do|should|can) i start|how (?:do|can) i (?:start|use|explore))(?: (?:in|with) damlu)?$/.test(query)) {
+    return { text: lang === 'en'
+      ? 'Start in Portfolio to see your balances. Invest lets you deposit with Pix, exchange currency and explore assets. Wallet shows shares and the secondary market. Statement explains monthly changes and taxes. Plan and protect covers verification, beneficiaries and security. Learn has short lessons with me. What would you like to try first?'
+      : 'Comece pelo Portfólio para ver seus saldos. Em Investir, deposite com Pix, converta moedas ou explore ativos. A Carteira mostra cotas e mercado secundário. O Extrato explica o mês e os impostos. Em Planejar e proteger, cuide de cadastro, beneficiários e segurança. Em Aprender, fazemos lições curtas juntos. O que quer explorar primeiro?' };
+  }
   const route = [
     [/^(?:como (?:eu |posso )?comprar (?:uma? )?cotas?|how (?:can i |do i |to )?buy (?:a )?shares?)(?: (?:n[ao] (?:app|damlu)|in damlu))?$/,
       'assets',

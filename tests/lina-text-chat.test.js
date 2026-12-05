@@ -19,6 +19,15 @@ test('offline text chat answers different topics and varies consecutive replies'
   assert.match(followup, /Sepolia/);
 });
 
+test('the first Lina prompt gives a practical route through the application', () => {
+  const answer = localLinaAnswer('Por onde começo na Damlu?', 'home', 'pt');
+  for (const section of ['Portfólio', 'Investir', 'Carteira', 'Extrato', 'Planejar e proteger', 'Aprender']) {
+    assert.match(answer, new RegExp(section));
+  }
+  assert.doesNotMatch(answer, /Não consigo confirmar/);
+  assert.match(localLinaAnswer('Where should I start in Damlu?', 'home', 'en'), /Portfolio.*Invest.*Wallet.*Statement/s);
+});
+
 test('unknown questions no longer fall into a fixed generic answer', () => {
   const first = localLinaAnswer('Como funciona o protocolo Zeta?', 'home', 'pt');
   const second = localLinaAnswer('O que significa o símbolo Ômega?', 'home', 'pt');

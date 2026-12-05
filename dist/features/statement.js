@@ -263,7 +263,6 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       <button type="button" class="btn outline" data-statement-demo="" aria-pressed="${!ui.demo}">${T("Minha conta", "My account")}</button>
     </div>
     ${renderChart(rows, row, prefs)}
-    ${fixture && !prefs.private && rows.indexOf(row)>0 ? `<damlu-scenario data-model="regime-hurst" data-seed="${["ana","bruno","clara"].indexOf(ui.demo)}" data-days="${21*(1+rows.indexOf(row))}"><button class="btn outline">${T("Analisar regime do câmbio fictício","Analyze fictional FX regime")}</button> <output></output></damlu-scenario>` : ""}
     <div class="statement-columns">
       <section class="surface portfolio-surface"><div class="portfolio-card-title"><h2>${T("Resumo de", "Summary for")} ${month(row.period)}</h2><img class="statement-lina" src="${image("rosto")}" alt="Lina"></div>
         <p>${narration(row, prefs)}</p>
