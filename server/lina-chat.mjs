@@ -1,7 +1,8 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
 import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
-import { buildLinaAppPrompt, linaDefinition, linaNavigationAnswer, linaShareDefinition, linaShareProfitExample, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import {linaPageAnswer} from '../dist/features/lina-callout.js';
+import { buildLinaAppPrompt, linaDefinition, linaNavigationAnswer, linaRealityAnswer, linaShareDefinition, linaShareProfitExample, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
 export function resolveDeepSeekApiKey(processEnv = {}, fileEnv = {}) {
   const configuredKey = fileEnv.DEEPSEEK_KEY || fileEnv.DEEPSEEK_API || '';
@@ -33,6 +34,10 @@ export function validateChatInput(input) {
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
+  const pageAnswer = linaPageAnswer(turn.screen, turn.question, turn.locale);
+  if (pageAnswer) return { reply: pageAnswer, source: 'local' };
+  const reality = linaRealityAnswer(turn.question, turn.locale);
+  if (reality) return { reply: reality, source: 'local' };
   const shareExample = turn.screen === 'compliance' ? null : linaShareProfitExample(turn.question, turn.history);
   if (shareExample) return { reply: shareExample, source: 'local' };
   const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);

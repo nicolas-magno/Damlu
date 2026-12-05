@@ -1,4 +1,4 @@
-import { linaPageQuestion } from "./lina-callout.js";
+import { linaPageAnswer, linaPageQuestion } from "./lina-callout.js";
 import { createLinaVoice } from "./lina-voice.js";
 import {isPolicyQuestion} from '../policy-engine.js';
 import { courseLessons, learningCourses } from "../learning-courses.js";
@@ -273,7 +273,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     const conceptReply = definition?.text === previous?.content
       ? linaDefinition(text, lang, { teen: schoolChat(), repeated: true }) : definition;
     if (app.page === "education") {
-      const guidance = explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
+      const suggestedReply = linaPageAnswer(app.page, text, lang);
+      const guidance = suggestedReply ? { text: suggestedReply }
+        : explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
         : conceptReply ? { text: conceptReply.text, id: conceptReply.concept }
         : study.help(lang) ?? { text: replyForLearning(text, lang), id: state.lessonOpen ? selectedLesson().id : null };
       addLearningMessages({ role: "user", content: text }, { role: "assistant", content: guidance.text, lang, tip: guidance.id });
@@ -282,7 +284,8 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }
     state.chatHistory.push({ role: "user", content: text });
     const statementTopic = app.page === "statement" || /extrato|statement|central fiscal|tax center|imposto retido|withholding/i.test(text);
-    const directReply = !policyQuestion && (conceptReply ?? linaNavigationAnswer(text, lang));
+    const suggestedReply = linaPageAnswer(app.page, text, lang);
+    const directReply = suggestedReply ? { text: suggestedReply } : !policyQuestion && (conceptReply ?? linaNavigationAnswer(text, lang));
     const statementReply = !directReply && !tourLocale && !selectedArea && statementTopic ? statementAnswer?.(text, lang) : null;
     if (directReply) {
       state.chatLoading = true;

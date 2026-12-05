@@ -1,4 +1,5 @@
 import { lessonExercises } from "./learning-exercises.js";
+import { linaContextAnswer, linaPageAnswer } from "./features/lina-callout.js";
 export const GROQ_MODEL = 'openai/gpt-oss-120b';
 
 const audiences = {
@@ -25,36 +26,36 @@ export const linaAreas = [
     'home',
     'Portfólio',
     'Portfolio',
-    'No Portfólio você vê o resumo fictício de saldos em BRL, USD, EUR e GBP, evolução patrimonial e atalhos para depositar, converter ou investir. É o ponto de partida e de chegada de todas as operações simuladas.',
-    'In Portfolio you see your fictional BRL, USD, EUR and GBP balances, simulated performance history, and shortcuts to deposit, exchange or invest. Every simulated operation reflects back here.'
+    'No Portfólio você vê saldos em BRL, USD, EUR e GBP, evolução patrimonial e atalhos para depositar, converter ou investir. É o resumo da sua conta.',
+    'Portfolio shows BRL, USD, EUR and GBP balances, value changes and shortcuts to deposit, exchange or invest. It summarizes your account.'
   ],
   [
     'pix',
     'Depósito Pix',
     'Pix deposit',
-    'Em Depósito Pix você gera uma cobrança fictícia em reais, acompanha a confirmação idempotente e credita saldo na Conta Global para depois converter no Câmbio.',
-    'In Pix deposit you create a fictional BRL charge, track idempotent confirmation, and credit your Global Account so you can convert currencies next.'
+    'Em Depósito Pix você informa um valor em reais, gera a cobrança e acompanha a confirmação e o saldo na Conta Global.',
+    'In Pix deposit you enter a BRL amount, create the charge and follow its confirmation and Global Account balance.'
   ],
   [
     'simulation',
     'Câmbio',
     'Currency exchange',
-    'No Câmbio você converte saldo fictício entre BRL, USD, EUR e GBP vendo cotação base, spread de 2%, IOF de 1% e tarifa fixa antes de confirmar — preparando saldo para explorar Ativos.',
-    'In Currency exchange you convert fictional balances across BRL, USD, EUR and GBP while reviewing the base rate, 2% spread, 1% IOF tax and fixed fee up front before exploring Assets.'
+    'No Câmbio você compara BRL, USD, EUR e GBP e vê cotação, spread, IOF e tarifa antes de confirmar uma conversão.',
+    'In Currency exchange you compare BRL, USD, EUR and GBP and see the rate, spread, IOF tax and fee before confirming an exchange.'
   ],
   [
     'assets',
     'Ativos',
     'Assets',
-    'Em Ativos você explora o catálogo internacional demonstrativo, confere carência, custos e riscos sem recomendação financeira, e simula aplicações ou resgates que atualizam suas Cotas.',
-    'In Assets you browse the demo international catalog, review lockups, costs and risks with no investment advice, and simulate orders or redemptions that update your Shares.'
+    'Em Ativos você explora o catálogo, confere carência, custos e riscos e revisa aplicações ou resgates que atualizam suas Cotas.',
+    'In Assets you explore the catalog, review lockups, costs and risks, and review orders or redemptions that update your Shares.'
   ],
   [
     'token',
     'Cotas',
     'Shares',
-    'Em Minhas cotas você acompanha a linha do tempo em linguagem simples de emissões, transferências, bloqueios e resgates sintéticos, com evidência técnica de cada evento.',
-    'In My shares you inspect a plain-language timeline of synthetic issuances, transfers, lockups and redemptions, linked to each event record.'
+    'Em Minhas cotas você acompanha a linha do tempo de emissões, transferências, bloqueios e resgates, com os detalhes de cada evento.',
+    'In My shares you inspect the timeline of issuances, transfers, lockups and redemptions, with details for each event.'
   ],
   [
     'market',
@@ -67,43 +68,43 @@ export const linaAreas = [
     'statement',
     'Extrato',
     'Statement',
-    'No Extrato e impostos você entende em segundos quanto veio do ativo, do câmbio, de aportes ou taxas no mês fictício, além de exportar relatórios demonstrativos na Central Fiscal.',
-    'In Statement and tax you separate asset performance, FX effect, deposits and fees in seconds, and export demo CSV/JSON/PDF summaries in the Tax Center.'
+    'No Extrato e impostos você separa os efeitos de ativos, câmbio, aportes, resgates e taxas por mês e consulta a origem dos valores.',
+    'In Statement and tax you separate asset, exchange, deposit, redemption and fee effects by month and inspect their source entries.'
   ],
   [
     'onboarding',
     'Cadastro',
     'Verification',
-    'No Cadastro você percorre um onboarding transparente que explica o motivo de cada dado inventado, valida campos na hora e separa checagem automática de revisão humana.',
-    'In Verification you step through a transparent onboarding flow using fictional data, with clear reasons for each field and separation between automated checks and human review.'
+    'No Cadastro você percorre etapas com validação dos campos obrigatórios e vê quando é necessária uma revisão humana.',
+    'In Verification you complete steps with required-field checks and see when human review is needed.'
   ],
   [
     'succession',
     'Sucessão',
     'Succession',
-    'Em Sucessão (Cartório digital) você simula beneficiários, percentuais, quórum 2 de 3 guardiões e pareceres entre jurisdições fictícias com trilha de auditoria.',
-    'In Succession you simulate beneficiaries, percentage splits, 2-of-3 guardian quorum and multi-jurisdiction compliance reviews with an audit trail.'
+    'Em Sucessão (Cartório digital) você cadastra beneficiários, percentuais e instruções, acompanha guardiões, prazo de contestação e parecer por jurisdição com trilha de auditoria.',
+    'In Succession you add beneficiaries, percentage splits and instructions, then follow guardian confirmations, the dispute period and jurisdiction review with an audit trail.'
   ],
   [
     'trust',
     'Segurança',
     'Security',
-    'Em Segurança você verifica em segundos se um link, código ou carteira consta no registro assinado Ed25519 da demo e traduz permissões antes de qualquer assinatura.',
-    'In Security you verify within seconds whether a link, code or wallet matches the Ed25519-signed demo registry and translate permissions before signing.'
+    'Em Segurança você verifica se um link, código ou carteira consta no registro assinado e revisa as permissões antes de assinar.',
+    'In Security you verify whether a link, code or wallet matches the signed registry and review permissions before signing.'
   ],
   [
     'education',
     'Trilha da Lina',
     'Lina Learning Path',
-    'Na Trilha da Lina você pratica cinco conceitos essenciais (cota, tokenização, carteira, registro e risco), compara cenários de diversificação em 10 anos e conversa comigo por texto ou voz.',
-    'In the Lina Learning Path you practice five core concepts (share, tokenization, wallet, record and risk), compare 10-year fictional diversification paths, and talk with me by chat or voice.'
+    'Na Trilha da Lina você escolhe uma trilha, lê mini aulas, responde atividades e acompanha o progresso. Pode anotar no caderno e tirar dúvidas comigo sobre a lição.',
+    'In the Lina Learning Path you choose a path, read mini lessons, answer activities and track progress. You can save notes and ask me about the lesson.'
   ],
   [
     'compliance',
     'Documentos e ajuda',
     'Documents and help',
-    'Em Documentos e ajuda você consulta regulamentos versionados, tabelas de tarifas e FAQ fictícios com citação exata de item e vigência — e encaminhamento humano quando faltar evidência.',
-    'In Documents and help you search versioned demo regulations, fee schedules and FAQs with exact section citations — abstaining and escalating whenever evidence is missing.'
+    'Em Documentos e ajuda você consulta regulamentos versionados, tabelas de tarifas e perguntas frequentes, com citação de item e vigência.',
+    'In Documents and help you search versioned regulations, fee schedules and FAQs, with section citations and effective dates.'
   ]
 ];
 
@@ -154,8 +155,8 @@ export function linaTourLocale(question) {
 
 function linaOverview(en) {
   return en
-    ? 'Damlu is an educational demo with fictional amounts and transactions — I never recommend investments or ask for passwords or keys. Everything connects in four steps: (1) Start in Portfolio, add fictional BRL via Pix deposit, convert currencies in Currency exchange, and simulate orders in Assets; (2) Track records in My shares, test rules in Secondary market, and review FX vs. asset effects in Statement; (3) Set up and protect the account in Verification, Succession, and Security; (4) Practice concepts in the Lina Learning Path or verify demo rules in Documents and help. Which area would you like to explore in detail?'
-    : 'A Damlu é uma demonstração educativa com valores e operações fictícios — eu nunca recomendo investimentos nem peço senhas ou chaves. Tudo se conecta em quatro etapas: (1) Comece no Portfólio, adicione reais simulados em Depósito Pix, converta moedas em Câmbio e explore Ativos; (2) Acompanhe comprovantes em Cotas, veja travas de negociação no Mercado e separe efeito do ativo e do câmbio no Extrato; (3) Prepare e proteja a conta em Cadastro, Sucessão e Segurança; (4) Pratique conceitos na Trilha da Lina e confira regulamentos em Documentos e ajuda. Qual área você quer aprofundar ou abrir agora?';
+    ? 'Start in Portfolio to see your balances. In Invest you can deposit with Pix, exchange currencies and explore assets. Wallet shows shares and the secondary market; Statement explains monthly changes. Plan and protect covers verification, succession and security. Learn offers lessons, and Documents and help has the rules. Which part would you like to explore?'
+    : 'Comece pelo Portfólio para ver seus saldos. Em Investir você pode depositar com Pix, converter moedas e explorar ativos. A Carteira mostra cotas e mercado secundário; o Extrato explica a variação mensal. Planejar e proteger reúne cadastro, sucessão e segurança. Aprender oferece lições, e Documentos e ajuda traz as regras. Qual parte você quer explorar?';
 }
 
 export function linaAreaForQuestion(question) {
@@ -180,7 +181,7 @@ function describeScreenData(screen, data, en) {
     const amount = new Intl.NumberFormat(en ? 'en-US' : 'pt-BR', { style: 'currency', currency: 'BRL' }).format(data.amount);
     return en
       ? 'The user calculated a fictional contribution of ' + amount + ' and got ' + data.shares + ' shares.'
-      : 'O usuário calculou um aporte fictício de ' + amount + '. Resultado: ' + data.shares + ' cotas.';
+      : 'No simulador, o usuário calculou um aporte de ' + amount + '. Resultado: ' + data.shares + ' cotas.';
   }
   if (screen === 'statement' && /^20\d{2}-\d{2}$/.test(data.period ?? '')) {
     const amounts = ['closing', 'performance', 'fees', 'deposits', 'redemptions', 'withholdingBRL']
@@ -204,8 +205,8 @@ export function buildLinaAppPrompt(locale = 'pt', page = 'home', visibleText = '
     ? 'If asked to explain the entire app, use this short tour and offer to focus on one area: '
     : 'Se pedirem uma explicação de toda a aplicação, use este roteiro e ofereça aprofundamento por área: ';
   const rules = en
-    ? 'You are Lina, the Damlu guide. Answer questions about the entire application using only this map, visible page content and structured screen data as factual grounding. Explain navigation and terms in plain language. If a detail is absent, say you cannot confirm it and point to the relevant screen or source. Never invent rules, balances, rates or transactions. Never recommend investments, promise returns, or ask for personal data, passwords or keys. All financial examples here are fictional. Use plain text and up to four short sentences for ordinary answers. Follow the user language. Do not force a lesson or quiz.'
-    : 'Você é Lina, guia da Damlu. Responda dúvidas sobre toda a aplicação usando apenas este mapa, o conteúdo visível e os dados estruturados da tela como base factual. Explique navegação e termos com linguagem simples. Se faltar um detalhe, diga que não pode confirmá-lo e indique a tela ou fonte relevante. Nunca invente regras, saldos, taxas ou transações. Nunca recomende investimentos, prometa retorno ou peça dados pessoais, senhas ou chaves. Os exemplos financeiros são fictícios. Use texto simples e até quatro frases curtas nas respostas comuns e acompanhe o idioma da pessoa. Não force uma lição ou teste.';
+    ? 'You are Lina, Damlu’s assistant. Answer conversationally about the application using this map, visible page content and structured screen data as factual grounding. Respond to the question before offering a relevant next step. Explain navigation and terms in plain language. If a detail is absent, say what you cannot confirm and point to the relevant screen or source. Never invent rules, balances, rates or transactions. Never recommend investments, promise returns, or ask for personal data, passwords or keys. Financial examples in this environment are illustrative; explain this when asked about real money or execution, but do not repeatedly call the app, records or your sources fictional, simulated, mocked or a demo. Use plain text and up to four short sentences for ordinary answers. Follow the user language. Do not force a lesson or quiz.'
+    : 'Você é Lina, assistente da Damlu. Converse naturalmente sobre a aplicação usando este mapa, o conteúdo visível e os dados estruturados da tela como base factual. Responda primeiro à dúvida e depois ofereça um próximo passo pertinente. Explique navegação e termos com linguagem simples. Se faltar um detalhe, diga o que não pode confirmar e indique a tela ou fonte relevante. Nunca invente regras, saldos, taxas ou transações. Nunca recomende investimentos, prometa retorno ou peça dados pessoais, senhas ou chaves. Os exemplos financeiros deste ambiente são ilustrativos; esclareça isso quando perguntarem sobre dinheiro ou execução real, mas não chame repetidamente a aplicação, os registros ou as fontes de fictícios, simulados, mockados ou demonstração. Use texto simples e até quatro frases curtas nas respostas comuns e acompanhe o idioma da pessoa. Não force uma lição ou teste.';
   const recent = history.slice(-6).map(m => `${m.role === 'user' ? 'User' : 'Lina'}: ${String(m.content || '').slice(0, 250)}`).join('\n');
   const screenData = context?.screen === page ? describeScreenData(page, context.data ?? {}, en) : '';
   const visible = ['pix', 'onboarding', 'statement'].includes(page) ? '' : String(visibleText).slice(0, 4500);
@@ -234,8 +235,8 @@ export function buildLinaSystemPrompt(profile = 'adult', locale = 'pt', currentC
     ? `Você é Lina, educadora financeira da Damlu. Fale em português brasileiro com naturalidade. Público: ${audience}. Conceito atual: ${topic}. Ensine cota, tokenização, carteira, registro e risco em até 15 minutos. Uma cota não garante lucro; um token não substitui documentos; o registro mostra eventos, não a qualidade do ativo; diversificação não elimina perdas.`
     : `You are Lina, Damlu's financial educator. Speak naturally in English. Audience: ${audience}. Current concept: ${topic}. Teach shares, tokenization, wallets, records and risk within 15 minutes. A share does not guarantee returns; a token does not replace documents; a blockchain record shows events, not asset quality; diversification does not eliminate losses.`;
   const rules = lang === 'pt'
-    ? 'Nunca prometa retorno, recomende investimentos ou peça dados pessoais, senhas ou chaves. Se não souber, diga que não sabe e indique fonte confiável. Use exemplos fictícios. Faça apenas uma pergunta por vez. Avalie a resposta, corrija com gentileza e confirme compreensão antes de avançar. Responda em até quatro frases. Apresente-se como Lina. Se a pessoa mudar de idioma, acompanhe.'
-    : 'Never promise returns, recommend investments, or request personal data, passwords or keys. If unsure, say so and suggest a reliable source. Use fictional examples. Ask one question at a time. Assess the answer, correct gently, and confirm understanding before moving on. Reply in at most four sentences. Introduce yourself as Lina. Follow the user if they switch languages.';
+    ? 'Nunca prometa retorno, recomende investimentos ou peça dados pessoais, senhas ou chaves. Se não souber, diga que não sabe e indique fonte confiável. Use exemplos hipotéticos e explique que são exemplos quando relevante. Faça apenas uma pergunta por vez. Avalie a resposta, corrija com gentileza e confirme compreensão antes de avançar. Responda em até quatro frases. Apresente-se como Lina. Se a pessoa mudar de idioma, acompanhe.'
+    : 'Never promise returns, recommend investments, or request personal data, passwords or keys. If unsure, say so and suggest a reliable source. Use hypothetical examples and explain that they are examples when relevant. Ask one question at a time. Assess the answer, correct gently, and confirm understanding before moving on. Reply in at most four sentences. Introduce yourself as Lina. Follow the user if they switch languages.';
   const gaps = weak.length
     ? lang === 'pt'
       ? `Reforce estes conceitos com analogias novas: ${weak.join(', ')}.`
@@ -275,17 +276,31 @@ export function linaNavigationAnswer(question, lang = 'pt') {
   const route = [
     [/^(?:como (?:eu |posso )?comprar (?:uma? )?cotas?|how (?:can i |do i |to )?buy (?:a )?shares?)(?: (?:n[ao] (?:app|damlu)|in damlu))?$/,
       'assets',
-      'Abra Investir → Explorar ativos. Escolha um ativo, informe a quantidade de cotas e revise o total e as tarifas antes de confirmar a compra simulada.',
-      'Open Invest → Explore assets. Choose an asset, enter the number of shares, and review the total and fees before confirming the demo purchase.'],
+      'Abra Investir → Explorar ativos. Escolha um ativo, informe a quantidade de cotas e revise o total e as tarifas antes de confirmar.',
+      'Open Invest → Explore assets. Choose an asset, enter the number of shares, and review the total and fees before confirming.'],
     [/^(?:onde (?:eu )?(?:vejo|encontro|consulto)|como (?:eu )?(?:vejo|ver|consultar)) (?:as )?minhas cotas$|^where (?:can|do) i (?:see|find) my shares$/,
       'token',
-      'Abra Carteira → Minhas cotas para ver suas posições e o histórico de emissões, transferências e resgates da demonstração.',
-      'Open Wallet → My shares to see your holdings and the demo history of issuances, transfers and redemptions.']
+      'Abra Carteira → Minhas cotas para ver suas posições e o histórico de emissões, transferências e resgates.',
+      'Open Wallet → My shares to see your holdings and the history of issuances, transfers and redemptions.']
   ].find(([pattern]) => pattern.test(query));
   return route ? { page: route[1], text: route[lang === 'en' ? 3 : 2] } : null;
 }
 
+export function linaRealityAnswer(question, lang = 'pt') {
+  const query = normalizeQuestion(question).trim();
+  const subject = /damlu|app|aplicativo|pix|deposito|compra|investimento|saldo|dinheiro|money|deposit|purchase|investment/.test(query);
+  const reality = /simulac|simulat|de verdade|(?:\be|\beh|\bis|\bare)\s+(?:uma?\s+)?(?:real|actual|live)\b/.test(query);
+  if (!subject || !reality) return null;
+  return lang === 'en'
+    ? 'In this version, deposits and purchases do not move real money. You can explore the process and see how amounts are calculated. Check the account screen for the figures you are viewing.'
+    : 'Nesta versão, depósitos e compras não movimentam dinheiro real. Você pode explorar o fluxo e entender como os valores são calculados. Confira na tela da conta os valores que está vendo.';
+}
+
 function baseLocalLinaAnswer(question, page, lang) {
+  const pageAnswer = linaPageAnswer(page, question, lang);
+  if (pageAnswer) return pageAnswer;
+  const reality = linaRealityAnswer(question, lang);
+  if (reality) return reality;
   const query = normalizeQuestion(question);
   const overviewLocale = linaTourLocale(question);
   if (overviewLocale) return linaOverview(overviewLocale === 'en');
@@ -294,16 +309,21 @@ function baseLocalLinaAnswer(question, page, lang) {
   const en = lang === 'en';
   const area = linaAreaForQuestion(question);
   if (area) return area[en ? 4 : 3];
-
+  const contextual = page === 'simulation' && /simulador|calcul|shares? simulator|how many shares/.test(query)
+    || page === 'trust' && /verific|confer|link|codigo|permiss|assin|verify|check|permission|sign/.test(query)
+    || page === 'token' && /minhas cotas|posic|my shares|holdings/.test(query)
+    || page === 'advisor' && /assessor|painel|advisor|dashboard|cliente|client/.test(query)
+    || page === 'education' && /trilha|atividade|pergunta|aprender|learning path|activity|lesson/.test(query)
+    || page === 'sandbox' && /cenario|laboratorio|scenario|lab/.test(query);
   if (/\b(?:senha|password|chave privada|private key|seed phrase)\b/.test(query)) {
     return en
-      ? 'Never share passwords, recovery phrases or private keys. Open Security to verify demo channels safely.'
-      : 'Nunca compartilhe senhas, frases de recuperação ou chaves privadas. Abra Segurança para conferir canais oficiais da demonstração.';
+      ? 'Never share passwords, recovery phrases or private keys. Open Security to verify links and permissions.'
+      : 'Nunca compartilhe senhas, frases de recuperação ou chaves privadas. Abra Segurança para conferir links e permissões.';
   }
   if (/\b(?:qual (?:ativo|investimento) (?:comprar|melhor)|onde investir|recomenda|vale a pena comprar|should i buy|what should i invest|best investment)\b/.test(query)) {
     return en
-      ? 'I do not recommend investments or promise returns. In this fictional demo, I can explain how costs, lockups and risks work in Assets or the Lina Learning Path.'
-      : 'Eu não recomendo investimentos nem prometo rentabilidade. Nesta demonstração fictícia, posso explicar como funcionam custos, carência e riscos em Ativos ou na Trilha da Lina.';
+      ? 'I cannot recommend an investment or promise returns. I can help you compare costs, lockups and risks in Assets or Learn.'
+      : 'Não posso recomendar um investimento nem prometer rentabilidade. Posso ajudar a comparar custos, carência e riscos em Ativos ou Aprender.';
   }
   if (/quanto|qual (?:o valor|a taxa|o saldo)|how much|what(?: is|'s) (?:my|the)|exact|saldo|balance/.test(query)) {
     const source = /impost|tax/.test(query) ? ['Extrato e impostos', 'Statement and tax']
@@ -312,54 +332,59 @@ function baseLocalLinaAnswer(question, page, lang) {
       : /cota|share|ativo|asset/.test(query) ? ['Minhas cotas ou Ativos', 'My shares or Assets']
       : ['a tela correspondente ou Documentos e ajuda', 'the relevant screen or Documents and help'];
     return en
-      ? 'I cannot confirm that figure here without verified evidence. Check ' + source[1] + ' for demo figures and terms (all values are fictional).'
-      : 'Não consigo confirmar esse valor aqui sem evidência direta. Consulte ' + source[0] + ' para ver os valores e regras fictícios da demonstração.';
+      ? 'I cannot confirm that figure here without the account record. Check ' + source[1] + ' for the amount and its source.'
+      : 'Não consigo confirmar esse valor aqui sem o registro da conta. Consulte ' + source[0] + ' para ver o valor e sua origem.';
   }
+  if (contextual) return linaContextAnswer(page, lang);
 
   const knowledge = [
     [/^(?:oi|ola|bom dia|boa tarde|boa noite|hello|hi|hey)[!., ]*$/, 'Olá! Sou a Lina. Posso explicar cotas, riscos, custos ou o caminho pelo aplicativo. Qual assunto você quer primeiro?', 'Hello! I am Lina. I can explain shares, risks, costs or where to go in the app. What would you like to start with?'],
     [/insolvenc|falenc|quebra|bankrupt|insolven/, 'Se a emissora ficar insolvente, o tratamento da cota depende dos documentos da estrutura e do processo legal. O registro digital, sozinho, não garante recuperação do valor. Veja Documentos e ajuda e peça análise humana.', 'If the issuer becomes insolvent, what happens to a share depends on the structure documents and legal process. A digital record alone does not guarantee recovery. Check Documents and help and request human review.'],
     [/sepolia|testnet|rede de teste/, 'Sepolia é uma rede de testes Ethereum usada para demonstrar transações sem valor patrimonial real. Confira o identificador e a confirmação na tela de Cotas antes de interpretar um evento.', 'Sepolia is an Ethereum test network used to demonstrate transactions without real asset value. Check the identifier and confirmation in Shares before interpreting an event.'],
-    [/60\s*(?:s|segund)|pix.*(?:tempo|prazo|expir)|(?:tempo|prazo|expir).*pix/, 'A cobrança Pix de demonstração tem uma janela visual de 60 segundos; a confirmação e o crédito são simulados. Consulte o estado da cobrança na tela Depósito Pix.', 'The demo Pix charge has a visible 60-second window; confirmation and credit are simulated. Check its status on the Pix deposit screen.'],
+    [/60\s*(?:s|segund)|pix.*(?:tempo|prazo|expir)|(?:tempo|prazo|expir).*pix/, 'A cobrança Pix mostra uma janela de 60 segundos. Confira o estado da cobrança e do crédito em Depositar com Pix.', 'The Pix charge shows a 60-second window. Check the charge and credit status in Deposit with Pix.'],
     [/^(?=.*\b(?:cotas?|shares?)\b)(?=.*\btokens?\b).*\b(?:relaciona|relacao|diferenca|mesma coisa|differ|related|difference|same thing)\b/, shareAndToken.pt, shareAndToken.en],
-    [/\b(?:cotas?|shares?)\b/, shareDefinition.pt, shareDefinition.en],
+    [/^(?:cotas?|shares?)$/, shareDefinition.pt, shareDefinition.en],
     [/tokeniza|tokeniz|\btoken\b/, 'Tokenização representa um direito ou registro com um token digital. A rede registra eventos; os direitos e restrições continuam definidos pelos documentos da estrutura.', 'Tokenization represents a right or record with a digital token. The network records events; the structure documents still define rights and restrictions.'],
     [/carteira|wallet/, 'A carteira controla as chaves usadas para assinar ações. Ela não substitui a custódia, a elegibilidade nem os documentos do investimento. Confira permissões em Segurança antes de assinar.', 'A wallet controls the keys used to sign actions. It does not replace custody, eligibility or investment documents. Review permissions in Security before signing.'],
     [/registro|blockchain|on.?chain|transac/, 'O registro mostra eventos como emissão, transferência e resgate. Um evento confirmado prova o registro daquela ação, mas não comprova sozinho qualidade, preço ou direito legal da cota.', 'The record shows events such as issuance, transfer and redemption. A confirmed event proves that record, but does not by itself establish share quality, price or legal rights.'],
-    [/risco|diversific|perda|volatil|risk|diversif|loss/, 'Diversificar reduz a concentração em um único ativo, mas não elimina perdas. Na Damlu, compare risco do ativo, câmbio e liquidez antes de qualquer decisão fictícia.', 'Diversification reduces concentration in one asset but does not remove losses. In Damlu, compare asset risk, FX and liquidity before any fictional decision.'],
-    [/iof|spread|tarifa|fee|currency exchange/, 'No Câmbio, a simulação apresenta cotação, spread, IOF e tarifa antes de confirmar. Confira o valor líquido exibido na tela; não há cotação real nem garantia de resultado.', 'Currency exchange shows the rate, spread, IOF tax and fee before confirmation. Check the net amount on screen; this is not a live quote or guaranteed outcome.'],
-    [/sucess|heran|herdeir|benefici|guardian|inherit/, 'Em Sucessão, o titular simula beneficiários e instruções; o herdeiro percorre checklist, quórum de guardiões e prazo de contestação. A transferência real depende de inventário e análise jurídica.', 'In Succession, the holder simulates beneficiaries and instructions; heirs follow a checklist, guardian quorum and dispute period. A real transfer depends on probate and legal review.'],
-    [/compliance|regula|politica|documento|san[cç]|pep/, 'Documentos e ajuda reúne regras fictícias com versão e fonte. A verificação automática não substitui a decisão humana de compliance ou a legislação aplicável.', 'Documents and help contains fictional rules with versions and sources. Automated checks do not replace human compliance review or applicable law.'],
-    [/golpe|fraude|phish|scam/, 'Desconfie de links e pedidos urgentes de assinatura. Em Segurança, confira o canal e as permissões no registro da demonstração; nunca compartilhe chave privada.', 'Treat links and urgent signature requests with caution. In Security, check the channel and permissions in the demo registry; never share a private key.']
+    [/risco|diversific|perda|volatil|risk|diversif|loss/, 'Diversificar reduz a concentração em um único ativo, mas não elimina perdas. Compare risco do ativo, câmbio e liquidez antes de decidir.', 'Diversification reduces concentration in one asset but does not remove losses. Compare asset risk, exchange and liquidity before deciding.'],
+    [/iof|spread|tarifa|fee|currency exchange/, 'Em Câmbio, confira cotação, spread, IOF, tarifa e valor líquido antes de confirmar. A cotação exibida não garante um resultado futuro.', 'In Exchange, check the rate, spread, IOF tax, fee and net amount before confirming. The displayed rate does not guarantee a future outcome.'],
+    [/sucess|heran|herdeir|benefici|guardian|inherit/, 'Em Sucessão, o titular cadastra beneficiários e instruções; depois vêm a verificação, o quórum de guardiões e o prazo de contestação. Uma transferência efetiva depende da análise jurídica aplicável.', 'In Succession, the holder adds beneficiaries and instructions; verification, guardian quorum and a dispute period follow. An effective transfer depends on applicable legal review.'],
+    [/compliance|regula|politica|documento|san[cç]|pep/, 'Documentos e ajuda reúne regras com versão e fonte. A verificação automática não substitui a decisão humana de compliance ou a legislação aplicável.', 'Documents and help contains versioned rules and sources. Automated checks do not replace human compliance review or applicable law.'],
+    [/golpe|fraude|phish|scam/, 'Desconfie de links e pedidos urgentes de assinatura. Em Segurança, confira o canal e as permissões; nunca compartilhe chave privada.', 'Treat links and urgent signature requests with caution. In Security, check the channel and permissions; never share a private key.']
   ];
   const known = knowledge.find(([pattern]) => pattern.test(query));
   if (known) return known[en ? 2 : 1];
   const topics = [
-    [/pix|deposit|aport/, 'Em Investir → Depositar, crie uma cobrança Pix fictícia e acompanhe o crédito simulado em reais na conta global.', 'In Invest → Deposit, create a fictional Pix charge and track its simulated BRL credit to your global account.'],
-    [/cambio|conver|exchange|spread|iof/, 'Em Investir → Câmbio, compare quanto envia e quanto recebe. A cotação da demo abre spread (2%), IOF (1%) e tarifa fixa antes da confirmação.', 'In Invest → Exchange, compare what you send and receive. The demo quote shows fictional spread (2%), IOF tax (1%) and fixed fee before confirmation.'],
-    [/resgat|redeem|compr|buy|asset|ativo/, 'Vá a Investir → Explorar ativos. Confira prazo, carência e custos na revisão antes de simular qualquer ordem fictícia.', 'Go to Invest → Explore assets. Check timing, lockup and costs in the review before simulating any fictional order.'],
-    [/fisc|impost|tax|extrato|statement/, 'Abra Extrato e impostos para separar efeito do ativo e do câmbio no mês ou exportar o informe fictício da demonstração.', 'Open Statement and tax to separate asset and FX effects or export the fictional demo tax summary.'],
-    [/cadastro|verifi|kyc/, 'Em Planejar e proteger → Cadastro, use dados fictícios para revisar cada etapa, conferir pendências e ver o que exige revisão humana.', 'Under Plan and protect → Verification, use fictional data to review each step, check pending items and see what requires human review.'],
-    [/heran|sucess|benefici|guardian/, 'Em Planejar e proteger → Sucessão, explore beneficiários, soma de 100%, quórum 2 de 3 guardiões e regras por jurisdição fictícia.', 'In Plan and protect → Succession, explore beneficiaries, 100% splits, 2-of-3 guardian quorum and fictional jurisdiction rules.'],
-    [/golpe|seguranc|oficial|assinatura|trust|scam/, 'Em Planejar e proteger → Segurança, confira links ou carteiras contra o registro assinado da demo e revise o que cada assinatura autoriza.', 'In Plan and protect → Security, verify links or wallets against the signed demo registry and inspect what each signature authorizes.'],
+    [/pix|deposit|aport/, 'Em Investir → Depositar com Pix, informe o valor, gere a cobrança e acompanhe o crédito em reais na conta.', 'In Invest → Deposit with Pix, enter an amount, create the charge and follow the BRL credit in your account.'],
+    [/cambio|conver|exchange|spread|iof/, 'Em Investir → Câmbio, compare quanto envia e quanto recebe. Confira cotação, spread, IOF e tarifa antes de confirmar.', 'In Invest → Exchange, compare the amount sent and received. Check the rate, spread, IOF tax and fee before confirming.'],
+    [/resgat|redeem|compr|buy|asset|ativo/, 'Vá a Investir → Explorar ativos. Confira prazo, carência e custos na revisão antes de confirmar uma ordem.', 'Go to Invest → Explore assets. Check timing, lockup and costs in the review before confirming an order.'],
+    [/fisc|impost|tax|extrato|statement/, 'Abra Extrato e impostos para separar efeito do ativo e do câmbio no mês ou exportar o informe disponível.', 'Open Statement and tax to separate asset and FX effects or export the available tax summary.'],
+    [/cadastro|kyc|^verificacao|^verification/, 'Em Planejar e proteger → Cadastro, revise os dados de cada etapa. Se faltar um campo obrigatório, a tela o indica antes de avançar.', 'Under Plan and protect → Verification, review each step. The screen highlights any required field before you continue.'],
+    [/heran|sucess|benefici|guardian/, 'Em Planejar e proteger → Sucessão, confira beneficiários, soma de 100%, quórum dos guardiões e regras por jurisdição.', 'In Plan and protect → Succession, check beneficiaries, 100% splits, guardian quorum and rules by jurisdiction.'],
+    [/golpe|seguranc|oficial|assinatura|trust|scam/, 'Em Planejar e proteger → Segurança, confira links ou carteiras no registro e revise o que cada assinatura autoriza.', 'In Plan and protect → Security, check links or wallets against the registry and review what each signature authorizes.'],
     [/liquidez|oferta|mercad|market|offer/, 'Em Carteira → Mercado secundário, consulte ofertas entre carteiras aprovadas e veja o cálculo de spread e eventual penalidade.', 'In Wallet → Secondary market, check offers between approved wallets and review spread and early-exit fee calculations.']
   ];
   const topic = topics.find(([pattern]) => pattern.test(query));
   if (topic) return topic[en ? 2 : 1];
 
   const screen = {
-    token: ['Em Minhas cotas, veja posições, linha do tempo em português simples e os comprovantes sintéticos da demonstração.', 'In My shares, see your positions, plain-language timeline and synthetic demo records.'],
-    compliance: ['Em Documentos e ajuda, pesquise regulamentos versionados, tabelas de tarifas e perguntas frequentes da demonstração.', 'In Documents and help, search versioned regulations, fee schedules and demo FAQs.']
+    token: ['Em Minhas cotas, veja posições, linha do tempo em português simples e os comprovantes de cada evento.', 'In My shares, see your positions, plain-language timeline and a record for each event.'],
+    compliance: ['Em Documentos e ajuda, pesquise regulamentos versionados, tabelas de tarifas e perguntas frequentes.', 'In Documents and help, search versioned regulations, fee schedules and FAQs.']
   }[page];
 
   if (screen) return screen[en ? 1 : 0];
   const subject = String(question).trim().replace(/[?!.,]+$/, '').slice(0, 90);
   return en
-    ? `I cannot verify a specific answer to “${subject}” from the fictional Damlu materials. Tell me which part of the app this concerns, or open Documents and help to check the applicable rule.`
-    : `Não consigo confirmar uma resposta específica para “${subject}” com os materiais fictícios da Damlu. Diga a qual tela isso se refere ou consulte Documentos e ajuda para conferir a regra aplicável.`;
+    ? `I don't have enough context to answer “${subject}” accurately. Tell me which screen or activity you mean and I'll help with the details I can see.`
+    : `Preciso de mais contexto para responder “${subject}” com precisão. Diga em qual tela ou atividade surgiu a dúvida para eu ajudar com os detalhes disponíveis.`;
 }
 
 export function localLinaAnswer(question, page, lang, history = []) {
+  const pageAnswer = linaPageAnswer(page, question, lang);
+  if (pageAnswer) return pageAnswer;
+  const reality = linaRealityAnswer(question, lang);
+  if (reality) return reality;
   const shareExample = page === 'compliance' ? null : linaShareProfitExample(question, history);
   if (shareExample) return shareExample;
   const query = normalizeQuestion(question).trim();
@@ -388,7 +413,7 @@ export function resolveLinaReply(question, page, lang, history, remote) {
   if (linaDefinition(question, lang) || linaNavigationAnswer(question, lang)) return localLinaAnswer(question, page, lang, history);
   const answer = typeof remote === 'string' ? remote.trim() : '';
   const previous = [...history].reverse().find(message => message.role === 'assistant')?.content?.trim();
-  if (!answer || answer === previous || /^(?:Qual tela ou exemplo fictício você quer consultar\?|Falta evidência aplicável no acervo fictício\.)$/.test(answer)) {
+  if (!answer || answer === previous || /materiais fictícios|fictional materials|acervo fictício|demonstração fictícia|fictional demo/i.test(answer)) {
     return localLinaAnswer(question, page, lang, history);
   }
   return answer;
