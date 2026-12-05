@@ -124,7 +124,7 @@ const handler=async(req,res)=>{
       if (req.method !== 'POST') return send(res,405,{status:'invalid_input'},{Allow:'POST'});
       sameOrigin(req);
       requireJson(req);
-      const raw=await body(req, chat ? 10_000 : 40_000);
+      const raw=await body(req,40_000);
       const input=parseJson(raw);
       if (assistant) {
         checkAssistantTurn(input);

@@ -1,7 +1,8 @@
-import { coachTopics, coachExercise } from "../learning-coach-content.js";
+import { coachTopics } from "../learning-coach-content.js";
 import { skillProgress, nextSkill } from "../learning-skills.js";
 import { numericTopics, learningCalculation, gradePrediction } from "../learning-calculations.js";
 import { renderLearningLab } from "./learning-lab-view.js";
+import { learningContext, learningContextPrompt } from "../learning-context.js";
 
 export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
   let state = null, generation = 0, scenario = 0;
@@ -17,13 +18,22 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
   function open(topic, fromLesson = false) {
     if (!Object.hasOwn(coachTopics, topic) || !trail.get().placement) return;
     clear();
-    state = { topic, variant: 0, fromLesson, mode: numericTopics.includes(topic) ? "numbers" : "explain", helped: false,
+    state = { topic, variant: 0, fromLesson, mode: numericTopics.includes(topic) ? "numbers" : "explain", helped: false, exampleVisible: false,
       values: { amount: topic === "budget" ? 100 : 10200, expense: 70, quote: 500, change: 10, waive: false },
-      prediction: "", answer: "", appeal: "", result: null, numericFeedback: null, loading: false, error: "" };
+      prediction: "", answer: "", assessmentAnswer: "", appeal: "", result: null, numericFeedback: null, loading: false, error: "" };
     redraw("#learning-lab-title");
   }
   function record(kind, exercise, criteria, assisted) {
     trail.recordPractice({ id: crypto.randomUUID(), topic: state.topic, kind, exercise, criteria, assisted, at: new Date().toISOString() });
+  }
+  async function requestAssessment(input) {
+    const response = await fetch("/api/learning/assess", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(30000) });
+    const result = await response.json();
+    if (!response.ok || !["deepseek", "groq"].includes(result.source)) throw Error(response.status === 401
+      ? T("Entre novamente na conta para avaliar sua resposta.", "Sign in again to assess your answer.")
+      : T("A Lina não conseguiu avaliar agora. Sua resposta continua na tela; tente novamente.", "Lina could not assess this now. Your answer stays on screen; try again."));
+    return result;
   }
   async function assess() {
     if (!state || state.loading) return;
@@ -33,13 +43,9 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
     const input = { topic: state.topic, variant: state.variant, locale: app.lang, answer, ...(state.appeal ? { appeal: state.appeal } : {}) };
     state.loading = true; state.error = ""; redraw();
     try {
-      const response = await fetch("/api/learning/assess", { method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(30000) });
-      const result = await response.json();
+      const result = await requestAssessment(input);
       if (turn !== generation || state !== current) return;
-      if (!response.ok) throw Error(response.status === 401 ? T("Entre novamente na conta para avaliar sua explicação.", "Sign in again to assess your explanation.")
-        : T("A avaliação está indisponível. Sua explicação continua na tela; tente novamente.", "Assessment is unavailable. Your explanation stays on screen; try again."));
-      state.result = result;
+      state.result = result; state.assessmentAnswer = answer;
       record("explanation", `${state.topic}-explanation-v1-${state.variant}`, [...result.criteria, null], assisted);
     } catch (error) {
       if (turn === generation) state.error = error.name === "TimeoutError" ? T("A avaliação demorou. Sua explicação foi mantida; tente novamente.", "Assessment timed out. Your explanation was kept; try again.")
@@ -47,7 +53,7 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
     } finally { if (turn === generation) { state.loading = false; redraw("#learning-lab-feedback"); } }
   }
   function checkNumber() {
-    if (!state || state.mode !== "numbers") return;
+    if (!state || state.mode !== "numbers" || state.loading) return;
     const prediction = Number(state.prediction);
     if (!state.prediction.trim() || !Number.isFinite(prediction)) {
       state.error = T("Escreva sua previsão antes de conferir.", "Enter your prediction before checking."); redraw(); return;
@@ -56,8 +62,21 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
     const correct = gradePrediction(state.topic, prediction, calculation.answer);
     const assisted = state.helped || seen.has(calculation.key);
     record("calculation", calculation.key, [null, null, correct], assisted);
-    seen.add(calculation.key); state.numericFeedback = { correct }; state.error = "";
+    seen.add(calculation.key); state.numericFeedback = { correct, answer: state.prediction }; state.error = "";
+    void commentNumber();
+  }
+  async function commentNumber() {
+    if (!state?.numericFeedback || state.loading) return;
+    const current = state, feedback = state.numericFeedback, turn = ++generation;
+    state.loading = true; feedback.error = "";
     redraw("#learning-lab-feedback");
+    try {
+      const result = await requestAssessment({ kind: "calculation", topic: state.topic, variant: state.variant,
+        locale: app.lang, values: { ...state.values }, answer: feedback.answer });
+      if (turn === generation && state === current) feedback.summary = result.summary;
+    } catch {
+      if (turn === generation) feedback.error = T("O cálculo foi conferido, mas a Lina não conseguiu comentar sua previsão agora.", "The calculation was checked, but Lina could not comment on your prediction right now.");
+    } finally { if (turn === generation) { state.loading = false; redraw("#learning-lab-feedback"); } }
   }
   function onClick(el) {
     const action = el.dataset.action;
@@ -66,32 +85,40 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
     if (action === "lab-close") { const fromLesson = state.fromLesson; clear(); redraw(fromLesson ? "#education-lesson-title" : "#learn-map-title"); }
     if (action === "lab-mode" && ["numbers", "explain"].includes(el.dataset.mode)) {
       generation++; stopVoice();
-      state.mode = el.dataset.mode; state.result = null; state.loading = false; state.error = ""; redraw("#learning-lab-title");
+      state.mode = el.dataset.mode; state.result = null; state.numericFeedback = null; state.loading = false; state.error = ""; redraw("#learning-lab-title");
     }
-    if (action === "lab-help") { state.helped = true; redraw(); }
+    if (action === "lab-help") { state.helped = true; state.exampleVisible = true; redraw(); }
     if (action === "lab-next-explanation" && !state.loading) {
-      state.variant = 1 - state.variant; state.answer = state.appeal = ""; state.result = null; state.helped = false; state.error = ""; redraw("#learning-lab-title");
+      state.variant = 1 - state.variant; state.answer = state.appeal = ""; state.result = null; state.helped = false; state.exampleVisible = false; state.error = ""; redraw("#learning-lab-title");
     }
     if (action === "lab-check-number") checkNumber();
     if (action === "lab-next-number") {
+      generation++; state.loading = false;
       scenario++;
       state.values = { ...state.values, amount: state.topic === "budget" ? 100 + 25 * (scenario % 8) : 2000 + 1300 * (scenario % 10),
         expense: 70 + 35 * (scenario % 7), quote: [450, 500, 550, 600][scenario % 4], change: [10, -5, 20, -10][scenario % 4] };
-      state.prediction = ""; state.numericFeedback = null; state.helped = false; state.error = ""; redraw();
+      state.prediction = ""; state.numericFeedback = null; state.helped = false; state.exampleVisible = false; state.error = ""; redraw();
     }
     if (action === "lab-assess-text") void assess();
+    if (action === "lab-retry-number") void commentNumber();
     return true;
   }
   function onInput(event) {
     if (!state) return;
     const fields = { "learning-prediction": "prediction", "learning-explanation": "answer", "learning-appeal": "appeal" };
-    if (fields[event.target.id]) state[fields[event.target.id]] = event.target.value;
+    if (fields[event.target.id]) {
+      const wasStale = state.result && state.answer !== state.assessmentAnswer;
+      state[fields[event.target.id]] = event.target.value;
+      if (event.target.id === "learning-prediction" && state.numericFeedback) {
+        generation++; state.loading = false; state.numericFeedback = null; redraw();
+      } else if (state.result && wasStale !== (state.answer !== state.assessmentAnswer)) redraw();
+    }
   }
   function onChange(event) {
     if (!state || !event.target.dataset.labValue) return false;
     const name = event.target.dataset.labValue;
     const next = { ...state.values, [name]: name === "waive" ? event.target.checked : Number(event.target.value) };
-    try { learningCalculation(state.topic, next); state.values = next; state.numericFeedback = null; state.prediction = ""; state.error = ""; }
+    try { learningCalculation(state.topic, next); generation++; state.loading = false; state.values = next; state.numericFeedback = null; state.prediction = ""; state.error = ""; }
     catch { state.error = T("Confira os limites indicados nos campos.", "Check the limits shown on the fields."); }
     redraw(); return true;
   }
@@ -108,11 +135,21 @@ export function createLearningLab({ app, trail, $, T, esc, shell, stopVoice }) {
       <ul>${skillProgress(trail.get()).map(skill => `<li><div><strong>${esc(T(...coachTopics[skill.id].title))} · ${esc(T(...skill.label))}</strong><span>${statuses()[skill.status]}</span><small>${T(`${skill.independent} exemplos sem ajuda`, `${skill.independent} independent examples`)}</small></div>
         <button class="learn-text-button" data-action="open-learning-lab" data-topic="${skill.id}">${T("Praticar", "Practice")}</button></li>`).join("")}</ul></section>`;
   }
-  return { active: () => Boolean(state), clear, open, onClick, onInput, onChange, recommendation, skills,
+  function contextData() {
+    if (!state) return undefined;
+    const feedback = state.mode === "numbers" ? state.numericFeedback : state.result;
+    return { topic: state.topic, kind: state.mode === "numbers" ? "calculation" : "explanation", variant: state.variant,
+      ...(state.mode === "numbers" ? { values: { ...state.values } } : {}),
+      answer: state.mode === "numbers" ? state.prediction : state.answer,
+      ...(feedback ? { assessment: { answer: state.mode === "numbers" ? feedback.answer : state.assessmentAnswer,
+        summary: feedback.summary ?? "", feedback: feedback.feedback ?? [] } } : {}) };
+  }
+  return { active: () => Boolean(state), clear, open, onClick, onInput, onChange, recommendation, skills, contextData,
+    contextKey: () => state ? `${state.topic}:${state.mode}:${state.variant}:${generation}` : "",
+    hasFeedback: () => Boolean(state?.result || state?.numericFeedback),
+    hasIncorrectAnswer: () => state?.mode === "numbers" ? state.numericFeedback?.correct === false : Boolean(state?.result?.criteria.some(correct => !correct)),
     label: () => state ? T(...coachTopics[state.topic].title) : "",
     markHelp() { if (state) state.helped = true; },
-    context: () => state ? `${T(...coachExercise(state.topic, state.variant).question)}\n${state.mode}\n${JSON.stringify(state.values)}\n${state.mode === "numbers" && state.numericFeedback ? JSON.stringify(learningCalculation(state.topic, state.values)) : ""}
-      ${state.mode === "explain" ? "Written explanation: " + state.answer.slice(0, 500) : ""}
-      ${state.result ? "Skill feedback: " + JSON.stringify(state.result).slice(0, 800) : ""}` : "",
+    context: (lang = app.lang) => state ? learningContextPrompt(learningContext(contextData(), lang), lang) : "",
     render: () => state ? renderLearningLab(state, { T, esc, lang: app.lang }) : "" };
 }

@@ -8,21 +8,32 @@ const port = Number(process.env.COACH_BROWSER_PORT || 4201), base = `http://127.
 const server = spawn(process.execPath, ['server/server.mjs'], { env: { ...process.env, PORT: String(port),
   DAMLU_API_RATE_WINDOW_MS: '1000', DAMLU_DATA_FILE: `/tmp/damlu-coach-browser-${process.pid}.json` }, stdio: 'ignore' });
 let browser, page;
-const errors = [], assessmentInputs = [];
+const errors = [], assessmentInputs = [], chatInputs = [];
 try {
   for (let i = 0; i < 40; i++) {
     if (await fetch(base).then(r => r.ok).catch(() => false)) break;
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
-  let failAssessment = true;
+  let failAssessment = true, delayNextCalculation = false, releaseCalculation;
   async function login(email) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
     const tab = await context.newPage(); tab.setDefaultTimeout(25000);
     tab.on('pageerror', error => { if (!/landing-scene\.js/.test(error.message)) errors.push(error.message); });
     await tab.route('**/landing-scene.js', route => route.abort());
+    await tab.route('**/api/chat', route => {
+      const input = route.request().postDataJSON(); chatInputs.push(input);
+      assert.ok(input.practice, 'Practical help must carry structured activity context');
+      return route.fulfill({ status: 200, json: { reply: `Estou olhando sua prática de ${input.practice.topic}. Sua resposta na tela é: ${input.practice.answer || 'ainda não enviada'}.`, source: 'deepseek' } });
+    });
     await tab.route('**/api/learning/assess', route => {
-      assessmentInputs.push(route.request().postDataJSON());
+      const input = route.request().postDataJSON(); assessmentInputs.push(input);
+      if (input.kind === 'calculation') {
+        const fulfill = () => route.fulfill({ status: 200, json: { correct: Number(input.answer) === learningCalculation(input.topic, input.values).answer,
+          summary: `Você previu ${input.answer} cotas. Vamos relacionar sua previsão ao aporte de ${input.values.amount} reais e aos custos da conversão.`, source: 'deepseek' } });
+        if (delayNextCalculation) { delayNextCalculation = false; return new Promise(resolve => { releaseCalculation = async () => { await fulfill(); resolve(); }; }); }
+        return fulfill();
+      }
       if (failAssessment) { failAssessment = false; return route.fulfill({ status: 503, json: { message: 'A avaliação está indisponível. Tente novamente.' } }); }
       return route.fulfill({ status: 200, json: { criteria: [true, true], feedback: ['Reconheceu a participação.', 'Reconheceu que pode perder.'], summary: 'Você relacionou participação e risco.', rubricVersion: 1, source: 'deepseek' } });
     });
@@ -40,8 +51,20 @@ try {
   const before = await snapshot(page);
   await button('Praticar este ponto').click();
   await page.getByRole('heading', { name: 'Participação e resultado', exact: true }).waitFor();
+  await page.locator('#learning-prediction').fill('42');
+  await page.locator('[data-action="lina-callout"]').click();
+  await page.getByRole('log').getByText(/Sua resposta na tela é: 42/).waitFor();
+  assert.equal(chatInputs.at(-1).practice.kind, 'calculation');
+  assert.equal(chatInputs.at(-1).practice.values.amount, 10200);
+  await page.locator('[data-action="close-lina"]').click();
   await page.locator('#learning-prediction').fill('1'); await button('Conferir cálculo').click();
   await page.locator('#learning-lab-feedback').getByText('Vamos conferir a conta.', { exact: true }).waitFor();
+  await page.locator('#learning-lab-feedback').getByText(/Você previu 1 cotas/).waitFor();
+  assert.equal(assessmentInputs.at(-1).kind, 'calculation');
+  await page.getByRole('button', { name: 'Quer entender por que errou?', exact: true }).click();
+  await page.getByRole('log').getByText(/Sua resposta na tela é: 1\./).waitFor();
+  assert.equal(chatInputs.at(-1).practice.assessment.answer, '1');
+  await page.locator('[data-action="close-lina"]').click();
   for (let i = 0; i < 2; i++) {
     await button('Outro cenário').click();
     const values = await page.evaluate(() => ({ amount: Number(document.querySelector('#lab-amount').value), quote: Number(document.querySelector('#lab-quote').value), waive: false }));
@@ -49,12 +72,32 @@ try {
     await page.locator('#learning-prediction').fill(String(expected)); await button('Conferir cálculo').click();
     await page.locator('#learning-lab-feedback').getByText('Sua previsão confere.', { exact: true }).waitFor();
   }
+  delayNextCalculation = true;
+  const lateRequest = page.waitForRequest(request => request.url().endsWith('/api/learning/assess'));
+  await button('Conferir cálculo').click(); await lateRequest;
+  await button('Outro cenário').click();
+  const lateResponse = page.waitForResponse(response => response.url().endsWith('/api/learning/assess'));
+  await releaseCalculation(); await lateResponse;
+  assert.equal(await page.locator('#learning-lab-feedback').count(), 0, 'A late model response must not overwrite the next scenario');
   await button('Explicar com minhas palavras').click();
+  const fullDraft = 'Minha explicação: ' + 'Uma participação pode perder valor. '.repeat(25) + 'FIM DA EXPLICAÇÃO';
+  await page.getByLabel('Sua explicação', { exact: true }).fill(fullDraft);
+  await page.locator('[data-action="open-lina"]').click();
+  const draftResponse = page.waitForResponse(response => response.url().endsWith('/api/chat') && response.request().postDataJSON().practice?.answer === fullDraft);
+  await page.locator('[data-action="learning-chat-hint"]').click();
+  await draftResponse;
+  await page.waitForFunction(() => document.querySelector('#chat-history')?.getAttribute('aria-busy') === 'false');
+  assert.match(await page.getByRole('log').textContent(), /FIM DA EXPLICAÇÃO/);
+  assert.equal(chatInputs.at(-1).practice.answer, fullDraft, 'The complete answer must reach the model, not a 500-character excerpt');
+  assert.equal(await page.locator('.learn-lab .learn-memory-card').count(), 0, 'Asking Lina for a hint must not automatically reveal the worked example');
+  assert.match(chatInputs.at(-1).visibleText, /Ana/);
+  await page.locator('[data-action="close-lina"]').click();
   const answer = 'Tenho duas partes de cem, ou 2% da participação. O valor pode cair e não há lucro garantido.';
   await page.getByLabel('Sua explicação', { exact: true }).fill(answer); await button('Avaliar minha explicação').click();
-  await page.getByRole('alert').getByText(/avaliação está indisponível/).waitFor();
+  await page.getByRole('alert').getByText(/Lina não conseguiu avaliar/).waitFor();
   assert.equal(await page.getByLabel('Sua explicação', { exact: true }).inputValue(), answer);
   await button('Avaliar minha explicação').click(); await page.locator('#learning-lab-feedback').waitFor();
+  assert.equal(await page.locator('#learning-lab-feedback blockquote').textContent(), answer);
   await page.locator('#learning-appeal').fill('Expliquei que participar não garante rendimento.');
   await button('Reavaliar minha explicação').click();
   await page.getByText('Lina está avaliando seu raciocínio…').waitFor({ state: 'detached' });

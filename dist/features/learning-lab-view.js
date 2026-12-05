@@ -1,5 +1,8 @@
 import { coachExercise, coachText } from "../learning-coach-content.js";
 import { numericTopics, learningCalculation } from "../learning-calculations.js";
+import { practiceQuestion } from "../learning-context.js";
+
+const linaHeading = T => `<div class="learn-lina-feedback-heading"><img src="./assets/lina-rosto.webp" alt="" width="40" height="40"><h2>${T("A Lina comenta", "Lina's feedback")}</h2></div>`;
 
 function calculations(state, { T, esc, lang }) {
   const { values, topic, numericFeedback } = state;
@@ -10,9 +13,7 @@ function calculations(state, { T, esc, lang }) {
     `<label class="check"><input type="checkbox" id="lab-waive" data-lab-value="waive" ${values.waive ? "checked" : ""}>${T("Comparar sem tarifa fixa", "Compare without the fixed fee")}</label>`
     : topic === "budget" ? number("amount", T("Entradas", "Income"), 10, 1000) + number("expense", T("Despesas", "Expenses"), 0, 1500)
       : number("change", T("Variação do ativo em dólares (%)", "Asset change in dollars (%)"), -30, 30) + fx;
-  const question = topic === "cota" ? T("Quantas cotas inteiras você consegue adquirir?", "How many whole shares can you acquire?")
-    : topic === "budget" ? T("Qual é o saldo depois de pagar as despesas?", "What balance remains after expenses?")
-      : T("Você começou com US$ 100 a R$ 5 por dólar. Quanto terá em reais após essas mudanças?", "You started with US$100 at R$5 per dollar. What is the final value in reais after these changes?");
+  const question = practiceQuestion(topic, "calculation", lang);
   let explanation = "";
   if (numericFeedback) {
     const calculation = learningCalculation(topic, values), q = calculation.result;
@@ -24,8 +25,11 @@ function calculations(state, { T, esc, lang }) {
   return `<p>${T("Mude os valores, faça uma previsão e depois confira a conta.", "Change the values, predict the result, then check the calculation.")}</p>
     ${topic === "cota" ? `<p class="trail-note">${T("IOF de 1%, spread de 2%, tarifa de US$ 10 e cota de US$ 10, conforme o cenário do simulador.", "1% IOF, 2% spread, $10 fee and $10 share price, matching the simulator scenario.")}</p>` : ""}
     <div class="learn-lab-inputs">${controls}</div><label class="field">${question}<input id="learning-prediction" type="number" step="${topic === "cota" ? "1" : ".01"}" value="${esc(state.prediction)}"></label>
-    <div class="button-row"><button class="btn" data-action="lab-check-number">${T("Conferir cálculo", "Check calculation")}</button><button class="btn outline" data-action="lab-next-number">${T("Outro cenário", "Another scenario")}</button></div>
-    ${numericFeedback ? `<div class="trail-feedback ${numericFeedback.correct ? "correct" : "needs-work"}" role="status" tabindex="-1" id="learning-lab-feedback"><strong>${numericFeedback.correct ? T("Sua previsão confere.", "Your prediction matches.") : T("Vamos conferir a conta.", "Let's check the calculation.")}</strong><p>${explanation}</p></div>` : ""}`;
+    <div class="button-row"><button class="btn" data-action="lab-check-number" ${state.loading ? "disabled" : ""}>${T("Conferir cálculo", "Check calculation")}</button><button class="btn outline" data-action="lab-next-number">${T("Outro cenário", "Another scenario")}</button></div>
+    ${numericFeedback ? `<div class="trail-feedback ${numericFeedback.correct ? "correct" : "needs-work"}" role="status" aria-busy="${state.loading}" tabindex="-1" id="learning-lab-feedback">${linaHeading(T)}<strong>${numericFeedback.correct ? T("Sua previsão confere.", "Your prediction matches.") : T("Vamos conferir a conta.", "Let's check the calculation.")}</strong>
+      ${numericFeedback.summary ? `<p class="learn-lina-comment">${esc(numericFeedback.summary)}</p>` : ""}
+      ${numericFeedback.error ? `<p role="alert">${esc(numericFeedback.error)}</p><button class="learn-text-button" data-action="lab-retry-number">${T("Pedir comentário da Lina", "Ask Lina for feedback")}</button>` : ""}
+      <details><summary>${T("Ver a conta, etapa por etapa", "See the calculation, step by step")}</summary><p>${explanation}</p></details></div>` : ""}`;
 }
 
 function explanation(state, { T, esc }) {
@@ -46,11 +50,14 @@ export function renderLearningLab(state, { T, esc, lang }) {
       ${state.mode === "numbers" ? calculations(state, { T, esc, lang }) : `<h2>${T(...topic.question)}</h2>${explanation(state, { T, esc })}`}
       ${state.loading ? `<p role="status">${T("Lina está avaliando seu raciocínio…", "Lina is assessing your reasoning…")}</p>` : ""}
       ${state.error ? `<p role="alert">${esc(state.error)}</p>` : ""}
-      ${state.result ? `<section class="trail-feedback" role="status" tabindex="-1" id="learning-lab-feedback"><h2>${T("Seu raciocínio", "Your reasoning")}</h2><p>${esc(state.result.summary)}</p>
-        <ul>${state.result.criteria.map((correct, index) => `<li><strong>${correct ? T("Demonstrou", "Demonstrated") : T("Para reforçar", "To strengthen")}: ${esc(coachText(topic.criteria[index], lang))}</strong><p>${esc(state.result.feedback[index])}</p></li>`).join("")}</ul>
+      ${state.result ? `<section class="trail-feedback" role="status" tabindex="-1" id="learning-lab-feedback">${linaHeading(T)}
+        ${state.answer !== state.assessmentAnswer ? `<p>${T("Você alterou sua explicação. Avalie novamente para receber um novo comentário.", "You changed your explanation. Assess it again for new feedback.")}</p>` : ""}
+        <p class="trail-note">${T("A resposta que avaliei", "The answer I assessed")}</p><blockquote>${esc(state.assessmentAnswer)}</blockquote><p class="learn-lina-comment">${esc(state.result.summary)}</p>
+        <details><summary>${T("Ver os critérios da avaliação", "See the assessment criteria")}</summary><ul>${state.result.criteria.map((correct, index) => `<li><strong>${correct ? T("Demonstrou", "Demonstrated") : T("Para reforçar", "To strengthen")}: ${esc(coachText(topic.criteria[index], lang))}</strong><p>${esc(state.result.feedback[index])}</p></li>`).join("")}</ul></details>
         <p>${T("Esse retorno não altera o resultado do quiz nem concede XP.", "This feedback does not change the quiz result or award XP.")}</p></section>` : ""}
       <details class="learn-lab-rubric"><summary>${T("O que a Lina vai observar", "What Lina will look for")}</summary><ul>${topic.criteria.map(pair => `<li>${esc(T(...pair))}</li>`).join("")}</ul></details>
       <button class="learn-text-button" data-action="lab-help">${T("Ver um exemplo resolvido", "See a worked example")}</button>
-      ${state.helped ? `<p class="learn-memory-card">${esc(T(...topic.example))}</p><p class="trail-note">${T("Treino com ajuda. Tente um novo exemplo depois para demonstrar compreensão sem apoio.", "Assisted practice. Try a new example later to demonstrate understanding without support.")}</p>` : ""}
+      ${state.exampleVisible ? `<p class="learn-memory-card">${esc(T(...topic.example))}</p>` : ""}
+      ${state.helped ? `<p class="trail-note">${T("Treino com ajuda. Tente um novo exemplo depois para demonstrar compreensão sem apoio.", "Assisted practice. Try a new example later to demonstrate understanding without support.")}</p>` : ""}
     </section></div>`;
 }

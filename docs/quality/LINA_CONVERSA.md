@@ -26,6 +26,26 @@ Configure a chave no `.env` do servidor e reinicie o processo. Execute `npm test
 
 Referências da integração: [DeepSeek — thinking mode](https://api-docs.deepseek.com/guides/thinking_mode/) e [Groq — reasoning](https://console.groq.com/docs/reasoning).
 
+## Contexto e avaliação nas práticas
+
+A ajuda das práticas novas ainda caía no caminho local das lições antigas. O modo de cálculo também mandava a pergunta conceitual de cotas, em vez da pergunta numérica exibida. O balão e o botão de dica agora enviam a prática ao modelo: tipo, conceito, variante, valores, resposta completa do campo, resposta anteriormente avaliada e comentário recebido. Esse contexto também acompanha as mensagens digitadas. O servidor reconstrói a pergunta e o resultado a partir dos módulos compartilhados, sem confiar em pergunta ou gabarito fornecidos pelo cliente.
+
+O contexto atualizado fica em uma mensagem de sistema imediatamente antes da pergunta atual, depois do histórico. Rascunho, resposta avaliada e edição posterior são distintos. Isso evita repetir uma avaliação antiga ou pedir que a pessoa cole um texto que já está disponível no formulário. O teste real encontrou esse último erro e levou à mudança da posição e da identificação do contexto. O idioma do turno é explícito para que o histórico em português não prenda uma pergunta em inglês ao idioma anterior.
+
+A explicação escrita já chegava ao modelo, mas o formato incentivava um parecer curto e genérico. A Lina agora comenta uma frase ou ideia da resposta da pessoa, explica acertos ou lacunas e sugere um próximo passo específico. O retorno mostra a resposta efetivamente avaliada, com os critérios em detalhes. Se o texto for editado depois, a interface avisa que aquele comentário se refere à resposta anterior.
+
+No cálculo, o código continua conferindo a previsão e a Lina recebe os números reais para comentar o resultado. O comentário chega pelo serviço de avaliação; não há substituição por uma fala pronta caso o provedor falhe. Nesse caso, a conta continua consultável e a pessoa pode tentar obter o comentário novamente. Respostas atrasadas são descartadas ao trocar de cenário ou modo. Pedir ajuda marca treino assistido, mas só abrir o exemplo resolvido revela o conteúdo de referência; uma dica no chat não o abre automaticamente. A missão por voz continua removida.
+
+Verificações desta correção:
+
+- `npm test`: 232 testes aprovados, incluindo contexto numérico correto, texto completo, distinção entre rascunho e avaliação anterior, envio ao modelo real e indisponibilidade explícita sem recorrer à lição genérica. A conferência por código prevalece sobre qualquer campo de nota devolvido pelo modelo.
+- `node tests/learning-coach-browser.mjs`: balão antes do envio, balão após erro, botão de dica com explicação longa, troca de cenário durante uma avaliação, avaliação escrita, reavaliação, conta sincronizada e interface móvel/PT/EN. As respostas controladas deste roteiro verificam os caminhos de requisição e o conteúdo enviado.
+- `node tests/learning-browser.mjs`: percurso anterior de aprendizado preservado.
+- `node tests/learning-coach-live.mjs`: nove explicações sintéticas avaliadas com DeepSeek real, incluindo erros, paráfrases, saldo negativo, inglês e texto sem relação com a pergunta. Os comentários foram lidos para conferir se se referiam à resposta fornecida.
+- `node tests/learning-practice-live.mjs`: nove interações no navegador com servidor e DeepSeek reais, passando por cálculo 204 versus 197 cotas, ajuda contextual, mudança de assunto para a Damlu, explicação com lucro garantido, edição para participação e risco, reavaliação, outra pergunta e contexto em inglês após histórico em português. O roteiro completo passou na versão final. Evidências sintéticas em `/tmp/damlu-learning-practice-live.json` e capturas do comentário em desktop e celular.
+
+Os dois últimos roteiros são opcionais, usam a chave configurada no servidor e geram cobrança. O retorno generativo pode variar; esses resultados não garantem qualquer resposta futura.
+
 ## Voz sem transcrição no chat
 
 A conversa por voz não copia transcrições para o widget. A fala do usuário e da Lina não vira mensagem, anotação, resposta do quiz ou XP. Os estados de conexão, escuta, fala e encerramento continuam visíveis. O reconhecimento de fala continua necessário dentro do serviço de voz; o histórico textual da aplicação permanece separado.

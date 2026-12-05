@@ -105,7 +105,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   const inLearningSession = () => app.page === "education" && !state.choosingAudience &&
     (lab.active() || state.lessonOpen || ["review-session", "story"].includes(study.view()) ||
       Boolean(trail.get().audience && !trail.get().placement));
-  const hasLearningFeedback = () => Boolean(state.feedback || study.hasFeedback());
+  const hasLearningFeedback = () => lab.active() ? lab.hasFeedback() : Boolean(state.feedback || study.hasFeedback());
   const learningContextLabel = () => {
     const { audience, placement } = trail.get();
     if (!audience || state.choosingAudience) return T("Escolha da trilha", "Path selection");
@@ -235,7 +235,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   }
 
   function learningPageContext(lang = app.lang) {
-    if (lab.active()) return (lab.context() + "\n" + coachHistory(trail.get(), lang)).slice(0, 1800);
+    if (lab.active()) return (lab.context(lang) + "\n" + coachHistory(trail.get(), lang)).slice(0, 1800);
     let text = learningContextLabel();
     const progress = learningProgress();
     if (progress) text += lang === "en" ? `\nCompleted lessons: ${progress.completed} of ${progress.total}.`
@@ -285,11 +285,11 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     };
     const lang = selectedLocale || linaTourLocale(text)
       || (/\b(how|what|why|please|explain|thanks)\b/i.test(text) ? "en" : app.lang);
-    const noteConcept = inLearning ? (state.lessonOpen ? selectedLesson().id : linaDefinition(text, lang)?.concept) : undefined;
+    const noteConcept = inLearning ? (lab.active() ? lab.contextData().topic : state.lessonOpen ? selectedLesson().id : linaDefinition(text, lang)?.concept) : undefined;
     const previousHistory = (inLearning ? state.learningHistory[key] : state.chatHistory).slice(-7);
     append({ role: "user", content: text });
-    // Only an explicit learning-help control opens the local activity explanation.
-    if (inLearning && learningHelp) {
+    // Legacy quiz hints stay local; practical activities use the contextual model below.
+    if (inLearning && learningHelp && !lab.active()) {
       const guidance = state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
         : study.help(lang) ?? { text: replyForLearning(text, lang), id: state.lessonOpen ? selectedLesson().id : null };
       append({ role: "assistant", content: guidance.text, lang, tip: guidance.id });
@@ -311,11 +311,13 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
         history: history.map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
         context: { screen, data: window.__linaContext?.screen === screen ? window.__linaContext.data : {} },
         visibleText: inLearning ? learningPageContext(lang) : visiblePageContext(),
+        ...(inLearning && lab.active() ? { practice: lab.contextData() } : {}),
         concept: inLearning && state.lessonOpen ? selectedLesson().id : "cota", audience: effectiveProfile(),
         ...(screen === "statement" ? window.__damluStatementFixture : {}) }, { withSource: true });
     } catch {
       const lessonQuestion = inLearning && /(?:esta|essa|minha).*(?:etapa|pergunta|resposta)|(?:me d[eê]|quero) uma dica/i.test(text);
-      turn = { reply: lessonQuestion ? replyForLearning(text, lang) : localLinaAnswer(text, screen, lang, history), source: "local" };
+      turn = { reply: inLearning && lab.active() ? T("Não consegui analisar esta prática agora. Sua resposta foi mantida; tente me perguntar novamente.", "I could not analyze this practice right now. Your answer was kept; please ask me again.")
+        : lessonQuestion ? replyForLearning(text, lang) : localLinaAnswer(text, screen, lang, history), source: "local" };
     } finally {
       await new Promise(resolve => setTimeout(resolve, Math.max(0, 550 - (performance.now() - startedAt))));
       state.chatLoading = false;
@@ -409,13 +411,13 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   }
 
   const learningQuestion = () => T("Por que minha resposta estava errada?", "Why was my answer wrong?");
-  const failedAnswer = () => state.feedback?.correct === false || study.hasIncorrectAnswer();
+  const failedAnswer = () => lab.active() ? lab.hasIncorrectAnswer() : state.feedback?.correct === false || study.hasIncorrectAnswer();
 
   function renderWidget(hint, area, guiding = false) {
     const inLearning = app.page === "education";
     const inSession = inLearningSession();
     const currentContext = [app.page, globalThis.location?.hash ?? "", visiblePageContext(),
-      document.querySelector?.(".trail-step")?.dataset.key ?? ""].join("|");
+      document.querySelector?.(".trail-step")?.dataset.key ?? "", lab.contextKey()].join("|");
     if (currentContext !== calloutContext) {
       calloutContext = currentContext;
       calloutDismissed = false;
@@ -829,7 +831,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       const welcome = showWelcome;
       calloutDismissed = true;
       openChat(el);
-      if (wrong || inLearningSession() && !welcome) {
+      if (lab.active() || wrong || inLearningSession() && !welcome) {
         const question = wrong ? learningQuestion() : T("Me ajude com esta etapa.", "Help me with this step.");
         sendChatMessage(question, null, app.lang, true);
       } else if (!welcome) {
