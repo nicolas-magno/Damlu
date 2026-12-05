@@ -397,6 +397,9 @@
 .learn-scenario dt, .learn-scenario dd { font-size: .875rem; }
 .lina-context-tip { align-self: flex-start; margin: 0 .7rem .3rem; background: #e7f2e8; }
 #lina-root .lina-companion[data-study-dock] { bottom: max(.75rem, env(safe-area-inset-bottom)); }
+#lina-root .lina-companion[data-study-dock]:not(.lina-widget--open) {
+  bottom: calc(var(--lina-feedback-height, 0px) + max(.75rem, env(safe-area-inset-bottom)));
+}
 #lina-root .lina-companion[data-study-dock] .lina-widget-panel { margin-bottom: 0; max-height: min(50dvh, 30rem); }
 
 @media (max-width: 820px) {

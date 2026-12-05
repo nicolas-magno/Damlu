@@ -182,7 +182,11 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       : /saldo|patrimonio|balance/.test(query) ? "closing"
       : /aporte|deposit|contribution/.test(query) ? "contribution"
       : /resgate|redemption/.test(query) ? "redemption" : null;
-    if (!key && !tax) return null;
+    if (!key && !tax) {
+      if (!/\b(extrato|statement)\b/.test(query)) return null;
+      return say("O extrato mostra como o saldo mudou no período escolhido. Compare os saldos inicial e final e veja quanto veio de aportes, resgates, rendimento, câmbio e tarifas. Na Central Fiscal, você encontra os relatórios e o imposto retido da demonstração.",
+        "The statement shows how your balance changed over the selected period. Compare the opening and closing balances and see the effects of deposits, redemptions, performance, exchange rates and fees. Find demo reports and withholding in the Tax Center.");
+    }
     const state = investor.get();
     if (state.prefs.private) return say("Mostre os valores no cabeçalho para consultar o extrato.",
       "Show amounts in the header to query your statement.");

@@ -54,6 +54,7 @@ export function createLandingPage() {
         <section class="cinematic-chapter chapter-opening" data-chapter="0" aria-labelledby="landing-title">
           <h1 id="landing-title" class="split-heading" aria-label="${t('Seu dinheiro sem fronteiras.', 'Your money without borders.')}"><span>${t('Seu dinheiro', 'Your money')}</span><span>${t('sem fronteiras.', 'without borders.')}</span></h1>
           <div class="lina-side-slot lina-side-slot--opening" data-lina-slot aria-hidden="true"></div>
+          ${scrollLink('historia', '<span aria-hidden="true"></span>', `class="chapter-scroll-cue" aria-label="${t('Explore a próxima seção', 'Explore the next section')}"`)}
         </section>
 
         <section id="historia" class="cinematic-chapter chapter-brazil" data-chapter="1" aria-labelledby="brazil-title">

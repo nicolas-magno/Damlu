@@ -1,3 +1,5 @@
+import { linaPageQuestion } from "./lina-callout.js";
+import { createLinaVoice } from "./lina-voice.js";
 import {isPolicyQuestion} from '../policy-engine.js';
 import { courseLessons, learningCourses } from "../learning-courses.js";
 import { lessonExercises } from "../learning-exercises.js";
@@ -24,6 +26,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   const trail = createLearningTrail({ account: learningAccount, storage: learningStorage });
   const state = {
     lessonOpen: false,
+    quizStarted: false,
     choosingAudience: false,
     progressOpen: false,
     showPlacementResult: false,
@@ -108,13 +111,54 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (state.lessonOpen) return lessonTitle(selectedLesson().id);
     return study.label() ?? (state.progressOpen ? T("Meu progresso", "My progress") : T("Trilha da Lina", "Lina Learning Path"));
   };
-  const contentFor = lesson => {
-    const data = lesson[app.lang];
+  const contentFor = (lesson, lang = app.lang) => {
+    const data = lesson[lang];
     if (effectiveProfile() !== "teen" || !schoolLessons[lesson.id]) return data;
-    const [intro, analogy, example] = schoolLessons[lesson.id].map(pair => T(...pair));
-    return { ...data, title: lessonTitle(lesson.id), intro, analogy, example };
+    const [intro, analogy, example] = schoolLessons[lesson.id].map(pair => pair[lang === "en" ? 1 : 0]);
+    return { ...data, title: lessonTitle(lesson.id, lang), intro, analogy, example };
   };
   const redraw = () => shell();
+  let welcomeTimer;
+  let showWelcome = false;
+  let previousPage;
+  function onRoute(page) {
+    if (page === previousPage) return;
+    voice.stop(false);
+    clearTimeout(welcomeTimer);
+    showWelcome = previousPage === undefined;
+    previousPage = page;
+    if (showWelcome) welcomeTimer = setTimeout(() => {
+      showWelcome = false;
+      paintWidget();
+    }, 8000);
+  }
+
+  const voice = createLinaVoice({ T, onUpdate: paintWidget, onTranscript(message) {
+    if (app.page === "education") addLearningMessages(message);
+    else state.chatHistory = [...state.chatHistory, message].slice(-40);
+    paintWidget();
+    scrollChat();
+  } });
+
+  function startVoice() {
+    let visibleText = "";
+    if (app.page === "education") {
+      visibleText = learningContextLabel();
+      if (state.lessonOpen) {
+        const lesson = selectedLesson();
+        const { phase, index } = currentStep(trail.lesson(lesson.id));
+        if (phase === "intro") visibleText += "\n" + contentFor(lesson).intro;
+        else if (!["learn", "summary"].includes(phase)) {
+          const question = activeQuestion(lesson.id, phase, index);
+          visibleText += "\n" + question[app.lang];
+          if (state.feedback) visibleText += "\n" + replyForLearning(learningQuestion(), app.lang);
+        }
+      }
+    }
+    return voice.start({ locale: app.lang, profile: effectiveProfile(), concept: state.lessonOpen ? selectedLesson().id : "cota",
+      context: { page: app.page, visibleText, structured: window.__linaContext } });
+  }
+
   function scrollChat(keepQuestion = false) {
     const log = $("#chat-history");
     if (!log) return;
@@ -162,6 +206,10 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
         : say("Você concluiu as lições. Em Meu progresso, você pode acompanhar os resultados e reabrir uma lição para revisar.", "You've completed the lessons. In My progress, you can check your results and reopen a lesson to review.");
     }
     const lesson = selectedLesson();
+    if (state.lessonOpen && currentStep(trail.lesson(lesson.id)).phase === "intro" && (!topic || topic === lesson.id)) {
+      const content = contentFor(lesson, lang);
+      return [content.intro, content.example].join(" ");
+    }
     const id = topic && (topic !== "budget" || audience === "teen") ? topic : lesson.id;
     const record = trail.lesson(id);
     const points = lessonExercises[id].points;
@@ -170,7 +218,8 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (state.feedback) {
       const question = activeQuestion(id, step.phase, step.index);
       const explanation = (step.indices ?? [step.index]).filter(index => index in points).map(index => learningText(points[index].explanations, audience, lang)).join(" ");
-      return say(`A alternativa correta é “${question.options.pt[question.correct]}”.`, `The correct answer is “${question.options.en[question.correct]}.”`) + (explanation ? ` ${explanation}` : "");
+      const selected = !step.correct ? say(`Você marcou “${question.options.pt[step.choice]}”. `, `You chose “${question.options.en[step.choice]}.” `) : "";
+      return selected + say(`A alternativa correta é “${question.options.pt[question.correct]}”.`, `The correct answer is “${question.options.en[question.correct]}.”`) + (explanation ? ` ${explanation}` : "");
     }
     if (["pre", "post", "practice", "review", "challenge"].includes(step.phase)) {
       const focus = step.index ?? record.post?.missing[0] ?? record.pre?.missing[0];
@@ -190,7 +239,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.chatHistory = [{ role: "assistant", lang: app.lang, content: T("Oi, eu sou a Lina. Posso ajudar com qualquer parte da Damlu. O que você quer saber?", "Hi, I'm Lina. I can help with any part of Damlu. What would you like to know?") }];
   }
 
-  async function sendChatMessage(text, selectedArea, selectedLocale) {
+  async function sendChatMessage(text, selectedArea, selectedLocale, explainAnswer = false) {
     text = String(text || "").trim().slice(0, 500);
     if (!text || state.chatLoading) return;
     clearChatReply();
@@ -212,7 +261,8 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     const conceptReply = definition?.text === previous?.content
       ? linaDefinition(text, lang, { teen: schoolChat(), repeated: true }) : definition;
     if (app.page === "education") {
-      const guidance = conceptReply ? { text: conceptReply.text, id: conceptReply.concept }
+      const guidance = explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
+        : conceptReply ? { text: conceptReply.text, id: conceptReply.concept }
         : study.help(lang) ?? { text: replyForLearning(text, lang), id: state.lessonOpen ? selectedLesson().id : null };
       addLearningMessages({ role: "user", content: text }, { role: "assistant", content: guidance.text, lang, tip: guidance.id });
       redraw(); scrollChat(true);
@@ -288,6 +338,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   }
 
   function presenceState(hint, guiding) {
+    if (voice.phase() === "speaking") return "speaking";
+    if (voice.phase() === "connecting") return "thinking";
+    if (voice.phase() === "listening") return "listening";
     if (state.chatLoading) return "thinking";
     if (state.widgetOpen && state.chatComposing) return "listening";
     if (chatReplyTimer !== null) return "speaking";
@@ -336,10 +389,23 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     </div>`;
   }
 
+  const learningQuestion = () => T("Por que minha resposta estava errada?", "Why was my answer wrong?");
+  const failedAnswer = () => state.feedback?.correct === false || study.hasIncorrectAnswer();
+
   function renderWidget(hint, area, guiding = false) {
     const inLearning = app.page === "education";
     const inSession = inLearningSession();
     const animation = presenceState(hint, guiding);
+    const wrong = inLearning && failedAnswer();
+    const callout = wrong ? T("Quer entender por que errou?", "Want to understand what went wrong?")
+      : showWelcome ? T("Tem uma dúvida? Pergunte à Lina", "Have a question? Ask Lina")
+      : inSession ? T("Quer ajuda com esta etapa?", "Need help with this step?") : linaPageQuestion(app.page, T);
+    const voicePhase = voice.phase();
+    const voiceActive = ["connecting", "listening", "speaking"].includes(voicePhase);
+    const voiceStatus = {
+      connecting: T("Conectando…", "Connecting…"), listening: T("Lina está ouvindo", "Lina is listening"),
+      speaking: T("Lina está falando", "Lina is speaking")
+    }[voicePhase];
     const contextHint = hint ? `<div class="lina-widget-context">
       <div><b class="context-heading">${T("Lina", "Lina")} · ${esc(area)}</b><p role="status">${esc(hint.message)}</p></div>
       <button type="button" class="investor-icon" data-action="lina-dismiss-context" aria-label="${T("Fechar orientação", "Dismiss guidance")}">×</button></div>` : "";
@@ -354,6 +420,11 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
           <div><strong>${school ? T("Lina Escolar", "Lina for Schools") : "Lina"}</strong><small>${inLearning ? esc(learningContextLabel()) : T("Ajuda em toda a Damlu", "Help throughout Damlu") + " · " + esc(area)}</small></div>
           <button class="lina-widget-close" type="button" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button>
         </div>
+        ${school ? "" : `<div class="lina-voice-controls">
+          <button class="lina-voice-button" type="button" data-action="lina-voice">${voiceActive ? T("Encerrar chamada", "End call") : T("Conversar por voz", "Talk by voice")}</button>
+          <span role="status">${voiceStatus ?? ""}</span>
+          ${voice.error() ? `<p role="alert">${esc(voice.error())}</p>` : ""}
+        </div>`}
         ${contextHint}
         <div class="chat-history" id="chat-history" role="log" aria-label="${T("Histórico da conversa", "Conversation history")}" aria-busy="${state.chatLoading}">${messages}</div>
         <p class="lina-chat-status" role="status">${state.chatLoading ? T("Lina está escrevendo…", "Lina is typing…") : ""}</p>
@@ -375,10 +446,10 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       </div>
 
       <div id="lina-companion-bar" class="lina-companion-bar">
+        <button type="button" class="lina-dock-callout" data-action="lina-callout" aria-controls="lina-chat-panel" ${state.widgetOpen || (!wrong && hint?.reveal) ? "hidden" : ""}>${esc(callout)}</button>
         <button type="button" class="lina-portrait-button" data-key="lina-dock-trigger" data-action="open-lina"
           aria-controls="lina-chat-panel" aria-expanded="${state.widgetOpen}"
           aria-label="${inSession ? T("Pedir dica à Lina", "Ask Lina for a tip") : T("Conversar com a Lina", "Chat with Lina")}">
-          <span class="lina-dock-callout" aria-hidden="true" ${state.widgetOpen ? "hidden" : ""}>${T("Tem uma dúvida? Pergunte à Lina", "Have a question? Ask Lina")}</span>
           <span id="lina-companion-portrait" class="lina-portrait" data-preserve-dom aria-hidden="true">
             <img src="${image("ola")}" alt="">
           </span>
@@ -391,6 +462,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (state.feedback) return state.feedback;
     if (state.retryPoint !== null) return { phase: "review", index: state.retryPoint };
     const phase = lessonPhase(record);
+    if (phase === "pre" && !state.quizStarted) return { phase: "intro" };
     if (phase === "practice") return { phase, index: record.practice.indexOf(null) };
     if (phase === "review") return { phase, index: reviewPoints(record).find(index => record.reviews[index] === null) };
     return { phase };
@@ -489,6 +561,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   }
 
   function renderStep(lesson, data, record, step) {
+    if (step.phase === "intro") return `<h3 id="education-step-title" tabindex="-1">${T("Mini aula", "Mini lesson")}</h3>
+      <p>${esc(data.intro)}</p><p>${esc(data.analogy)}</p><p class="trail-example">${esc(data.example)}</p>
+      ${sessionFooter(sessionAction("start-lesson-quiz", T("Começar quiz", "Start quiz")))}`;
     if (step.phase === "learn") return `<h3 id="education-step-title" tabindex="-1">${T("A Lina explica", "Lina explains")}</h3>
       <p>${esc(data.intro)}</p><p class="trail-example">${esc(data.analogy)} ${esc(data.example)}</p>
       ${record.pre.missing.length ? `<h4>${T("Vamos focar nestes pontos", "Let's focus on these points")}</h4><ul class="trail-points">${renderConceptHelp(lesson, record.pre.missing)}</ul>` : ""}
@@ -506,11 +581,11 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     const record = trail.lesson(lesson.id);
     const step = currentStep(record);
     const phases = {
-      pre: T("Antes da lição", "Before the lesson"), learn: T("Explicação", "Explanation"), post: T("Depois da explicação", "After the explanation"),
+      intro: T("Mini aula", "Mini lesson"), pre: T("Quiz inicial", "Opening quiz"), learn: T("Explicação", "Explanation"), post: T("Depois da explicação", "After the explanation"),
       practice: T(`Exercício ${step.index + 1} de 2`, `Exercise ${step.index + 1} of 2`),
       challenge: T("Desafio final", "Final challenge"), review: T("Revisão guiada", "Guided review"), summary: T("Lição concluída", "Lesson complete")
     };
-    const milestone = { pre: 0, learn: 1, post: 2, practice: 3 + (step.index ?? 0), challenge: 5, review: 5, summary: 6 }[step.phase];
+    const milestone = { intro: 0, pre: 0, learn: 1, post: 2, practice: 3 + (step.index ?? 0), challenge: 5, review: 5, summary: 6 }[step.phase];
     return `<div class="learn-lesson-screen learn-session" data-audience="${effectiveProfile()}">
       <section class="trail-lesson" aria-labelledby="education-lesson-title">
         <header class="learn-session-header"><button type="button" class="learn-text-button learn-lesson-back" data-action="back-learning-map"><span aria-hidden="true">←</span> ${T("Trilha", "Path")}</button>
@@ -549,6 +624,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
 
   function closeChat() {
     clearChatReply();
+    voice.stop(false);
     state.widgetOpen = false;
     state.chatComposing = false;
     paintWidget();
@@ -583,6 +659,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     if (!trail.select(id)) return;
     study.clearView();
     state.lessonOpen = true;
+    state.quizStarted = false;
     clearLessonFeedback();
     shell();
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -596,6 +673,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.choosingAudience = false;
     state.progressOpen = false;
     state.showPlacementResult = false;
+    voice.stop(false);
     state.widgetOpen = false;
     state.chatInput = "";
     state.chatComposing = false;
@@ -625,7 +703,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   function assessChoice() {
     const id = selectedLesson().id;
     const { phase, index } = currentStep(trail.lesson(id));
-    if (state.feedback || phase === "learn" || phase === "summary") return;
+    if (state.feedback || ["intro", "learn", "summary"].includes(phase)) return;
     const selected = $('input[name="trail-choice"]:checked');
     if (!selected) {
       toast(T("Selecione uma opção primeiro.", "Select an option first."));
@@ -709,13 +787,31 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       else openChat(el);
       return;
     }
+    if (action === "lina-voice") {
+      if (schoolChat()) return;
+      if (["connecting", "listening", "speaking"].includes(voice.phase())) voice.stop();
+      else await startVoice();
+      return;
+    }
+    if (action === "lina-callout") {
+      const wrong = app.page === "education" && failedAnswer();
+      const welcome = showWelcome;
+      openChat(el);
+      if (wrong || inLearningSession() && !welcome) {
+        const question = wrong ? learningQuestion() : T("Me ajude com esta etapa.", "Help me with this step.");
+        sendChatMessage(question, null, app.lang, wrong);
+      } else if (!welcome) {
+        sendChatMessage(linaPageQuestion(app.page, T), null, app.lang);
+      }
+      return;
+    }
     if (action === "close-lina") {
       closeChat();
       return;
     }
     if (action === "learning-chat-hint") {
       sendChatMessage(hasLearningFeedback() ? T("Por que essa é a resposta?", "Why is that the answer?")
-        : T("Me dê uma dica sobre esta pergunta.", "Give me a hint about this question."));
+        : T("Me dê uma dica nesta etapa.", "Give me a tip for this step."), null, app.lang, hasLearningFeedback());
       return;
     }
     if (action === "send-chat") { sendChatMessage($("#chat-input")?.value || state.chatInput); return; }
@@ -725,6 +821,11 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       return;
     }
     if (el.dataset.lesson !== undefined) { goToLesson(el.dataset.lesson); return; }
+    if (action === "start-lesson-quiz") {
+      state.quizStarted = true;
+      showLessonStep();
+      return;
+    }
     if (action === "to-post") {
       trail.record(selectedLesson().id, "learn");
       showLessonStep();
@@ -797,11 +898,12 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.choosingAudience = false;
     state.progressOpen = false;
     state.showPlacementResult = false;
+    voice.stop(false);
     state.widgetOpen = false;
     state.chatInput = "";
     state.chatComposing = false;
   }
 
-  return { render, renderWidget, getAreaGuide, openChat, onClick, onChange, onLeave, learningProgress,
+  return { render, renderWidget, getAreaGuide, openChat, onRoute, stopVoice: () => voice.stop(false), onClick, onChange, onLeave, learningProgress,
     afterRender: syncExerciseConfirmation, focusActive: study.focusActive, inLearningSession };
 }

@@ -52,7 +52,11 @@ async function assertLinaHasRoom(section) {
 async function assertOpeningLayout(page) {
   await page.evaluate(() => window.scrollTo(0, 0));
   const opening = page.locator('.chapter-opening');
-  assert.deepEqual(await opening.locator('h1, p, a').evaluateAll(nodes => nodes.map(node => node.tagName)), ['H1']);
+  assert.deepEqual(await opening.locator('h1, p, a').evaluateAll(nodes => nodes.map(node => node.tagName)), ['H1', 'A']);
+  const arrow = opening.getByRole('link', { name: /Explore a próxima seção|Explore the next section/ });
+  assert.equal(await arrow.getAttribute('href'), '#historia');
+  const position = await arrow.boundingBox();
+  assert.ok(Math.abs(position.x + position.width / 2 - page.viewportSize().width / 2) < 2);
   assert.equal(await page.getByRole('progressbar', {name:'Progressão na página'}).getAttribute('value'), '0');
   await page.getByRole('link', {name: ctaName}).click({trial:true});
 }
@@ -228,7 +232,7 @@ try {
       await routePage.getByLabel('E-mail').fill('landing-gate@example.test');
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
       await routePage.waitForURL('**/#home');
-      assert.equal(await routePage.getByRole('button', {name:'Buscar funcionalidades'}).count(), 1);
+      await routePage.getByRole('button', {name:'Buscar funcionalidades'}).waitFor();
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
@@ -256,7 +260,7 @@ try {
       const chat = page.locator('#chat-input');
       await chat.fill('Lina, me explique tudo sobre a aplicação');
       await chat.press('Enter');
-      await page.getByText(/demonstração educativa com valores/).waitFor();
+      await page.locator('#chat-history :visible').getByText(/demonstração educativa com valores/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Câmbio', exact: true}).click();
       await page.getByRole('link', {name: 'Abrir · Câmbio'}).press('Enter');
       await page.waitForURL('**/#simulation/cambio');
@@ -267,7 +271,7 @@ try {
       await openChat(page);
       await chat.fill('Lina, tell me everything about the app');
       await chat.press('Enter');
-      await page.getByText(/educational demo with fictional amounts/).waitFor();
+      await page.locator('#chat-history :visible').getByText(/educational demo with fictional amounts/).first().waitFor();
       await page.locator('.lina-tour-areas').getByRole('button', {name: 'Assets', exact: true}).click();
       await page.getByRole('link', {name: 'Open · Assets'}).press('Enter');
       await page.waitForURL('**/#assets');
@@ -301,7 +305,8 @@ try {
       assert.equal(await page.locator('#jury-route, #investor-search').count(), 0);
       assert.equal(await page.getByRole('button', {name:'Buscar', exact:true}).count(), 0);
       const investorNav = page.getByRole('navigation', {name:'Navegação principal'});
-      await investorNav.getByRole('button', {name:'Investir', exact:true}).press('Enter');
+      const investingMenu = investorNav.getByRole('button', {name:'Investir', exact:true});
+      if (await investingMenu.getAttribute('aria-expanded') !== 'true') await investingMenu.press('Enter');
       const investing = investorNav.locator('#investor-nav-pix').getByRole('link');
       assert.deepEqual((await investing.allTextContents()).map(label => label.trim()),
         ['Depositar com Pix', 'Simulador de cotas', 'Explorar ativos']);

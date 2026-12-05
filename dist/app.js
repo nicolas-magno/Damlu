@@ -112,9 +112,20 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
 
   let syncPortrait;
   let resetGuidance;
+  let learningFooter;
+  const footerResize = new ResizeObserver(entries => {
+    $("#lina-root")?.style.setProperty("--lina-feedback-height", entries[0].target.offsetHeight + "px");
+  });
   function paintWidget() {
     const root = $("#lina-root");
     if (root) {
+      const footer = $(".learn-session-footer[data-feedback]");
+      if (footer !== learningFooter) {
+        footerResize.disconnect();
+        learningFooter = footer;
+        root.style.setProperty("--lina-feedback-height", (footer?.offsetHeight ?? 0) + "px");
+        if (footer) footerResize.observe(footer);
+      }
       const area = getArea(state.page);
       updateFragment(root, education.renderWidget(presence.hint, area ? T(...area.names) : "", Boolean(presence.guidance?.isConnected)));
       syncPortrait?.();
@@ -295,6 +306,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     if (moved) screens[state.page]?.beforeRender?.();
     if (activeRoute && activeRoute.page !== route.page) screens[state.page]?.onLeave?.();
     state.page = route.page;
+    education.onRoute(route.page);
     state.mode = route.mode;
     const screen = screens[route.page];
     if (moved) {
@@ -437,6 +449,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     education.openChat();
   }
 
+  window.addEventListener("pagehide", education.stopVoice);
   window.addEventListener("hashchange", () => {
     if (["", "#login", "#historia", "#experiencia"].includes(location.hash)) return;
     const route = currentRoute();

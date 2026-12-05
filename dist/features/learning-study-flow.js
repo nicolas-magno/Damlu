@@ -304,7 +304,9 @@ export function createStudyFlow({ app, trail, $, T, image, esc, toast, shell, le
 
   return {
     view: () => view, clearView, stopFocus, focusActive: () => deadline > 0, render, lessonNotebook, onClick, onChange, help,
-    hasFeedback: () => Boolean(reviewFeedback || storyFeedback),
+    hasFeedback: () => Boolean(reviewFeedback || storyFeedback || remedy?.feedback),
+    hasIncorrectAnswer: () => view === "story" ? storyFeedback?.correct === false
+      : view === "review-session" && (remedy ? remedy.feedback?.correct === false : reviewFeedback?.correct === false),
     focusBar: () => !deadline ? "" : `<div class="learn-focus-bar"><b>${T("Modo foco", "Focus mode")}</b><span role="timer" id="learn-focus-clock">${focusText()}</span>
       <button type="button" class="learn-text-button" data-action="stop-learning-focus">${T("Encerrar foco", "End focus")}</button></div>`,
     label: () => ({ "review-menu": T("Revisar hoje", "Review today"), "review-session": T("Revisão", "Review"),

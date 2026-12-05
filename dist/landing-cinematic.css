@@ -702,3 +702,36 @@
   .lina-side-slot--opening { top: 74%; bottom: 8%; width: 31vw; }
   .lina-side-slot--costs { top: 33%; bottom: 53%; }
 }
+
+.chapter-scroll-cue {
+  position: absolute;
+  z-index: 3;
+  inset-inline-start: 50%;
+  inset-block-end: max(1.25rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #ff985b;
+  border-radius: 50%;
+}
+.chapter-scroll-cue span {
+  position: relative;
+  width: 2px;
+  height: 21px;
+  background: currentColor;
+}
+.chapter-scroll-cue span::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateX(-50%) rotate(45deg);
+}
+.chapter-scroll-cue:hover { background: #ff985b26; }
+.chapter-scroll-cue:focus-visible { outline: 2px solid currentColor; }

@@ -430,7 +430,10 @@ body:has(dialog[open]) #lina-root .lina-companion {
   bottom: calc(100% + .55rem);
   width: max-content;
   max-width: min(13rem, calc(100vw - 1.3rem));
-  padding: .42rem .66rem;
+  min-height: 44px;
+  padding: .45rem .7rem;
+  text-align: start;
+  cursor: pointer;
   color: #123e34;
   background: #f5fcf8;
   border: 1px solid #9cbaab;
@@ -450,7 +453,34 @@ body:has(dialog[open]) #lina-root .lina-companion {
   border-bottom: 1px solid #9cbaab;
   transform: translateY(-50%) rotate(45deg);
 }
-.lina-portrait-button:hover .lina-dock-callout { background: #e3f4eb; }
+.lina-dock-callout:hover { background: #e3f4eb; }
+.lina-dock-callout:focus-visible, .lina-voice-button:focus-visible { outline: 2px solid #956047; outline-offset: 2px; }
+#lina-root .lina-voice-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 .6rem;
+  padding: .15rem .7rem;
+  color: #275047;
+  font-size: .78rem;
+  background: #f0f7f2;
+  border-bottom: 1px solid #dcebe1;
+}
+#lina-root .lina-voice-controls p { flex-basis: 100%; margin: 0 0 .5rem; }
+.lina-voice-button {
+  min-height: 44px;
+  padding: 0 .5rem;
+  color: #174a3c;
+  background: transparent;
+  border: 0;
+  border-radius: .35rem;
+  font: inherit;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
 #lina-root .lina-widget-panel {
   width: min(24rem, calc(100vw - 1.2rem));
   height: min(30rem, calc(var(--lina-viewport, 100dvh) - 6.5rem));

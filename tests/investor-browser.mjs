@@ -61,6 +61,10 @@ export async function checkLearningJourney(page, base) {
   assert.equal(await fullyOnScreen(cota), true);
   await cota.click();
   assert.equal(await page.locator('#investor-mobile').isVisible(), false);
+  await step.getByRole('heading', { name: 'Mini aula' }).waitFor();
+  await step.getByText(/Uma cota representa uma fração/).waitFor();
+  assert.equal(await step.getByRole('radio').count(), 0);
+  await button('Começar quiz').click();
   assert.equal(await page.locator('[data-action="check-trail-choice"]').isEnabled(), false);
   await button('Pedir dica à Lina').click();
   assert.equal(await step.getByText(/O que ela passa a ter/).isVisible(), true);
@@ -74,6 +78,13 @@ export async function checkLearningJourney(page, base) {
   const lina = await button('Pedir dica à Lina').boundingBox();
   const continueButton = await button('Continuar').boundingBox();
   assert.ok(continueButton.x + continueButton.width <= lina.x);
+  const errorCallout = button('Quer entender por que errou?');
+  const calloutBounds = await errorCallout.boundingBox();
+  const feedbackBounds = await step.getByRole('status').boundingBox();
+  assert.ok(calloutBounds.y + calloutBounds.height <= feedbackBounds.y);
+  await errorCallout.click();
+  await page.getByRole('log').getByText(/Você marcou.*lucro garantido.*A alternativa correta é/).waitFor();
+  await button('Fechar conversa').click();
   await page.setViewportSize(desktop);
   await proceed();
   await step.getByText('Participação e lucro', { exact: true }).waitFor();
@@ -149,6 +160,7 @@ export async function checkLearningJourney(page, base) {
   assert.equal(await page.getByRole('heading', { name: 'Um mundo digital' }).evaluate(el => el === document.activeElement), true);
   await page.locator('.investor-locale [data-lang="en"]').click();
   await page.locator('[data-lesson="budget"]').click();
+  await button("Start quiz").click();
   await choice("I don't know yet");
   await proceed();
   await step.getByText(/two jars at the stand/).waitFor();
@@ -239,6 +251,7 @@ export async function checkStudyEnhancements(page, base) {
     await button('Trilha').click();
 
     await page.locator('[data-lesson="risk"]').click();
+    await button('Começar quiz').click();
     for (const [phase, index] of [['pre'], ['post'], ['practice', 0], ['practice', 1], ['challenge']]) {
       const item = lessonQuestion('risk', index, phase, 'adult', 'intermediate');
       await page.locator('input[name="trail-choice"]').nth(item.correct).check();
