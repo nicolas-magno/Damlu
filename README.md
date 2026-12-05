@@ -4,7 +4,7 @@
 
 Explore o caminho de um aporte em reais até a compra de cotas, veja como o câmbio e as tarifas afetam o resultado e acompanhe cada operação na carteira. A **Lina**, assistente da Damlu, explica o que está acontecendo na tela e ajuda você a praticar por texto ou por voz.
 
-**[Acesse a demonstração em damlu.ddns.net](https://damlu.ddns.net/)** · [Veja como a Damlu foi construída](#como-a-damlu-foi-construída) · [Execute localmente](#execute-localmente)
+**[Acesse a demonstração em damlu.ddns.net](https://damlu.ddns.net/)** · **[Assista ao vídeo de apresentação](https://drive.google.com/file/d/134VKzS9-ldLI2k1Ld1Dkmu9vDYT7W7ke/view)** · [Veja como a Damlu foi construída](#como-a-damlu-foi-construída) · [Execute localmente](#execute-localmente)
 
 Desenvolvida para o **Hacklab Glina 2026**, a Damlu está disponível em português e inglês. A demonstração usa saldos, pagamentos, documentos e ativos fictícios. As operações opcionais em blockchain usam a rede de teste Sepolia.
 
