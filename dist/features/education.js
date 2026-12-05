@@ -1,6 +1,5 @@
-import { linaPageAnswer, linaPageQuestion } from "./lina-callout.js";
+import { linaPageQuestion } from "./lina-callout.js";
 import { createLinaVoice } from "./lina-voice.js";
-import {isPolicyQuestion} from '../policy-engine.js';
 import { courseLessons, learningCourses } from "../learning-courses.js";
 import { lessonExercises } from "../learning-exercises.js";
 import { createLearningTrail, earnedLessonXp, gradeLessonChoice, lessonMetrics, lessonPhase, lessonQuestion, nextCourseLesson, reviewPoints } from "../learning-trail.js";
@@ -11,7 +10,7 @@ import { levelNames, placementQuestions } from "../learning-levels.js";
 import { splitReviewKey } from "../learning-practice.js";
 import { memoryCards } from "../learning-review-content.js";
 import { courseStories } from "../learning-stories.js";
-import { assistantTurn, linaShareProfitExample, localLinaAnswer, resolveLinaReply, linaDefinition, linaNavigationAnswer, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
+import { assistantTurn, localLinaAnswer, linaDefinition, linaNavigationAnswer, linaAreas, linaTourLocale } from "../groq-chat.js";
 
 const learningHints = {
   cota: ["Separe quantas partes a pessoa tem do que pode acontecer com o valor dessas partes. Para calcular a proporção, divida as partes que ela tem pelo total.", "Separate the number of shares a person holds from what can happen to their value. To calculate the proportion, divide their shares by the total."],
@@ -145,20 +144,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   } });
 
   function startVoice() {
-    let visibleText = visiblePageContext();
-    if (app.page === "education") {
-      visibleText = learningContextLabel();
-      if (state.lessonOpen) {
-        const lesson = selectedLesson();
-        const { phase, index } = currentStep(trail.lesson(lesson.id));
-        if (phase === "intro") visibleText += "\n" + contentFor(lesson).intro;
-        else if (!["learn", "summary"].includes(phase)) {
-          const question = activeQuestion(lesson.id, phase, index);
-          visibleText += "\n" + question[app.lang];
-          if (state.feedback) visibleText += "\n" + replyForLearning(learningQuestion(), app.lang);
-        }
-      }
-    }
+    const visibleText = app.page === "education" ? learningPageContext() : visiblePageContext();
     return voice.start({ locale: app.lang, profile: effectiveProfile(), concept: state.lessonOpen ? selectedLesson().id : "cota",
       context: { page: app.page, visibleText, structured: window.__linaContext } });
   }
@@ -251,7 +237,26 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.chatHistory = [{ role: "assistant", lang: app.lang, content: T("Oi, eu sou a Lina. Posso ajudar com qualquer parte da Damlu. O que você quer saber?", "Hi, I'm Lina. I can help with any part of Damlu. What would you like to know?") }];
   }
 
-  async function sendChatMessage(text, selectedArea, selectedLocale, explainAnswer = false) {
+  function learningPageContext(lang = app.lang) {
+    let text = learningContextLabel();
+    if (state.lessonOpen) {
+      const lesson = selectedLesson();
+      const { phase, index } = currentStep(trail.lesson(lesson.id));
+      const content = contentFor(lesson, lang);
+      text += "\n" + content.intro + " " + content.example;
+      if (["pre", "post", "practice", "review", "challenge"].includes(phase)) {
+        const question = activeQuestion(lesson.id, phase, index);
+        text += "\n" + question[lang] + "\n" + question.options[lang].map((option, i) => `${i + 1}. ${option}`).join("\n");
+        if (state.feedback) text += "\n" + replyForLearning(learningQuestion(), lang);
+      }
+    } else {
+      const help = study.help(lang);
+      if (help) text += "\n" + help.text;
+    }
+    return text.slice(0, 1800);
+  }
+
+  async function sendChatMessage(text, selectedArea, selectedLocale, learningHelp = false, explicitTour = false) {
     text = String(text || "").trim().slice(0, 500);
     if (!text || state.chatLoading) return;
     clearChatReply();
@@ -262,83 +267,55 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       input.value = "";
       if (state.widgetOpen && document.activeElement?.matches('[data-action="send-chat"]')) input.focus();
     }
-    const tourLocale = selectedArea ? null : linaTourLocale(text);
-    const followingTour = app.page !== "education" && state.chatHistory.some(message => message.tour);
-    const policyQuestion = !tourLocale && !selectedArea && (app.page === "compliance" || isPolicyQuestion(text));
-    const area = selectedArea || (!policyQuestion && followingTour ? linaAreaForQuestion(text) : null);
-    const lang = selectedLocale || tourLocale || (area && followingTour ? state.chatHistory.findLast(message => message.tour).lang : null)
-      || (/\b(the|and|shares?|wallet|risk|fund|loss|how|what)\b/i.test(text) && !/\b(uma|cotas?|risco|carteira|fundo)\b/i.test(text) ? "en" : app.lang);
-    const previous = (app.page === "education" ? state.learningHistory[learningHistoryKey()] : state.chatHistory).at(-1);
-    const definition = linaDefinition(text, lang, { teen: schoolChat() });
-    const conceptReply = definition?.text === previous?.content
-      ? linaDefinition(text, lang, { teen: schoolChat(), repeated: true }) : definition;
-    if (app.page === "education") {
-      const suggestedReply = linaPageAnswer(app.page, text, lang);
-      const guidance = suggestedReply ? { text: suggestedReply }
-        : explainAnswer && state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
-        : conceptReply ? { text: conceptReply.text, id: conceptReply.concept }
+    const screen = app.page;
+    const inLearning = screen === "education";
+    const key = learningHistoryKey();
+    const append = message => {
+      if (inLearning) state.learningHistory[key] = [...state.learningHistory[key], message].slice(-40);
+      else state.chatHistory = [...state.chatHistory, message].slice(-40);
+    };
+    const lang = selectedLocale || linaTourLocale(text)
+      || (/\b(how|what|why|please|explain|thanks)\b/i.test(text) ? "en" : app.lang);
+    const previousHistory = (inLearning ? state.learningHistory[key] : state.chatHistory).slice(-7);
+    append({ role: "user", content: text });
+    // Only an explicit learning-help control opens the local activity explanation.
+    if (inLearning && learningHelp) {
+      const guidance = state.feedback ? { text: replyForLearning(text, lang), id: selectedLesson().id }
         : study.help(lang) ?? { text: replyForLearning(text, lang), id: state.lessonOpen ? selectedLesson().id : null };
-      addLearningMessages({ role: "user", content: text }, { role: "assistant", content: guidance.text, lang, tip: guidance.id });
-      redraw(); scrollChat(true);
-      return;
+      append({ role: "assistant", content: guidance.text, lang, tip: guidance.id });
+      redraw(); scrollChat(true); return;
     }
-    state.chatHistory.push({ role: "user", content: text });
-    const statementTopic = app.page === "statement" || /extrato|statement|central fiscal|tax center|imposto retido|withholding/i.test(text);
-    const suggestedReply = linaPageAnswer(app.page, text, lang);
-    const directReply = suggestedReply ? { text: suggestedReply } : !policyQuestion && (conceptReply ?? linaNavigationAnswer(text, lang));
-    const statementReply = !directReply && !tourLocale && !selectedArea && statementTopic ? statementAnswer?.(text, lang) : null;
-    if (directReply) {
-      state.chatLoading = true;
-      redraw();
-      await new Promise(resolve => setTimeout(resolve, 550));
+    const tour = explicitTour || Boolean(linaTourLocale(text));
+    const statementTopic = /extrato|statement|central fiscal|tax center|imposto retido|withholding|quanto.*(?:rendeu|rendi|taxa|paguei)/i.test(text)
+      || screen === "statement" && /quanto|saldo|rendeu|rendi|paguei|aporte|resgat|patrim[oô]nio|fees|balance/i.test(text);
+    const statementReply = statementTopic ? statementAnswer?.(text, lang) : null;
+    const history = [...previousHistory, { role: "user", content: text }];
+    state.chatLoading = true;
+    redraw(); scrollChat();
+    const startedAt = performance.now();
+    let turn;
+    try {
+      if (selectedArea || explicitTour) turn = { reply: selectedArea ? selectedArea[lang === "en" ? 4 : 3] : localLinaAnswer(text, screen, lang, history) };
+      else if (statementReply) turn = { reply: statementReply };
+      else turn = await assistantTurn({ screen, question: text, locale: lang,
+        history: history.map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
+        context: { screen, data: window.__linaContext?.screen === screen ? window.__linaContext.data : {} },
+        visibleText: inLearning ? learningPageContext(lang) : visiblePageContext(),
+        concept: inLearning && state.lessonOpen ? selectedLesson().id : "cota", audience: effectiveProfile(),
+        ...(screen === "statement" ? window.__damluStatementFixture : {}) }, { withSource: true });
+    } catch {
+      const lessonQuestion = inLearning && /(?:esta|essa|minha).*(?:etapa|pergunta|resposta)|(?:me d[eê]|quero) uma dica/i.test(text);
+      turn = { reply: lessonQuestion ? replyForLearning(text, lang) : localLinaAnswer(text, screen, lang, history), source: "local" };
+    } finally {
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, 550 - (performance.now() - startedAt))));
       state.chatLoading = false;
-      state.chatHistory.push({ role: "assistant", content: directReply.text, lang, page: directReply.page });
-    } else if (statementReply) {
-      state.chatLoading = true;
-      redraw();
-      await new Promise(resolve => setTimeout(resolve, 550));
-      state.chatLoading = false;
-      state.chatHistory.push({ role: "assistant", content: statementReply, lang });
-    } else if (tourLocale || area) {
-      const content = area ? area[lang === "en" ? 4 : 3] : localLinaAnswer(text, app.page, lang, state.chatHistory.slice(-8));
-      state.chatHistory.push({ role: "assistant", content, lang, tour: Boolean(tourLocale), page: area?.[0] });
-    } else {
-      state.chatLoading = true;
-      redraw(); scrollChat();
-      const startedAt = performance.now();
-      const screen = app.page;
-      const history = state.chatHistory.slice(-8);
-      const concept = app.page === "education" ? selectedLesson().id : "cota";
-      const fixture = screen === "statement" ? window.__damluStatementFixture : null;
-      let turn;
-      try {
-        turn = await assistantTurn({screen, question:text, locale:lang,
-          history: history.map(({ role, content }) => ({ role, content: String(content).slice(0, 500) })),
-          context: { screen, data: window.__linaContext?.screen === screen ? window.__linaContext.data : {} },
-          visibleText: visiblePageContext(),
-          preview:screen === "trust" ? window.__damluPreview : undefined,
-          concept, audience:effectiveProfile(), ...fixture}, { withSource: true });
-      } catch {
-        const shareExample = screen === "compliance" ? null : linaShareProfitExample(text, history);
-        turn = policyQuestion && !shareExample ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
-          "A consulta às fontes está indisponível. Tente novamente em Documentos e ajuda.", policy:{sources:[]} }
-          : { reply: shareExample ?? localLinaAnswer(text, screen, lang, history), source: "local" };
-      } finally {
-        await new Promise(resolve => setTimeout(resolve, Math.max(0, 550 - (performance.now() - startedAt))));
-        state.chatLoading = false;
-      }
-      const content = turn.policy ? turn.reply : resolveLinaReply(text, screen, lang, history, turn.reply);
-      state.chatHistory.push({ role: "assistant", content, lang, policy:turn.policy });
-      if (state.widgetOpen) {
-        // Text replies are silent. The mouth moves briefly as the reply appears.
-        chatReplyTimer = setTimeout(() => {
-          clearChatReply();
-          paintWidget();
-        }, Math.min(2600, 1050 + content.length * 10));
-      }
     }
-    redraw();
-    scrollChat(true);
+    append({ role: "assistant", content: turn.reply, lang, policy: turn.policy,
+      tour, page: selectedArea?.[0] || linaNavigationAnswer(text, lang)?.page || linaDefinition(text, lang)?.page,
+      tip: inLearning ? linaDefinition(text, lang)?.concept : undefined });
+    if (state.widgetOpen) chatReplyTimer = setTimeout(() => { clearChatReply(); paintWidget(); },
+      Math.min(2600, 1050 + turn.reply.length * 10));
+    redraw(); scrollChat(true);
   }
 
   function render() {
@@ -443,7 +420,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       <div><b class="context-heading">${T("Lina", "Lina")} · ${esc(area)}</b><p role="status">${esc(hint.message)}</p></div>
       <button type="button" class="investor-icon" data-action="lina-dismiss-context" aria-label="${T("Fechar orientação", "Dismiss guidance")}">×</button></div>` : "";
     const school = schoolChat();
-    const learningGreeting = { role: "assistant", lang: app.lang, content: T("Oi! Posso explicar esta etapa ou ajudar com a pergunta que você está vendo.", "Hi! I can explain this step or help with the question on your screen.") };
+    const learningGreeting = { role: "assistant", lang: app.lang, content: T("Oi! Pode conversar comigo sobre a Damlu, tirar uma dúvida ou pedir ajuda com a atividade. O que você quer saber?", "Hi! Ask me about Damlu, bring a question or get help with the activity. What would you like to know?") };
     const messages = (inLearning ? [learningGreeting, ...state.learningHistory[learningHistoryKey()]] : state.chatHistory).map(renderChatMessage).join("");
 
     return `<aside id="lina-widget" class="lina-widget lina-companion ${state.widgetOpen ? "lina-widget--open" : ""}" aria-label="${T("Ajuda da Lina", "Lina help")}" data-animation="${animation}" ${inSession ? "data-study-dock" : ""}>
@@ -464,7 +441,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
         ${inSession ? `<button type="button" class="learn-text-button lina-context-tip" data-action="learning-chat-hint">${hasLearningFeedback() ? T("Explicar a resposta", "Explain the answer") : T("Dica para esta etapa", "Tip for this step")}</button>` : ""}
         <div id="lina-chat-input-row" class="chat-input-row">
           <label class="sr-only" for="chat-input">${T("Mensagem para Lina", "Message to Lina")}</label>
-          <textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${inLearning ? T("Pergunte sobre esta etapa…", "Ask about this step…") : T("Pergunte sobre a Damlu…", "Ask about Damlu…")}">${esc(state.chatInput)}</textarea>
+          <textarea class="chat-input" id="chat-input" rows="1" maxlength="500" placeholder="${T("Converse com a Lina…", "Talk with Lina…")}">${esc(state.chatInput)}</textarea>
           <button class="chat-btn chat-btn--send" type="button" data-action="send-chat" ${state.chatLoading ? "disabled" : ""} title="${T("Enviar", "Send")}" aria-label="${T("Enviar mensagem", "Send message")}">↑</button>
         </div>
         ${inLearning || state.chatHistory.length > 1 ? "" : `<div class="lina-widget-footer">
@@ -806,7 +783,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       return;
     }
     if (action === "lina-tour") {
-      sendChatMessage(T("Lina, me explique tudo sobre a aplicação", "Lina, tell me everything about the app"));
+      sendChatMessage(T("Lina, me explique tudo sobre a aplicação", "Lina, tell me everything about the app"), null, app.lang, false, true);
       $("#chat-input")?.focus();
       return;
     }
@@ -833,7 +810,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       openChat(el);
       if (wrong || inLearningSession() && !welcome) {
         const question = wrong ? learningQuestion() : T("Me ajude com esta etapa.", "Help me with this step.");
-        sendChatMessage(question, null, app.lang, wrong);
+        sendChatMessage(question, null, app.lang, true);
       } else if (!welcome) {
         sendChatMessage(linaPageQuestion(app.page, T), null, app.lang);
       }
@@ -845,7 +822,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     }
     if (action === "learning-chat-hint") {
       sendChatMessage(hasLearningFeedback() ? T("Por que essa é a resposta?", "Why is that the answer?")
-        : T("Me dê uma dica nesta etapa.", "Give me a tip for this step."), null, app.lang, hasLearningFeedback());
+        : T("Me dê uma dica nesta etapa.", "Give me a tip for this step."), null, app.lang, true);
       return;
     }
     if (action === "send-chat") { sendChatMessage($("#chat-input")?.value || state.chatInput); return; }

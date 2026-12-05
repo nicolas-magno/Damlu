@@ -184,11 +184,15 @@ export async function checkLearningJourney(page, base) {
     if (new URL(request.url()).pathname === '/api/chat') schoolChatRequests.push(request.url());
   };
   page.on('request', captureSchoolRequest);
+  const answerSchoolQuestion = route => route.fulfill({status:200,json:{
+    reply:'A digital wallet controls the keys used to sign actions. Think of your school portal password: someone with it can send messages as you.',source:'deepseek'}});
+  await page.route('**/api/chat',answerSchoolQuestion);
   await button('Ask Lina for a tip').click();
   await page.getByRole('textbox', { name: 'Message to Lina' }).fill('How does a wallet work?');
   await button('Send message').click();
   await page.getByRole('log').getByText(/school portal password/).waitFor();
-  assert.deepEqual(schoolChatRequests, []);
+  assert.equal(schoolChatRequests.length, 1, 'A typed learning question reaches the conversational model');
+  await page.unroute('**/api/chat',answerSchoolQuestion);
   page.off('request', captureSchoolRequest);
   await button('Close conversation').click();
   await button('Path').click();

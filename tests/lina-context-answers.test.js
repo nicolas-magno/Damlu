@@ -106,8 +106,7 @@ test('learning chat teaches the active question and explains a wrong answer', as
     await page.onClick({ dataset: { lesson } });
     await page.onClick({ dataset: { action: 'start-lesson-quiz' } });
     await page.onClick({ dataset: { action: 'open-lina' } });
-    input.value = 'Me dê uma dica nesta etapa.';
-    await page.onClick({ dataset: { action: 'send-chat' } });
+    await page.onClick({ dataset: { action: 'learning-chat-hint' } });
     assert.match(page.renderWidget(null, 'Aprender'), /Nesta pergunta.*pense em/s);
     await page.onClick({ dataset: { action: 'check-trail-choice' } });
     await page.onClick({ dataset: { action: 'learning-chat-hint' } });

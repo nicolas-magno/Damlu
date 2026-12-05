@@ -27,7 +27,7 @@ test('offline Lina routes a question without inventing rates or financial outcom
   assert.match(localLinaAnswer('Lina, tell me everything about the app', 'home', 'en'), /Portfolio.*Invest.*Pix.*Wallet.*Statement/i);
   assert.match(localLinaAnswer('Qual investimento você recomenda comprar?', 'assets', 'pt'), /Não posso recomendar um investimento/i);
   assert.match(localLinaAnswer('Should I share my private key?', 'trust', 'en'), /Never share passwords/i);
-  assert.equal(linaAreas.length, 12);
+  assert.equal(linaAreas.length, 14);
   assert.equal(linaAreaForQuestion('Quero entender o Câmbio')?.[0], 'simulation');
   assert.equal(linaAreaForQuestion('Tell me about Succession')?.[0], 'succession');
 });

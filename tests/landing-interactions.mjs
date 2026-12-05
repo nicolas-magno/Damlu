@@ -11,10 +11,11 @@ export async function assertLandingInteractions(browser, base) {
   try {
     await desktop.goto(base);
     await desktop.locator('.cinematic-stage.scene-ready').waitFor();
-    const nextSections = ['historia', 'transparencia', 'lina', 'final', 'landing-footer'];
+    const nextSections = ['historia', 'transparencia', 'lina', 'final'];
     for (const [chapter, next] of nextSections.entries()) {
       assert.equal(await desktop.locator(`[data-chapter="${chapter}"] .chapter-scroll-cue`).getAttribute('href'), `#${next}`);
     }
+    assert.equal(await desktop.locator('[data-chapter="4"] .chapter-scroll-cue').count(), 0);
     await desktop.emulateMedia({ reducedMotion: 'no-preference' });
     const initialYaw = await desktop.locator('.cinematic-stage').getAttribute('data-globe-yaw');
     await desktop.waitForFunction(start => Math.abs(Number(document.querySelector('.cinematic-stage').dataset.globeYaw) - Number(start)) > 0.025,
@@ -74,8 +75,7 @@ export async function assertLandingInteractions(browser, base) {
     await mobile.touchscreen.tap(255, 474);
     await touchTooltip.getByText('03', { exact: true }).waitFor();
     await openChapter(mobile, 4);
-    await mobile.locator('[data-chapter="4"] .chapter-scroll-cue').click();
-    assert.equal(await mobile.locator('#landing-footer').evaluate(footer => footer.getBoundingClientRect().top < innerHeight), true);
+    assert.equal(await mobile.locator('[data-chapter="4"] .chapter-scroll-cue').count(), 0);
   } finally {
     await Promise.all([desktop.close(), mobile.close()]);
   }

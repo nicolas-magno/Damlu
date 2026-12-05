@@ -55,7 +55,7 @@ export function createMarketPage({ app, T, fmt, fmtMoney = fmt, heading, esc, sh
       </div>
       <p id="market-p2p-feedback" role="status" class="${p2pFeedback?.ok === false ? "action-blocked" : ""}">${esc(p2pFeedback?.text)}</p>
       ${transfer.render(selectedCurrency)}
-      <p><a href="./testnet-market.html" target="_blank" rel="noopener noreferrer">${T("Operar em Sepolia", "Trade on Sepolia")} ↗</a></p>
+      <p><a href="./testnet-market.html">${T("Operar em Sepolia", "Trade on Sepolia")}</a><br><small>${T("Negocie moedas na rede de teste com sua MetaMask. Revise ofertas, custos e permissões antes de assinar.", "Trade currencies on the test network with MetaMask. Review offers, costs and permissions before signing.")}</small></p>
     </section><section class="surface invest-stack"><h2>${T("Prova de Lastro", "Proof of Reserves")}</h2>
       <p id="market-reserve" role="status">${T("Consultando Sepolia…", "Checking Sepolia…")}</p>
       <p role="status">${T("Cenário local", "Local scenario")} · ${custody < supply ? T("Emissão pausada", "Minting paused") : T("Emissão ativa", "Minting active")} ·

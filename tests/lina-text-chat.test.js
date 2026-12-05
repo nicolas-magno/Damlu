@@ -95,7 +95,8 @@ test('server chat uses DeepSeek Pro with recent history and falls back when unav
   } });
   assert.equal(online.source, 'deepseek');
   assert.equal(sent.model, 'deepseek-v4-pro');
-  assert.equal(sent.max_tokens, 650);
+  assert.equal(sent.max_tokens, 2048);
+  assert.equal(sent.reasoning_effort, 'low');
   assert.deepEqual(sent.thinking, { type: 'enabled' });
   assert.match(sent.messages[0].content, /(?:parte de um investimento coletivo|fração de participação)/);
   assert.equal(sent.messages.at(-1).content, input.question);

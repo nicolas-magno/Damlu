@@ -1,4 +1,5 @@
 import { assertLandingInteractions } from "./landing-interactions.mjs";
+import { localLinaAnswer, linaTourLocale } from '../dist/groq-chat.js';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, copyFile } from 'node:fs/promises';
@@ -190,18 +191,11 @@ try {
       }
       await page.screenshot({path:`${out}/${name}-${Math.round(index*25)}.png`,animations:'disabled'});
       if (index === 3) {
-        const lina = page.getByRole('button', {name: 'Interagir com a Lina'});
+        const lina = page.locator('.lina-character');
         if (name === 'mobile') await lina.tap();
-        else {
-          await lina.hover();
-          await page.waitForFunction(() => document.querySelector('.cinematic-stage').dataset.linaGesture === 'curious');
-          await lina.press('Enter');
-        }
-        const chatLink = page.getByRole('link', {name: 'Abrir chat com a Lina'});
-        assert.equal(await chatLink.getAttribute('href'), '#home?lina=chat');
-        assert.equal(await lina.getAttribute('aria-expanded'), 'true');
-        await page.keyboard.press('Escape');
-        assert.equal(await lina.getAttribute('aria-expanded'), 'false');
+        else await lina.click();
+        assert.equal(await page.locator('#landing-lina-chat').count(), 0);
+        assert.equal(await page.getByRole('link', {name: 'Abrir chat com a Lina'}).count(), 0);
       }
     }
     // Reverse scroll must return the same shared scene to its opening state.
@@ -236,18 +230,22 @@ try {
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
-      await routePage.getByRole('button', {name: 'Interagir com a Lina'}).click();
-      await routePage.getByRole('link', {name: 'Abrir chat com a Lina'}).click();
+      await routePage.getByRole('link', {name: 'Acessar conta'}).click();
       await routePage.getByRole('heading', {name: /login/i}).waitFor();
       await routePage.getByLabel('E-mail').fill('landing-lina-chat@example.test');
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
-      await routePage.locator('#chat-input').waitFor();
+      await routePage.waitForURL('**/#home');
       await context.clearCookies();
       await routePage.close();
       let assistantRequests = 0;
       const chatResponse = Promise.withResolvers();
       await page.route('**/api/chat', async route => {
         assistantRequests++;
+        const turn = route.request().postDataJSON();
+        if (linaTourLocale(turn.question)) {
+          await route.fulfill({status:200,json:{reply:localLinaAnswer(turn.question,turn.screen,turn.locale),source:'local'}});
+          return;
+        }
         await chatResponse.promise;
         await route.fulfill({status: 503});
       });
@@ -295,7 +293,7 @@ try {
       assert.equal(await chat.inputValue(), draft, 'A late response must preserve the next draft');
       await assertFocus(chat);
       assert.equal(await page.getByText('Guia local da demonstração').count(), 0);
-      assert.equal(assistantRequests, 1, 'The two guided tours and their follow-ups stay local');
+      assert.equal(assistantRequests, 3, 'Typed tours reach the server; only explicit area controls stay local');
 
       await chat.fill('O que é cotas?');
       await chat.press('Enter');

@@ -33,6 +33,7 @@ const succession = new SuccessionService({
   allowDemoClock: !publicOrigin && process.env.DAMLU_SUCCESSION_DEMO_CLOCK === '1'
 });
 const chatKey = resolveDeepSeekApiKey(process.env,env);
+const chatGroqKey = resolveGroqApiKey(process.env,env);
 const incidentKey = process.env.DAMLU_INCIDENT_OPERATOR_KEY ?? env.DAMLU_INCIDENT_OPERATOR_KEY ?? '';
 if (incidentKey && !/^[!-~]{24,120}$/.test(incidentKey)) throw Error('Chave de operador inválida.');
 const modelRequested = (process.env.DAMLU_INCIDENT_MODEL ?? env.DAMLU_INCIDENT_MODEL) === 'groq';
@@ -129,7 +130,8 @@ const handler=async(req,res)=>{
         if (opensLegacyCase && !proxyKey) throw httpError(503,'Transporte da revisão indisponível.');
         return await forwardAssistant({raw,input,gate,audit,send,res,path,actor});
       }
-      const result=await answerLinaChat(input,{apiKey:chatKey});
+      const result=await answerLinaChat(input,{apiKey:chatKey,groqKey:chatGroqKey,
+        onProviderFailure:metadata=>console.warn('Lina provider unavailable',JSON.stringify(metadata))});
       audit.use(result.source);
       audit.capture(result.policy ?? {status:'ok'});
       return sendJson(res,200,result);
