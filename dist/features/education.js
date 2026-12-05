@@ -130,7 +130,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   let calloutDismissed = false;
   function onRoute(page) {
     if (page === previousPage) return;
-    voice.stop(false);
+    voice.setPage(page);
     lab.clear();
     clearTimeout(welcomeTimer);
     showWelcome = previousPage === undefined;
@@ -144,7 +144,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
   }
 
   const voice = createLinaVoice({ T, onUpdate: paintWidget });
-  const lab = createLearningLab({ app, trail, $, T, esc, shell, stopVoice: () => voice.stop(), onContinue(id, task) {
+  const lab = createLearningLab({ app, trail, $, T, esc, shell, onContinue(id, task) {
     if (!trail.advanceJourney(id, task)) return;
     lab.clear(); showLessonStep();
   } });
@@ -446,7 +446,7 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       : showWelcome ? T("Tem uma dúvida? Pergunte à Lina", "Have a question? Ask Lina")
       : inSession ? T("Quer ajuda com esta etapa?", "Need help with this step?") : linaPageQuestion(app.page, T);
     const voicePhase = voice.phase();
-    const voiceActive = ["connecting", "listening", "speaking"].includes(voicePhase);
+    const voiceActive = voice.active();
     const voiceStatus = {
       connecting: T("Conectando…", "Connecting…"), listening: T("Lina está ouvindo", "Lina is listening"),
       speaking: T("Lina está falando", "Lina is speaking")
@@ -463,9 +463,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
         <div class="lina-widget-header">
           <span class="lina-header-dot" aria-hidden="true"></span>
           <div><strong>${school ? T("Lina Escolar", "Lina for Schools") : "Lina"}</strong><small>${inLearning ? esc(learningContextLabel()) : T("Ajuda em toda a Damlu", "Help throughout Damlu") + " · " + esc(area)}</small></div>
-          <button class="lina-widget-close" type="button" data-action="close-lina" aria-label="${T("Fechar conversa", "Close conversation")}">×</button>
+          <button class="lina-widget-close" type="button" data-action="close-lina" aria-label="${voiceActive ? T("Recolher conversa", "Minimize conversation") : T("Fechar conversa", "Close conversation")}">×</button>
         </div>
-        ${school ? "" : `<div class="lina-voice-controls">
+        ${school && !voiceActive ? "" : `<div class="lina-voice-controls">
           <button class="lina-voice-button" type="button" data-action="lina-voice">${voiceActive ? T("Encerrar chamada", "End call") : T("Conversar por voz", "Talk by voice")}</button>
           <span role="status">${voiceStatus ?? ""}</span>
           ${voice.error() ? `<p role="alert">${esc(voice.error())}</p>` : ""}
@@ -491,7 +491,9 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       </div>
 
       <div id="lina-companion-bar" class="lina-companion-bar">
-        <button type="button" class="lina-dock-callout" data-action="lina-callout" aria-controls="lina-chat-panel" ${state.widgetOpen || calloutDismissed || (!wrong && hint?.reveal) ? "hidden" : ""}>${esc(callout)}</button>
+        ${voiceActive && !state.widgetOpen ? `<span class="sr-only" id="lina-dock-voice-status" role="status">${voiceStatus}</span>
+          <button type="button" class="lina-dock-callout" data-action="lina-end-call" aria-describedby="lina-dock-voice-status">${T("Encerrar chamada", "End call")}</button>`
+          : `<button type="button" class="lina-dock-callout" data-action="lina-callout" aria-controls="lina-chat-panel" ${state.widgetOpen || calloutDismissed || (!wrong && hint?.reveal) ? "hidden" : ""}>${esc(callout)}</button>`}
         <button type="button" class="lina-portrait-button" data-key="lina-dock-trigger" data-action="open-lina"
           aria-controls="lina-chat-panel" aria-expanded="${state.widgetOpen}"
           aria-label="${inSession ? T("Pedir dica à Lina", "Ask Lina for a tip") : T("Conversar com a Lina", "Chat with Lina")}">
@@ -677,7 +679,6 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
 
   function closeChat() {
     clearChatReply();
-    voice.stop(false);
     state.widgetOpen = false;
     state.chatComposing = false;
     paintWidget();
@@ -729,7 +730,6 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.choosingAudience = false;
     state.progressOpen = false;
     state.showPlacementResult = false;
-    voice.stop(false);
     state.widgetOpen = false;
     state.chatInput = "";
     state.chatComposing = false;
@@ -846,10 +846,14 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
       else openChat(el);
       return;
     }
+    if (action === "lina-end-call") {
+      voice.stop();
+      $('[data-key="lina-dock-trigger"]')?.focus({ preventScroll: true });
+      return;
+    }
     if (action === "lina-voice") {
-      if (schoolChat()) return;
-      if (["connecting", "listening", "speaking"].includes(voice.phase())) voice.stop();
-      else await startVoice();
+      if (voice.active()) voice.stop();
+      else if (!schoolChat()) await startVoice();
       return;
     }
     if (action === "lina-callout") {
@@ -965,7 +969,6 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
     state.choosingAudience = false;
     state.progressOpen = false;
     state.showPlacementResult = false;
-    voice.stop(false);
     state.widgetOpen = false;
     state.chatInput = "";
     state.chatComposing = false;

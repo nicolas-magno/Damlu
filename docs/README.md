@@ -4,6 +4,7 @@ Este índice separa os guias executáveis, as evidências de qualidade e o mater
 
 ## Guias
 
+- [Hospedagem na Azure](guides/HOSPEDAGEM_AZURE.md)
 - [Landing 3D e Lina](guides/LANDING_3D.md)
 - [Pix fictício e emissão de cotas](guides/PIX_COTA.md)
 - [Mercado secundário e Sepolia](guides/MERCADO.md)

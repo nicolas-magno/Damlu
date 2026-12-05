@@ -12095,7 +12095,7 @@ var require_vapi = __commonJS({
         return this;
       }
     };
-    var Vapi = class extends VapiEventEmitter {
+    var Vapi2 = class extends VapiEventEmitter {
       started = false;
       call = null;
       audioPlayer = null;
@@ -13528,13 +13528,18 @@ var require_vapi = __commonJS({
         return results;
       }
     };
-    exports.default = Vapi;
+    exports.default = Vapi2;
   }
 });
 
 // src/vapi-entry.js
 var import_web = __toESM(require_vapi(), 1);
-var vapi_entry_default = import_web.default.default ?? import_web.default;
+var Vapi = import_web.default.default ?? import_web.default;
+var DamluVapi = class extends Vapi {
+  constructor(apiToken, apiBaseUrl, dailyCallConfig, dailyCallObject) {
+    super(apiToken, apiBaseUrl, { ...dailyCallConfig, avoidEval: true }, dailyCallObject);
+  }
+};
 export {
-  vapi_entry_default as default
+  DamluVapi as default
 };

@@ -1,3 +1,9 @@
 import VapiModule from '@vapi-ai/web';
 
-export default VapiModule.default ?? VapiModule;
+const Vapi = VapiModule.default ?? VapiModule;
+
+export default class DamluVapi extends Vapi {
+  constructor(apiToken, apiBaseUrl, dailyCallConfig, dailyCallObject) {
+    super(apiToken, apiBaseUrl, { ...dailyCallConfig, avoidEval: true }, dailyCallObject);
+  }
+}

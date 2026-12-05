@@ -5,12 +5,17 @@ import {voiceAssistantOverrides,createVoiceLearning,ingestVoiceTranscript} from 
 test('Lina se apresenta com voz feminina e pergunta conforme perfil e idioma',()=>{
   const pt=voiceAssistantOverrides('pt','teen','cota');
   assert.equal(pt.voice.voiceId,'Clara');
+  assert.equal(pt.voice.language,'pt-BR');
+  assert.equal(pt.transcriber.language,'pt-BR');
+  assert.ok(pt.transcriber.keyterm.includes('cota de investimento'));
   assert.equal(pt.model.maxTokens,2048,'Voice reserves output space for reasoning and the complete spoken answer');
   assert.match(pt.firstMessage,/sou a Lina/);
   assert.match(pt.model.messages[0].content,/adolescente de escola pública/);
   assert.match(pt.firstMessage,/\?/);
   const en=voiceAssistantOverrides('en','parent','risk');
   assert.match(en.firstMessage,/I'm Lina/);
+  assert.equal(en.voice.language,'auto');
+  assert.equal(en.transcriber.language,'multi');
   assert.match(en.firstMessage,/risk/);
 });
 

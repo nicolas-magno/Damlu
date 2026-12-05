@@ -1,9 +1,10 @@
 import { GROQ_MODEL } from '../dist/groq-chat.js';
 
-export async function requestLinaModel(messages, { apiKey = '', groqKey = '', fetcher = fetch, onProviderFailure = () => {} } = {}) {
+export async function requestLinaModel(messages, { apiKey = '', groqKey = '', fetcher = fetch, onProviderFailure = () => {}, thinking = true, json = false } = {}) {
   const providers = [
     apiKey && { source:'deepseek', key:apiKey, url:'https://api.deepseek.com/chat/completions',
-      body:{ model:'deepseek-v4-pro', max_tokens:2048, thinking:{type:'enabled'}, reasoning_effort:'low' } },
+      body:{ model:'deepseek-v4-pro', max_tokens:2048, thinking:{type:thinking ? 'enabled' : 'disabled'},
+        ...(thinking ? {reasoning_effort:'low'} : {}), ...(json ? {response_format:{type:'json_object'}} : {}) } },
     groqKey && { source:'groq', key:groqKey, url:'https://api.groq.com/openai/v1/chat/completions',
       body:{ model:GROQ_MODEL, max_completion_tokens:1600, reasoning_effort:'low', include_reasoning:false } }
   ].filter(Boolean);

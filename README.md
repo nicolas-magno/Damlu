@@ -1,24 +1,37 @@
 # Damlu
 
-Protótipo educacional de uma jornada de investimento internacional para o Hacklab Glina 2026. A aplicação reúne uma conta global fictícia, cotas tokenizadas de demonstração e a assistente Lina em uma interface em português e inglês.
+**[Acesse a demonstração em damlu.ddns.net](https://damlu.ddns.net/)**
 
-> **Escopo:** saldos, documentos, pessoas, pagamentos e operações exibidos pela demonstração são fictícios. Sepolia é uma rede de testes. O projeto não presta assessoria de investimento, não substitui análise jurídica ou de compliance e não movimenta dinheiro real.
+A Damlu é um protótipo educacional de investimento internacional desenvolvido para o Hacklab Glina 2026. Reúne uma conta global fictícia, cotas tokenizadas de demonstração e a Lina, assistente de texto e voz. A interface está disponível em português e inglês.
 
-## O que está incluído
+A demonstração usa dados, pagamentos e ativos fictícios e não movimenta dinheiro real. As operações on-chain opcionais usam a rede de teste Sepolia. Conteúdo e cenários têm finalidade educacional.
 
-| Área | Funcionalidades da demonstração |
+## O que você pode explorar
+
+| Área | O que você encontra |
 | --- | --- |
-| Jornada do investidor | Cadastro, depósito Pix simulado, câmbio BRL/USD/EUR, catálogo de ativos, portfólio e extrato. |
-| Cotas e mercado | Eventos de emissão, transferência e resgate; regras de elegibilidade e mercado secundário; integração opcional com Sepolia. |
-| Lina | Chat com contexto recente, fallback local e voz opcional via Vapi. Em Aprender, a Lina acompanha duas trilhas com seções, unidades, XP, exercícios por conceito e revisão. |
-| Planejamento | Cofre de documentos com OCR simulado, revisão cadastral humana, beneficiários, guardiões e parecer sucessório por jurisdição. |
-| Confiança | Registro assinado de demonstração, prévia de permissões, documentos versionados e observabilidade do assistente. |
+| **Conta global** | Cadastro de demonstração, depósito Pix simulado, câmbio BRL/USD/EUR, carteira, extrato e simulador de compra de cotas com memória de cálculo. |
+| **Aprender** | Trilhas Adulto e Adolescente com nivelamento, lições, tarefas práticas de cálculo e texto, revisão espaçada, progresso, XP e caderno. |
+| **Lina** | Chat que acompanha a tela e a atividade em andamento. Nas tarefas, a Lina comenta a resposta enviada e sugere próximos passos em texto simples. |
+| **Cotas e mercado** | Eventos de emissão, transferência e resgate, verificação de elegibilidade, ofertas e negociação simulada. A integração opcional com Sepolia usa contratos e carteiras de teste. |
+| **Cadastro, compliance e sucessão** | Cofre de documentos com OCR simulado, revisão cadastral humana, documentos versionados, protocolos, beneficiários e guardiões. |
+| **Confiança** | Registro assinado de demonstração, prévia de permissões e observabilidade do assistente. |
 
-A [matriz de cobertura](docs/quality/COBERTURA.md) distingue a implementação local das validações que ainda dependem de terceiros, dispositivos ou revisão profissional.
+A [matriz de cobertura dos desafios](docs/quality/COBERTURA.md) detalha o que está implementado e quais validações dependem de serviços externos ou de participantes.
 
-## Início rápido
+## Aprenda na prática
 
-**Pré-requisito:** Node.js 22 ou superior e npm. O servidor escuta em `127.0.0.1:4173` por padrão.
+Escolha a trilha **Adulto** ou **Adolescente**. O nivelamento orienta a primeira etapa, e o mapa mostra o que estudar a seguir. As lições alternam perguntas de múltipla escolha, atividades de cálculo e explicações com suas próprias palavras. Em **Meu progresso**, acompanhe as revisões, a sequência e os conceitos a reforçar. O **Modo foco** recolhe a navegação durante o estudo, e o **Caderno** guarda anotações por trilha.
+
+## Converse com a Lina
+
+- **Por texto.** Abra a Lina em qualquer tela do painel. Em uma tarefa, o chat usa o enunciado, os valores e sua resposta atual. A avaliação numérica usa o resultado calculado pela aplicação. Para respostas escritas, a Lina usa os critérios da atividade.
+- **Por voz.** Selecione **Conversar por voz** e permita o uso do microfone. No modo em português, a transcrição e a voz são configuradas para português do Brasil.
+- **Durante a navegação.** A chamada continua ao mudar de tela no painel e ao recolher a conversa. Use **Encerrar chamada** no painel da Lina ou junto ao avatar. Sair da conta, recarregar ou fechar a página encerra a chamada.
+
+## Execute localmente
+
+Use Node.js 22 ou superior e npm. Na raiz do repositório, execute:
 
 ```bash
 npm ci
@@ -26,69 +39,55 @@ cp .env.example .env
 npm run serve
 ```
 
-Acesse [http://127.0.0.1:4173/](http://127.0.0.1:4173/) e use um e-mail fictício no login da demonstração. `npm run serve` prepara os arquivos de configuração e os bundles do navegador antes de iniciar o servidor Node.
+Abra [http://127.0.0.1:4173/](http://127.0.0.1:4173/) e entre com um e-mail fictício. O comando prepara a configuração e os bundles do navegador antes de iniciar o servidor Node. A central [Documentos e ajuda](http://127.0.0.1:4173/#compliance) também funciona sem cadastro.
 
-A central [Documentos e ajuda](http://127.0.0.1:4173/#compliance) também abre sem cadastro. Use os perfis fictícios na própria tela para acompanhar um protocolo e registrar o parecer no mesmo navegador. A [matriz de compliance](docs/quality/VERIFICACAO_INTELIGENCIA.md#desafio-7--compliance-que-fala-português) reúne o corpus, os resultados e os comandos de reprodução. Consulte também a [homologação dos três níveis](docs/quality/COMPLIANCE_HOMOLOGACAO.md), incluindo a triagem por IA e as verificações de hospedagem.
+### Configure as integrações
 
-### Configuração opcional
-
-| Variável | Uso |
+| Variáveis | Finalidade |
 | --- | --- |
-| `DEEPSEEK_KEY` ou `DEEPSEEK_API` | Ativa o chat de texto da Lina com `deepseek-v4-pro`. Sem chave, o chat usa o guia local. |
-| `GROQ_API` ou `GROQ_API_KEY` | Credencial para a triagem opcional de incidentes com `DAMLU_INCIDENT_MODEL=groq`. |
-| `VAPI_PUBLIC_KEY` e `VAPI_ASSISTANT_ID` | Ativam a experiência de voz no navegador. |
-| `TRUST_SIGNING_KEY_PKCS8_BASE64` | Assina um novo registro fictício com `npm run prepare:trust`; mantenha a chave somente no servidor. |
-| `TESTNET_*` | Habilita fluxos opcionais na Sepolia. Use apenas carteiras e ETH de teste. |
+| `DEEPSEEK_KEY` ou `DEEPSEEK_API` | Usa DeepSeek para o chat e as avaliações da Lina. A credencial fica no servidor. |
+| `GROQ_API` ou `GROQ_API_KEY` | Configura o provedor alternativo do chat e das avaliações. Também serve à triagem de incidentes quando `DAMLU_INCIDENT_MODEL=groq`. |
+| `VAPI_PUBLIC_KEY` e `VAPI_ASSISTANT_ID` | Habilitam chamadas no navegador. Preencha apenas a chave pública do Vapi e o ID do assistente e regenere a configuração. |
+| `TRUST_SIGNING_KEY_PKCS8_BASE64` | Assina um novo registro fictício com `npm run prepare:trust`. Mantenha a chave no ambiente de assinatura. |
+| `TESTNET_*` | Ativa os fluxos opcionais em Sepolia. Use carteiras e fundos de teste. |
 
-Consulte [.env.example](.env.example) para ver as variáveis disponíveis. Após configurar a chave DeepSeek no `.env` ou nas variáveis do servidor, reinicie o Node. Nunca versione `.env`, chaves privadas, credenciais ou dados reais. O chat e o Pix usam a API Node da mesma origem e a chave DeepSeek fica no servidor.
+O chat geral tem respostas locais para quando os provedores ficam indisponíveis. A ajuda contextual em tarefas e as avaliações exigem DeepSeek ou Groq. Se o serviço falhar, o rascunho da tarefa fica disponível para tentar novamente. Para editar credenciais, consulte o [.env.example](.env.example). Mantenha credenciais privadas e dados reais fora do Git.
 
-## Comandos principais
+Para reproduzir a configuração do site, incluindo HTTPS, saída para o DeepSeek e a política de segurança necessária à voz no navegador, consulte o [guia de hospedagem na Azure](docs/guides/HOSPEDAGEM_AZURE.md).
 
-| Comando | Resultado |
+## Testes e ferramentas
+
+| Comando | Finalidade |
 | --- | --- |
-| `npm run serve` | Compila a interface e inicia o site e a API local. |
-| `npm test` | Compila contratos e executa os testes Node. |
-| `npm run test:landing` | Verifica a experiência da landing no Chromium. |
+| `npm test` | Compila os contratos Solidity e executa a suíte Node. |
+| `npm run test:landing` | Verifica a landing e fluxos de navegação no Chromium. |
+| `npm run build:voice` | Gera o bundle do SDK de voz do navegador. |
 | `npm run prepare:trust` | Gera o registro assinado de demonstração. |
-| `npm run deploy:testnet` | Compila e implanta contratos na rede de teste configurada. |
-| `npm run operate:testnet` | Executa o roteiro opcional de operações na Sepolia. |
+| `npm run deploy:testnet` | Compila e implanta os contratos na rede de teste configurada. |
+| `npm run operate:testnet` | Executa o roteiro opcional de operações em Sepolia. |
 
-O teste da landing requer Chromium do Playwright (`npx playwright-core install chromium`) ou `CHROME_BIN` apontando para um executável compatível. Python, Julia e Lean são opcionais e têm instruções nos [documentos técnicos](docs/README.md).
+Os testes de navegador usam o Chromium do Playwright (`npx playwright-core install chromium`) ou um executável definido em `CHROME_BIN`. O [índice técnico](docs/README.md) traz os comandos para Python, Julia e Lean.
 
-## Estrutura do repositório
+## Arquitetura
 
-```text
-contracts/       Contratos Solidity
-src/             Fontes usadas pelos builds do navegador
-dist/            Interface servida pelo Node, módulos de tela, assets e fixtures
-server/          API local, Pix, chat e controles HTTP
-services/        Orquestrador Python e motor quantitativo Julia
-formal/          Modelos e provas Lean
-scripts/         Build, assinatura, implantação e operações de teste
-tests/           Testes automatizados Node
-security-lab/    Laboratório e relatório de segurança
-docs/guides/     Guias das jornadas e limites jurídicos
-docs/quality/    Cobertura, verificações e roteiro de validação
-docs/contexto/   Material de referência e proposta arquitetural
-artifacts/       ABIs e prévias visuais versionadas
-```
+| Caminho | Responsabilidade |
+| --- | --- |
+| `src/` e `dist/` | Fontes empacotadas, módulos de tela, assets e fixtures do navegador. |
+| `server/` | API Node, conta fictícia, avaliações da Lina, Pix, compliance e sucessão. |
+| `services/` | Orquestrador Python para consultas estruturadas e motor Julia para cenários quantitativos. |
+| `contracts/`, `artifacts/` e `formal/` | Contratos Solidity, ABIs e modelos formais em Lean. |
+| `scripts/`, `tests/` e `security-lab/` | Build, implantação, verificação e laboratório defensivo. |
+| `docs/` | Guias, cobertura, evidências de teste e contexto do Hacklab. |
 
-A [documentação](docs/README.md) reúne os guias por assunto. `dist/` contém arquivos servidos diretamente; os scripts de build atualizam alguns deles. Os dados em `dist/fixtures/` são de demonstração.
+O Node serve a interface e a API na mesma origem. O orquestrador Python (`8174`) e o motor Julia (`8175`) são opcionais e escutam em loopback. As operações da conta fictícia seguem as regras do servidor e as aprovações previstas em cada fluxo.
 
-## Arquitetura e limites
+## Documentação e contribuição
 
-O servidor Node serve a interface e implementa as operações locais. O chat de texto da Lina usa `/api/chat`. Com uma chave DeepSeek, o servidor envia o histórico recente e o mapa público da aplicação ao modelo. Se a chave estiver ausente ou a API falhar, o chat responde com conteúdo local. O serviço Python em loopback (`8174`) atende consultas estruturadas. Julia (`8175`) fornece cenários quantitativos opcionais. As rotas da demonstração têm controles HTTP e o assistente não autoriza operações financeiras.
+- [Índice da documentação](docs/README.md)
+- [Hospedagem na Azure](docs/guides/HOSPEDAGEM_AZURE.md)
+- [Landing 3D e Lina](docs/guides/LANDING_3D.md)
+- [Mercado secundário e Sepolia](docs/guides/MERCADO.md)
+- [Cartório digital e sucessão](docs/guides/cartorio-digital.md)
+- [Verificação dos fluxos de inteligência](docs/quality/VERIFICACAO_INTELIGENCIA.md)
 
-Em **Aprender**, escolha **Adulto** ou **Adolescente**. Na primeira entrada de cada trilha, cinco perguntas definem o nível inicial. O mapa abre na unidade atual e destaca a próxima etapa. Durante os exercícios, a confirmação e o feedback aparecem no rodapé, com um atalho para pedir dicas à Lina. Ao concluir uma unidade, você libera uma história com três decisões.
-
-Depois da primeira lição, a trilha oferece revisão com cartões ou perguntas de múltipla escolha. Os intervalos mudam conforme suas respostas. A primeira revisão concluída do dia rende 8 XP, conta para a sequência e para a missão de revisar em três dias diferentes na semana. **Meu progresso** mostra a missão, a próxima etapa e os pontos para reforçar. Em **Ver detalhes**, ficam os resultados por lição e os acertos após pelo menos sete dias. Após erros em dias diferentes, a Lina explica o ponto de forma mais simples e oferece outro exemplo.
-
-O **Modo foco** recolhe os menus da Damlu por 5 ou 10 minutos. No **Caderno**, guarde suas anotações e as dicas da Lina pelo chat no canto da tela. O nivelamento, o progresso e o caderno de cada trilha ficam no navegador por conta demo. A experiência funciona em português e inglês.
-
-A integração Sepolia depende de RPC, contratos e carteiras de teste configurados pelo operador. O fluxo local continua disponível sem ela. Os modelos de sucessão, KYC, compliance e segurança são **simulações**; inventário, tributos, elegibilidade, custódia e verificação de identidade reais exigem processos e profissionais próprios. Veja [limites jurídicos](docs/guides/LIMITES_JURIDICOS_SUCESSAO.md) e [cobertura](docs/quality/COBERTURA.md).
-
-## Contribuição e licença
-
-Abra uma branch para cada mudança, inclua testes para comportamento crítico e atualize a documentação afetada. Execute `npm test` antes de abrir um pull request; inclua no PR o que mudou, como foi verificado e os limites conhecidos.
-
-Licenciado sob [MIT](LICENSE). O histórico Git registra os contribuidores.
+Abra uma branch para cada mudança, execute as verificações pertinentes e descreva os resultados no pull request para a `main`. O projeto usa a [licença MIT](LICENSE).
