@@ -1,3 +1,4 @@
+import { assertLandingInteractions } from "./landing-interactions.mjs";
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, copyFile } from 'node:fs/promises';
@@ -116,6 +117,7 @@ async function frameRate(page, duration = 1500) {
   }), duration);
 }
 try {
+  await assertLandingInteractions(browser, base);
   const layouts = [['desktop', {width:1440,height:900}], ['tablet', {width:768,height:1024}], ['mobile', {width:390,height:844}]];
   for (const [name, viewport] of layouts) {
     if (process.env.LANDING_VIEWPORT && process.env.LANDING_VIEWPORT !== name) continue;
@@ -185,11 +187,12 @@ try {
       if(index===4) assert.equal(await page.locator('.cinematic-stage').getAttribute('data-lina-gesture'),'celebrating');
       if (index >= 3) await assertLinaHasRoom(page.locator('.cinematic-chapter').nth(index));
       if (index === 1) {
-        const point = page.getByRole('button', {name: 'Lisboa'});
-        if (name === 'mobile') await point.tap();
-        else await point.press('Enter');
-        assert.equal(await point.getAttribute('aria-pressed'), 'true');
-        assert.match(await page.locator('.globe-connections [role="status"]').textContent(), /euros/);
+        assert.equal(await page.locator('.globe-hover-card').isVisible(), false);
+        if (name === 'desktop') {
+          await page.getByRole('button', {name: 'Lisboa'}).press('Enter');
+          await page.locator('.globe-hover-card').getByText('Lisboa', {exact: true}).waitFor();
+          await page.keyboard.press('Escape');
+        }
       }
       await page.screenshot({path:`${out}/${name}-${Math.round(index*25)}.png`,animations:'disabled'});
       if (index === 3) {
@@ -230,18 +233,12 @@ try {
     if(name==='desktop') {
       const routePage=await context.newPage();
       await routePage.goto(base);
-      await routePage.locator('#transparencia').evaluate(section=>section.scrollIntoView());
-      await routePage.getByRole('link',{name:/Abrir simulador/i}).click();
+      await routePage.locator('#final').getByRole('link',{name:'Explorar',exact:true}).click();
       await routePage.getByRole('heading',{name:/login/i}).waitFor();
       await routePage.getByLabel('E-mail').fill('landing-gate@example.test');
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
-      await routePage.waitForURL('**/#simulation');
-      await routePage.goto(base);
-      await routePage.getByRole('button', {name:'Buscar funcionalidades'}).click();
-      const search = routePage.getByRole('dialog', {name:'Funcionalidades'});
-      await search.getByRole('searchbox').fill('cambio');
-      await search.getByRole('link', {name:/Câmbio e conversão/i}).click();
-      await routePage.waitForURL('**/#simulation/cambio');
+      await routePage.waitForURL('**/#home');
+      assert.equal(await routePage.getByRole('button', {name:'Buscar funcionalidades'}).count(), 1);
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));

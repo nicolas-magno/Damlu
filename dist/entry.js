@@ -5,10 +5,7 @@ import { createLoginPage } from "./features/login.js";
 import { incidentsPage } from "./features/incidents.js";
 
 const root = document.getElementById("app");
-const landing = createLandingPage(() => {
-  sessionStorage.setItem("damlu-login-destination", "simulation");
-  location.hash = "#login";
-});
+const landing = createLandingPage();
 const login = createLoginPage(() => {
   sessionStorage.removeItem("damlu-login-destination");
   location.replace("#" + destination);
