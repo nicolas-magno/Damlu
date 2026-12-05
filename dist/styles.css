@@ -66,9 +66,9 @@ body{font-size:16px}.nav-symbol{display:grid;place-items:center;width:27px;heigh
   content: ""; display: block; width: 20px; height: 2px;
   background: currentColor; border-radius: 2px;
 }
-[aria-expanded="true"] > .menu-icon::before { transform: translateY(6px) rotate(45deg); }
-[aria-expanded="true"] > .menu-icon > span { opacity: 0; transform: scaleX(.2); }
-[aria-expanded="true"] > .menu-icon::after { transform: translateY(-6px) rotate(-45deg); }
+[aria-expanded="true"]:not(.panel-toggle) > .menu-icon::before { transform: translateY(6px) rotate(45deg); }
+[aria-expanded="true"]:not(.panel-toggle) > .menu-icon > span { opacity: 0; transform: scaleX(.2); }
+[aria-expanded="true"]:not(.panel-toggle) > .menu-icon::after { transform: translateY(-6px) rotate(-45deg); }
 .panel-toggle:hover, .mast .menu-toggle:hover { background: var(--green); }
 .panel-toggle { display: grid; place-items: center; }
 .panel-shade { display: none; }
