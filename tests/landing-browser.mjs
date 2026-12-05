@@ -190,18 +190,11 @@ try {
       }
       await page.screenshot({path:`${out}/${name}-${Math.round(index*25)}.png`,animations:'disabled'});
       if (index === 3) {
-        const lina = page.getByRole('button', {name: 'Interagir com a Lina'});
+        const lina = page.locator('.lina-character');
         if (name === 'mobile') await lina.tap();
-        else {
-          await lina.hover();
-          await page.waitForFunction(() => document.querySelector('.cinematic-stage').dataset.linaGesture === 'curious');
-          await lina.press('Enter');
-        }
-        const chatLink = page.getByRole('link', {name: 'Abrir chat com a Lina'});
-        assert.equal(await chatLink.getAttribute('href'), '#home?lina=chat');
-        assert.equal(await lina.getAttribute('aria-expanded'), 'true');
-        await page.keyboard.press('Escape');
-        assert.equal(await lina.getAttribute('aria-expanded'), 'false');
+        else await lina.click();
+        assert.equal(await page.locator('#landing-lina-chat').count(), 0);
+        assert.equal(await page.getByRole('link', {name: 'Abrir chat com a Lina'}).count(), 0);
       }
     }
     // Reverse scroll must return the same shared scene to its opening state.
@@ -236,12 +229,11 @@ try {
       await context.clearCookies();
       await routePage.goto(base);
       await routePage.locator('#lina').evaluate(section => section.scrollIntoView({behavior: 'instant'}));
-      await routePage.getByRole('button', {name: 'Interagir com a Lina'}).click();
-      await routePage.getByRole('link', {name: 'Abrir chat com a Lina'}).click();
+      await routePage.getByRole('link', {name: 'Acessar conta'}).click();
       await routePage.getByRole('heading', {name: /login/i}).waitFor();
       await routePage.getByLabel('E-mail').fill('landing-lina-chat@example.test');
       await routePage.getByRole('button', {name: 'Entrar com e-mail'}).click();
-      await routePage.locator('#chat-input').waitFor();
+      await routePage.waitForURL('**/#home');
       await context.clearCookies();
       await routePage.close();
       let assistantRequests = 0;

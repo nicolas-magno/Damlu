@@ -343,51 +343,11 @@
   border: 0;
   border-radius: 1.4rem;
   background: transparent;
-  cursor: pointer;
 }
 
 .lina-character img {
   width: 100%;
   height: 100%;
-}
-
-.lina-character:focus-visible {
-  outline: 2px solid #f4be99;
-  outline-offset: 4px;
-}
-
-.cinematic-landing.lina-hovered,
-.lina-finale img {
-  cursor: pointer;
-}
-
-.chapter-lina:has(.landing-lina-chat:not([hidden])) {
-  z-index: 4;
-}
-
-.landing-lina-chat {
-  position: fixed;
-  z-index: 5;
-  left: 50%;
-  top: 47%;
-  transform: translate(-50%, -100%);
-  width: max-content;
-  max-width: calc(100% - 32px);
-  padding: 0.8rem 1rem;
-  border: 1px solid #f4be99;
-  border-radius: 14px;
-  color: #f6f5ee;
-  background: #0c2934;
-  box-shadow: 0 6px 22px #05161f99;
-}
-
-.landing-lina-chat p {
-  margin: 0 0 0.35rem;
-}
-
-.landing-lina-chat a {
-  color: #f4be99;
-  font-weight: 700;
 }
 
 .cinematic-landing:has(.cinematic-stage.scene-ready[data-lina3d='ready']) .lina-illustration {

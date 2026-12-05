@@ -79,13 +79,7 @@ export function createLandingPage() {
           <div class="lina-intro">
             <h2 id="lina-title">${t('Lina, sua guia na Damlu.', 'Lina, your Damlu guide.')}</h2>
           </div>
-          <button type="button" class="lina-character" data-lina-slot aria-label="${t('Interagir com a Lina', 'Interact with Lina')}" aria-controls="landing-lina-chat" aria-expanded="false">
-
-          </button>
-          <div id="landing-lina-chat" class="landing-lina-chat" hidden>
-            <p>${t('Quer que eu te explique a Damlu?', 'Would you like me to explain how Damlu works?')}</p>
-            <a href="#home?lina=chat">${t('Abrir chat com a Lina', 'Chat with Lina')} <span aria-hidden="true">↗</span></a>
-          </div>
+          <div class="lina-character" data-lina-slot aria-hidden="true"></div>
           <div class="lina-details">
             <p>${t('A Lina acompanha você pela Damlu. Pelo chat, ela explica como o câmbio, as taxas e as cotas entram em cada simulação. Você também pode praticar esses conceitos com ela nas trilhas para adultos e adolescentes, em português ou inglês.',
               'Lina guides you through Damlu. In chat, she explains how exchange rates, fees and shares shape each simulation. You can also practice these concepts with her in the adult and teen learning paths, in Portuguese or English.')}</p>
@@ -144,59 +138,14 @@ export function createLandingPage() {
     const hoverCode = page.querySelector('.globe-hover-code');
     const hoverName = page.querySelector('.globe-hover-name');
     const hoverDesc = page.querySelector('.globe-hover-desc');
-    const linaButton = page.querySelector('.lina-character');
-    const linaChat = page.querySelector('#landing-lina-chat');
 
     let scene = null;
     let disposed = false;
     let scrollFrame = 0;
     let sceneFrame = 0;
     let routeTimer = 0;
-    let linaHovered = false;
-    let linaChatChapter = 3;
     let drag = null;
     let suppressClick = false;
-
-    function showLinaChat(open, pointer) {
-      linaChat.hidden = !open;
-      if (open) {
-        linaChatChapter = Number(page.dataset.currentChapter);
-        const bounds = linaSlots[linaChatChapter]?.getBoundingClientRect();
-        const x = bounds?.width ? bounds.left + bounds.width / 2 : pointer?.clientX ?? innerWidth / 2;
-        const y = bounds?.height ? bounds.top : pointer?.clientY ?? innerHeight / 2;
-        const margin = linaChat.offsetWidth / 2 + 12;
-        const minY = menu.closest('header').getBoundingClientRect().bottom + linaChat.offsetHeight + 8;
-        linaChat.style.left = `${Math.max(margin, Math.min(innerWidth - margin, x))}px`;
-        linaChat.style.top = `${Math.max(minY, Math.min(innerHeight - 16, y - 12))}px`;
-      }
-      linaButton.setAttribute('aria-expanded', String(open));
-      scene?.setLinaInteraction(open ? 'explaining' : linaHovered ? 'curious' : null);
-    }
-
-    function setLinaHover(value) {
-      if (linaHovered === value) return;
-      linaHovered = value;
-      page.classList.toggle('lina-hovered', value);
-      if (linaChat.hidden) scene?.setLinaInteraction(value ? 'curious' : null);
-    }
-
-    function hitsLina(event) {
-      const target = event.target;
-      if (target.closest('.lina-character')) return true;
-      if (target.closest('a, button, input, [role="status"], h1, h2, p, .cinematic-nav, .landing-lina-chat')) return false;
-      return target.matches('.lina-finale img') || scene?.hitLina(event.clientX, event.clientY);
-    }
-
-    page.addEventListener('pointermove', event => {
-      if (!drag && event.pointerType !== 'touch') setLinaHover(Boolean(hitsLina(event)));
-    });
-    page.addEventListener('pointerleave', () => setLinaHover(false));
-    linaButton.addEventListener('click', () => showLinaChat(linaChat.hidden));
-    page.addEventListener('click', event => {
-      if (!suppressClick && !event.target.closest('.lina-character') && hitsLina(event) && !window.getSelection()?.toString()) {
-        showLinaChat(linaChat.hidden, event);
-      }
-    });
 
     function showSceneCard(detail, x, y, above = false) {
       const [code, name, desc] = detail;
@@ -306,13 +255,7 @@ export function createLandingPage() {
 
     const onKey = event => {
       if (event.key !== 'Escape') return;
-      if (!linaChat.hidden) {
-        showLinaChat(false);
-        const active = Number(page.dataset.currentChapter);
-        const focusTarget = active === 3 ? linaButton : chapters[active].querySelector('h1, h2');
-        if (focusTarget !== linaButton) focusTarget.tabIndex = -1;
-        focusTarget.focus({ preventScroll: true });
-      } else if (!hoverCard.hidden) {
+      if (!hoverCard.hidden) {
         clearSceneCard();
       } else if (menu.getAttribute('aria-expanded') === 'true') {
         closeMenu();
@@ -367,14 +310,12 @@ export function createLandingPage() {
       scrollFrame = 0;
       const progress = getProgress();
       const activeIdx = Math.round(progress);
-      if (Number(page.dataset.currentChapter) !== activeIdx) setLinaHover(false);
       page.style.setProperty('--journey-progress', progress.toFixed(3));
       page.dataset.currentChapter = String(activeIdx);
       stage.dataset.targetProgress = progress.toFixed(3);
       chapters.forEach((ch, idx) => ch.classList.toggle('is-current', idx === activeIdx));
       rail.value = progress;
       if (!chapters[activeIdx].contains(document.activeElement) || !document.activeElement.matches('.scene-keyboard button:focus-visible')) clearSceneCard();
-      if (activeIdx !== linaChatChapter && !linaChat.hidden && !linaChat.contains(document.activeElement)) showLinaChat(false);
       scene?.setProgress(progress);
     };
 
@@ -394,7 +335,6 @@ export function createLandingPage() {
         });
         if (!scene) stage.classList.add('scene-unavailable');
         scene?.setProgress(getProgress());
-        scene?.setLinaInteraction(!linaChat.hidden ? 'explaining' : linaHovered ? 'curious' : null);
       } catch {
         if (!disposed) stage.classList.add('scene-unavailable');
       }
@@ -412,7 +352,6 @@ export function createLandingPage() {
       refreshLanguage() {
         document.documentElement.lang = t('pt-BR', 'en');
         clearSceneCard();
-        showLinaChat(false);
         update();
       },
       dispose() {
