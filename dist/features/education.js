@@ -11,7 +11,7 @@ import { levelNames, placementQuestions } from "../learning-levels.js";
 import { splitReviewKey } from "../learning-practice.js";
 import { memoryCards } from "../learning-review-content.js";
 import { courseStories } from "../learning-stories.js";
-import { assistantTurn, localLinaAnswer, resolveLinaReply, linaDefinition, linaNavigationAnswer, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
+import { assistantTurn, linaShareProfitExample, localLinaAnswer, resolveLinaReply, linaDefinition, linaNavigationAnswer, linaAreas, linaAreaForQuestion, linaTourLocale } from "../groq-chat.js";
 
 const learningHints = {
   cota: ["Separe quantas partes a pessoa tem do que pode acontecer com o valor dessas partes. Para calcular a proporção, divida as partes que ela tem pelo total.", "Separate the number of shares a person holds from what can happen to their value. To calculate the proportion, divide their shares by the total."],
@@ -294,9 +294,10 @@ export function createEducationPage({ statementAnswer, app, $, T, image, esc, to
           preview:screen === "trust" ? window.__damluPreview : undefined,
           concept, audience:effectiveProfile(), ...fixture}, { withSource: true });
       } catch {
-        turn = policyQuestion ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
+        const shareExample = screen === "compliance" ? null : linaShareProfitExample(text, history);
+        turn = policyQuestion && !shareExample ? { reply: lang === "en" ? "I could not check the policy documents. Try again in Documents and help." :
           "A consulta às fontes está indisponível. Tente novamente em Documentos e ajuda.", policy:{sources:[]} }
-          : { reply: localLinaAnswer(text, screen, lang, history), source: "local" };
+          : { reply: shareExample ?? localLinaAnswer(text, screen, lang, history), source: "local" };
       } finally {
         state.chatLoading = false;
       }
