@@ -42,6 +42,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
   const locale = () => T("pt-BR", "en-US");
   let frame = null;
   let activeRoute = null;
+  let expandedArea = null;
   let paintedLanguage = null;
   const noticeKey = "damlu-notice-seen:" + profile.walletId;
   let lastSeenNotice = sessionStorage.getItem(noticeKey);
@@ -171,7 +172,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
       <div class="panel-shade" aria-hidden="true"></div>
       <aside class="sidebar" id="panel-sidebar"><nav id="investor-nav"></nav><div id="investor-side-foot" class="side-foot"></div></aside>
       <main class="main" id="investor-main" tabindex="-1"><div class="content">
-        <nav id="investor-tabs" class="investor-tabs" aria-label="${T("Nesta área","In this area")}"></nav>
         <div id="investor-flash"></div><div id="investor-screen"></div><div id="investor-footer" class="footer-note"></div>
       </div></main>
     </div>
@@ -196,8 +196,27 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
 
   function areaButton(area, current, mobile = false) {
     const selected = area.id === current?.id;
-    return `<button type="button" class="${mobile ? "" : "nav-btn"} ${selected ? "active" : ""}" data-page="${area.id}" ${selected ? 'aria-current="page"' : ""}>
-      <b class="nav-symbol" aria-hidden="true">${area.icon}</b><span class="label">${area.id === "statement" && !mobile ? T("Extrato e impostos", "Statement and tax") : T(...area.names)}</span></button>`;
+    const grouped = area.pages.length > 1;
+    const open = area.id === expandedArea;
+    const label = area.id === "statement" && !mobile ? T("Extrato e impostos", "Statement and tax") : T(...area.names);
+    const attributes = grouped
+      ? `data-action="investor-section" data-section="${area.id}" aria-expanded="${open && (!mobile || panelMenu.isDrawerOpen())}"
+         aria-controls="${mobile ? "panel-sidebar" : "investor-nav-" + area.id}"`
+      : `data-page="${area.id}" ${selected ? 'aria-current="page"' : ""}`;
+    return `<button type="button" class="${mobile ? "" : "nav-btn"} ${selected ? "active" : ""}" ${attributes}>
+      <b class="nav-symbol" aria-hidden="true">${area.icon}</b><span class="label">${label}</span>
+      ${grouped && !mobile ? '<span class="investor-nav-caret" aria-hidden="true"></span>' : ""}</button>`;
+  }
+
+  function sidebarArea(area, current) {
+    const button = areaButton(area, current);
+    if (area.pages.length === 1) return button;
+    return `<div class="investor-nav-group" data-key="nav-${area.id}">${button}
+      <ul id="investor-nav-${area.id}" class="investor-nav-children" ${expandedArea === area.id ? "" : "hidden"}>
+        ${area.pages.map(id => `<li><a href="#${id}" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ""}>
+          ${navName(pages.find(page => page[0] === id))}</a></li>`).join("")}
+      </ul>
+    </div>`;
   }
 
   function paintChrome(model) {
@@ -207,7 +226,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     const unread = lastSeenIndex === -1 ? notices.length : lastSeenIndex;
     const privacyLabel = prefs.private ? T("Mostrar valores", "Show amounts") : T("Ocultar valores", "Hide amounts");
     $(".panel-toggle").setAttribute("aria-label",T("Menu de navegação","Navigation menu"));
-    $("#investor-tabs").setAttribute("aria-label",T("Nesta área","In this area"));
     $(".visually-hidden-focusable").textContent = T("Pular para o conteúdo","Skip to content");
     $("#investor-nav").setAttribute("aria-label",T("Navegação principal","Main navigation"));
     $("#investor-mobile").setAttribute("aria-label",T("Navegação móvel","Mobile navigation"));
@@ -218,16 +236,10 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
       <button class="investor-icon" type="button" data-action="investor-notices" aria-label="${T("Notificações","Notifications")}${unread ? " · " + unread : ""}" title="${T("Notificações","Notifications")}"><span aria-hidden="true">♧</span>${unread ? `<sup>${unread}</sup>` : ""}</button>
       <div class="locale investor-locale" role="group" aria-label="${T("Idioma","Language")}"><button type="button" data-lang="pt" aria-pressed="${state.lang === "pt"}" class="${state.lang === "pt" ? "active" : ""}">PT</button><button type="button" data-lang="en" aria-pressed="${state.lang === "en"}" class="${state.lang === "en" ? "active" : ""}">EN</button></div>
       <button class="avatar-mini investor-icon" type="button" data-action="investor-account" aria-label="${T("Menu da conta","Account menu")}" title="${T("Menu da conta","Account menu")}">${esc(profile.email[0]?.toUpperCase() ?? "D")}</button>`);
-    updateFragment($("#investor-nav"), areas.map(area => areaButton(area, current)).join(""));
+    updateFragment($("#investor-nav"), areas.map(area => sidebarArea(area, current)).join(""));
     updateFragment($("#investor-side-foot"), `<strong>${T("Conta demonstrativa","Demo account")}</strong><br>${T("Operações com valores fictícios","Operations use fictional values")}`);
     updateFragment($("#investor-mobile"), areas.slice(0,4).map(area => areaButton(area, current, true)).join("")
       + `<button type="button" data-action="investor-more" aria-controls="panel-sidebar"><b class="nav-symbol" aria-hidden="true">☰</b><span>${T("Mais","More")}</span></button>`);
-    const sectionPages = current?.pages.length > 1 ? current.pages : [];
-    $("#investor-tabs").hidden = sectionPages.length === 0;
-    updateFragment($("#investor-tabs"), sectionPages.map(id => {
-      const page = pages.find(item => item[0] === id);
-      return `<button type="button" data-page="${id}" class="tab ${state.page === id ? "active" : ""}" ${state.page === id ? 'aria-current="page"' : ""}>${navName(page)}</button>`;
-    }).join(""));
     $("#investor-footer").textContent = "Damlu · " + T("Ambiente fictício. Nenhuma operação tem efeito financeiro real.", "Fictional environment. Operations have no real financial effect.");
   }
 
@@ -296,6 +308,7 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     const first = activeRoute === null;
     if (first) { $("#app").replaceChildren(); mount(); }
     if (moved) {
+      expandedArea = getArea(route.page)?.id ?? null;
       activeRoute = route;
       resetGuidance();
       if (!presence.consumeTourStep()) presence.dismiss();
@@ -306,7 +319,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     paintChrome(model);
     const chrome = $(".app-shell");
     chrome.toggleAttribute("data-learning-focus", Boolean(screen.focusActive?.()));
-    chrome.toggleAttribute("data-learning-compact", route.page === "education");
     chrome.toggleAttribute("data-learning-session", Boolean(screen.inLearningSession?.()));
     if (model.storageFailed && !flash.includes(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."))) {
       toast(T("O armazenamento local está indisponível. Mantenha a página aberta para preservar o rascunho desta sessão.","Local storage is unavailable. Keep the page open to retain this session’s draft."));
@@ -347,7 +359,6 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     try {
       const response = await fetch("/api/auth/logout", {method:"POST",credentials:"same-origin"});
       if (!response.ok) throw new Error("logout");
-      window.speechSynthesis?.cancel();
       window.location.replace("./?session=ended#login");
     } catch {
       status.textContent = T("A sessão continua aberta. Confira a conexão e tente novamente.","The session is still open. Check your connection and retry.");
@@ -378,12 +389,23 @@ export function startInvestorApp(profile,{policyGuest=false} = {}) {
     const action = control.dataset.action;
     if (["investor-account","investor-notices"].includes(action)) openDialog(action.slice(9), control);
     else if (action === "investor-more") panelMenu.openDrawer(control);
+    else if (action === "investor-section") {
+      const { section } = control.dataset;
+      if (control.closest("#investor-mobile")) {
+        expandedArea = section;
+        panelMenu.openDrawer(control, section);
+        paintChrome(investor.get());
+      } else {
+        expandedArea = expandedArea === section ? null : section;
+        paintChrome(investor.get());
+      }
+    }
     else if (action === "investor-skip") { event.preventDefault(); $("#investor-main").focus(); }
     else if (action === "investor-private") investor.setPreference("private", !investor.get().prefs.private);
     else if (action === "investor-logout") logout(control);
     else if (action === "clear-flash") { flash.shift(); paintFlash(); }
     else if (action === "lina-dismiss-context") window.__lina.dismiss();
-    else if (control.closest("#lina-widget, #lina-dock") || action === "open-lina-voice") education.onClick(control);
+    else if (control.closest("#lina-widget, #lina-dock") || action === "open-lina") education.onClick(control);
     else screens[state.page].onClick?.(control,event);
   });
 

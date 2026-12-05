@@ -1,7 +1,7 @@
 import {isPolicyQuestion} from '../dist/policy-engine.js';
 import {checkAssistantTurn, httpError, object} from './http-json.mjs';
 import {localComplianceTurn} from './compliance-policy.mjs';
-import { buildLinaAppPrompt, GROQ_MODEL, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
+import { buildLinaAppPrompt, GROQ_MODEL, linaDefinition, linaNavigationAnswer, localLinaAnswer, resolveLinaReply } from '../dist/groq-chat.js';
 
 export function resolveGroqApiKey(processEnv = {}, fileEnv = {}) {
   const value = processEnv.GROQ_API_KEY || processEnv.GROQ_API || fileEnv.GROQ_API_KEY || fileEnv.GROQ_API || '';
@@ -26,6 +26,7 @@ export function validateChatInput(input) {
 
 export async function answerLinaChat(input, { apiKey = '', fetcher = fetch } = {}) {
   const turn = validateChatInput(input);
+  if (linaDefinition(turn.question, turn.locale) || linaNavigationAnswer(turn.question, turn.locale)) return { reply: localLinaAnswer(turn.question, turn.screen, turn.locale, turn.history), source: 'local' };
   const prior = turn.history.findLast(row=>row.role === 'user' && row.content.trim() !== turn.question);
   const followup = /^(?:e (?:se|isso)|por qu[eê]|como assim|explique melhor|why|how so|what about|continue)\b/i.test(turn.question);
   if (turn.screen === 'compliance' || isPolicyQuestion(turn.question) || followup && prior && isPolicyQuestion(prior.content)) {

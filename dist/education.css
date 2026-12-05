@@ -53,9 +53,8 @@
 .lina-save-tip { display: block; color: #1c5646; text-decoration: underline; padding-inline: 0; }
 .app-shell:is([data-learning-focus], [data-learning-session]) { display: block; }
 .app-shell:is([data-learning-focus], [data-learning-session]) > :is(.topbar, .sidebar, .panel-shade),
-.app-shell:is([data-learning-focus], [data-learning-session]) :is(#investor-tabs, #investor-footer),
-.app-shell:is([data-learning-focus], [data-learning-session]) + #investor-mobile,
-.app-shell[data-learning-compact] #investor-tabs { display: none; }
+.app-shell:is([data-learning-focus], [data-learning-session]) #investor-footer,
+.app-shell:is([data-learning-focus], [data-learning-session]) + #investor-mobile { display: none; }
 
 @media (max-width: 480px) {
   .learn-review-modes { grid-template-columns: minmax(0, 1fr); }

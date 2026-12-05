@@ -12,6 +12,9 @@ export function createPanelMenu() {
     shell.querySelector(".panel-toggle").setAttribute("aria-expanded", String(open));
     shell.querySelector(".sidebar").inert = !open;
     shell.querySelector(".main").inert = mobile.matches && drawerOpen;
+    for (const trigger of document.querySelectorAll('#investor-mobile [data-action="investor-section"]')) {
+      trigger.setAttribute("aria-expanded", String(drawerOpen && trigger === drawerTrigger));
+    }
   }
 
   function closeDrawer() {
@@ -41,12 +44,13 @@ export function createPanelMenu() {
       (drawerTrigger?.getClientRects().length ? drawerTrigger : shell.querySelector(".panel-toggle")).focus();
     };
   }
-  function openDrawer(trigger) {
+  function openDrawer(trigger, section) {
     if (!mobile.matches || !shell) return;
     drawerTrigger = trigger;
     drawerOpen = true;
     update();
-    (shell.querySelector(".nav-btn.active") ?? shell.querySelector(".nav-btn"))?.focus();
+    const sectionButton = section ? shell.querySelector(`.nav-btn[data-section="${section}"]`) : null;
+    (sectionButton ?? shell.querySelector(".nav-btn.active") ?? shell.querySelector(".nav-btn"))?.focus();
   }
-  return { bind, openDrawer, closeDrawer };
+  return { bind, openDrawer, closeDrawer, isDrawerOpen: () => drawerOpen };
 }

@@ -132,3 +132,22 @@ test('a failed backend request releases the chat for the next message', async ()
     globalThis.fetch = savedFetch;
   }
 });
+
+test('the curriculum answers plural share definitions even with an unrelated provider', async () => {
+  for (const question of ['O que é cotas?', 'O que são cotas?', 'O que é uma cota?']) {
+    const input = { screen: 'home', locale: 'pt', question };
+    const result = await answerLinaChat(input, { apiKey: 'fixture', fetcher() { assert.fail('Known definitions stay local'); } });
+    assert.match(result.reply, /fração de participação/);
+    assert.match(result.reply, /100 cotas/);
+    assert.match(resolveLinaReply(question, 'home', 'pt', [], 'Não sei.'), /fração de participação/);
+  }
+  assert.match(localLinaAnswer('What are shares?', 'home', 'en'), /fraction of a fund/);
+});
+
+test('an operational question about buying shares gets steps instead of a definition', async () => {
+  const question = 'Como comprar cotas?';
+  const result = await answerLinaChat({ screen: 'home', locale: 'pt', question });
+  assert.match(result.reply, /Investir → Explorar ativos/);
+  assert.match(result.reply, /revise o total e as tarifas/);
+  assert.doesNotMatch(result.reply, /Uma cota representa/);
+});

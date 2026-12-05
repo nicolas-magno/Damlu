@@ -114,8 +114,7 @@ export async function checkLearningJourney(page, base) {
   const result = page.getByRole('row').filter({ hasText: 'O que é uma cota?' });
   assert.deepEqual(await result.getByRole('cell').allTextContents(), ['50%', '100%', '1/2', '1/1']);
   await page.locator('.learn-progress-metrics').getByText('3/5', { exact: true }).waitFor();
-  await button('Mostrar opções da Lina').click();
-  await button('Abrir chat').click();
+  await button('Conversar com a Lina').click();
   await page.getByRole('textbox', { name: 'Mensagem para Lina' }).fill('O que esta tela mostra?');
   await button('Enviar mensagem').click();
   await page.getByRole('log').getByText(/Você concluiu 1 de 5 lições/).waitFor();

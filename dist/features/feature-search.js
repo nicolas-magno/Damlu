@@ -19,7 +19,7 @@ export const pages = [
 
 const destinations = [...pages,
   ["simulation/cambio", "Câmbio e conversão de moedas", "Currency exchange"],
-  ["home?lina=chat", "Chat e voz com a Lina", "Lina chat and voice"]
+  ["home?lina=chat", "Conversar com a Lina", "Chat with Lina"]
 ];
 export const isFeatureRoute = route => destinations.some(([id]) => id === route);
 

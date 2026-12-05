@@ -251,7 +251,6 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
     <div class="statement-columns">
       <section class="surface portfolio-surface"><div class="portfolio-card-title"><h2>${T("Resumo de", "Summary for")} ${month(row.period)}</h2><img class="statement-lina" src="${image("rosto")}" alt="Lina"></div>
         <p>${narration(row, prefs)}</p>
-        <button type="button" class="btn outline" data-action="listen-month" ${prefs.private || !globalThis.speechSynthesis ? "disabled" : ""}>${T("Ouvir resumo", "Listen to summary")}</button>
         <p class="muted">${T("Percentuais sobre o total absoluto das movimentações e efeitos do mês.", "Percentages of the total absolute activity and effects for the month.")}</p>
         <ul class="line-list statement-components">
           ${fixture ? `<li><span>${T("Saldo inicial", "Opening balance")}</span><b>${money(row.opening, prefs.currency)}</b></li>` : ""}
@@ -369,12 +368,7 @@ export function createStatementPage({ app, T, fmtMoney, image, esc, shell, inves
       shell();
     } else if (statementExport) {
       exportFiscal(statementExport);
-    } else if (action === "listen-month" && globalThis.speechSynthesis && !investor.get().prefs.private) {
-      const state = investor.get();
-      speechSynthesis.cancel();
-      const speech = new SpeechSynthesisUtterance(narration(selectedRow(statementData(state).rows), state.prefs));
-      speech.lang = locale();
-      speechSynthesis.speak(speech);
+
     }
   }
 

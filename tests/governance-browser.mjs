@@ -31,21 +31,6 @@ try {
   await page.route('**/config.js', route => route.fulfill({
     contentType: 'text/javascript', body: 'window.DAMLU_VAPI = null;'
   }));
-  await page.route('**/vapi-sdk.js', route => route.fulfill({
-    contentType: 'text/javascript',
-    body: `export default class TestVoice {
-      events = new Map();
-      muted = false;
-      on(name, handler) { this.events.set(name, handler); }
-      async start() {
-        this.events.get('call-start')();
-        return { assistant: { voice: { voiceId: 'Clara' } } };
-      }
-      stop() { this.events.get('call-end')(); }
-      isMuted() { return this.muted; }
-      setMuted(value) { this.muted = value; }
-    }`
-  }));
   await page.route('**/testnet-config.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: `window.DAMLU_TESTNET = { contracts: { DamluMarket: { address: "0x${'3'.repeat(40)}" } } };`
@@ -153,21 +138,15 @@ try {
   console.log('D10 · canal desconhecido e permissão ilimitada · ajuda da Lina fechada pelo teclado');
 
   await help.press('Enter');
-  const voice = page.locator('#lina-help-trust').getByRole('button', { name: 'Conversar por voz' });
-  await voice.click();
-  await page.getByText('Voz indisponível nesta sessão. O chat continua disponível.', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Fechar conversa' }).click();
-  await page.evaluate(() => { window.DAMLU_VAPI = { publicKey: 'fixture', assistantId: 'fixture' }; });
-  await voice.click();
-  const call = page.getByRole('dialog', { name: 'Conversa com a Lina' });
-  const mute = call.getByRole('button', { name: 'Silenciar microfone' });
-  await mute.press('Space');
-  assert.equal(await mute.getAttribute('aria-pressed'), 'true');
-  await mute.press('Space');
-  assert.equal(await mute.getAttribute('aria-pressed'), 'false');
-  await page.keyboard.press('Escape');
-  await call.waitFor({ state: 'detached' });
-  console.log('Lina · texto sem credenciais · voz simulada com mudo e fechamento pelo teclado');
+  await page.locator('#lina-help-trust').getByRole('button', { name: 'Perguntar à Lina' }).click();
+  const chat = page.getByRole('dialog', { name: 'Converse com a Lina' });
+  await chat.getByRole('textbox').fill('O que é cotas?');
+  await chat.getByRole('button', { name: 'Enviar mensagem' }).click();
+  await chat.getByText(/Uma cota representa uma fração de participação/).waitFor();
+  assert.equal(await chat.getByRole('button', { name: /voz|microfone|ditar/i }).count(), 0);
+  await chat.getByRole('textbox').press('Escape');
+  await chat.waitFor({ state: 'hidden' });
+  console.log('Lina · chat textual pelo atalho de Segurança · definição de cotas e fechamento pelo teclado');
 
   await page.route('**/fixtures/registro-assinado.json', async route => {
     const response = await route.fetch();

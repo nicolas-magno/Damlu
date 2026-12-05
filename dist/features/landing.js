@@ -84,8 +84,8 @@ export function createLandingPage() {
             <a href="#home?lina=chat">${t('Abrir chat com a Lina', 'Chat with Lina')} <span aria-hidden="true">↗</span></a>
           </div>
           <div class="lina-details">
-            <p>${t('A Lina acompanha você pela Damlu. Pelo chat ou por voz, ela explica como o câmbio, as taxas e as cotas entram em cada simulação. Você também pode praticar esses conceitos com ela nas trilhas para adultos e adolescentes, em português ou inglês.',
-              'Lina guides you through Damlu. In chat or by voice, she explains how exchange rates, fees and shares shape each simulation. You can also practice these concepts with her in the adult and teen learning paths, in Portuguese or English.')}</p>
+            <p>${t('A Lina acompanha você pela Damlu. Pelo chat, ela explica como o câmbio, as taxas e as cotas entram em cada simulação. Você também pode praticar esses conceitos com ela nas trilhas para adultos e adolescentes, em português ou inglês.',
+              'Lina guides you through Damlu. In chat, she explains how exchange rates, fees and shares shape each simulation. You can also practice these concepts with her in the adult and teen learning paths, in Portuguese or English.')}</p>
           </div>
         </section>
 
